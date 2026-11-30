@@ -7,8 +7,8 @@
     Background="Transparent">
 
     <Grid>
-        <!-- Le défilement s'arrête 32 epx au-dessus du bas : la carte focalisée reste au-dessus des aides manette -->
-        <ScrollViewer x:Name="Scroller" Margin="-20,0,0,32" VerticalScrollBarVisibility="Hidden" HorizontalScrollMode="Disabled"
+        <!-- Le défilement s'arrête juste au-dessus des aides manette (58 epx du bas) : la carte focalisée reste au-dessus des aides manette -->
+        <ScrollViewer x:Name="Scroller" Margin="-20,0,0,58" VerticalScrollBarVisibility="Hidden" HorizontalScrollMode="Disabled"
                       HorizontalScrollBarVisibility="Disabled" IsVerticalRailEnabled="False" ZoomMode="Disabled" IsTabStop="False">
             <StackPanel Padding="20,27,0,40">
                 <TextBlock Text="{ui:T Fr='Rechercher', En='Search'}" Style="{StaticResource TitleText}" />
@@ -31,17 +31,6 @@
             </StackPanel>
         </ScrollViewer>
 
-        <!-- Aides manette, en bas à gauche comme partout ; le bas de l'écran s'assombrit sous elles -->
-        <Rectangle Height="60" VerticalAlignment="Bottom" Margin="-20,0,0,0" IsHitTestVisible="False">
-            <Rectangle.Fill>
-                <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
-                    <GradientStop Color="#0004040D" Offset="0" />
-                    <GradientStop Color="#D904040D" Offset="0.2" />
-                    <GradientStop Color="#F804040D" Offset="0.47" />
-                    <GradientStop Color="#F804040D" Offset="1" />
-                </LinearGradientBrush>
-            </Rectangle.Fill>
-        </Rectangle>
         <StackPanel Orientation="Horizontal" HorizontalAlignment="Left" VerticalAlignment="Bottom" Margin="0,0,0,32" IsHitTestVisible="False">
             <ui:Hint x:Name="OpenHint" Key="A" Text="{ui:T Fr='Écrire', En='Type'}" />
             <ui:Hint x:Name="FavoriteHint" Key="Y" Text="{ui:T Fr='Favori', En='Favorite'}" Visibility="Collapsed" />
