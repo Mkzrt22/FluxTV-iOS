@@ -22,6 +22,9 @@ namespace FluxTV.Views
         List<(string Key, Movie Item)> movies;
         List<(string Key, Series Item)> series;
         List<(string Key, LiveChannel Item)> channels;
+        /// <summary>Noms des catégories (identifiant → nom), enregistrés avec les favoris et les reprises.</summary>
+        Dictionary<string, string> movieGroups = new Dictionary<string, string>();
+        Dictionary<string, string> seriesGroups = new Dictionary<string, string>();
         LiveCatalog channelsFor;
         string indexedFor;
         int token;
@@ -44,6 +47,7 @@ namespace FluxTV.Views
                     if (c.Payload is LiveChannel ch) app.RequestProgrammes(ch);
                 };
             }
+            // Nouvelle source, listes actualisées ou contenus pour adultes masqués ou non : index refaits
             app.SourceChanged += () =>
             {
                 movies = null;
@@ -124,13 +128,17 @@ namespace FluxTV.Views
                 if (mine != token) return;
                 ChannelsRow.SetItems(foundChannels.Select(c => ChannelCard(c, foundChannels)).ToList());
 
-                // Films et séries : listes complètes chargées une fois
+                // Films et séries : listes complètes chargées une fois (contenus pour adultes masqués si demandé :
+                // catégorie pour adultes, ou contenu marqué comme tel par le fournisseur)
+                var hide = app.Settings.HideAdult;
                 if (movies == null)
                 {
                     SetState(true, Tr.T("Recherche dans les films…", "Searching movies…"));
-                    var hidden = HiddenIds(await repo.VodCategoriesAsync());
+                    var cats = await repo.VodCategoriesAsync();
+                    var hidden = HiddenIds(cats);
                     var all = await repo.AllMoviesAsync();
-                    movies = await Task.Run(() => all.Where(m => !hidden.Contains(m.CategoryId)).Select(m => (TextTools.Fold(m.Name), m)).ToList());
+                    movieGroups = GroupNames(cats);
+                    movies = await Task.Run(() => all.Where(m => !hidden.Contains(m.CategoryId) && !(hide && m.IsAdult)).Select(m => (TextTools.Fold(m.Name), m)).ToList());
                 }
                 var foundMovies = await Task.Run(() => movies.Where(m => TextTools.MatchesFolded(m.Key, words)).Take(MaxResults).Select(m => m.Item).ToList());
                 if (mine != token) return;
@@ -139,9 +147,11 @@ namespace FluxTV.Views
                 if (series == null)
                 {
                     SetState(true, Tr.T("Recherche dans les séries…", "Searching series…"));
-                    var hidden = HiddenIds(await repo.SeriesCategoriesAsync());
+                    var cats = await repo.SeriesCategoriesAsync();
+                    var hidden = HiddenIds(cats);
                     var all = await repo.AllSeriesAsync();
-                    series = await Task.Run(() => all.Where(s => !hidden.Contains(s.CategoryId)).Select(s => (TextTools.Fold(s.Name), s)).ToList());
+                    seriesGroups = GroupNames(cats);
+                    series = await Task.Run(() => all.Where(s => !hidden.Contains(s.CategoryId) && !(hide && s.IsAdult)).Select(s => (TextTools.Fold(s.Name), s)).ToList());
                 }
                 var foundSeries = await Task.Run(() => series.Where(s => TextTools.MatchesFolded(s.Key, words)).Take(MaxResults).Select(s => s.Item).ToList());
                 if (mine != token) return;
@@ -156,8 +166,23 @@ namespace FluxTV.Views
             }
         }
 
-        HashSet<string> HiddenIds(List<Category> cats) =>
-            new HashSet<string>(cats.Where(c => app.Settings.HideAdult && c.IsAdult).Select(c => c.Id));
+        /// <summary>Catégories masquées (pour adultes, si demandé).</summary>
+        HashSet<string> HiddenIds(List<Category> cats)
+        {
+            var visible = new HashSet<string>(app.Visible(cats).Select(c => c.Id));
+            return new HashSet<string>(cats.Where(c => !visible.Contains(c.Id)).Select(c => c.Id));
+        }
+
+        static Dictionary<string, string> GroupNames(List<Category> cats)
+        {
+            var d = new Dictionary<string, string>();
+            foreach (var c in cats)
+                if (c.Id != null && !d.ContainsKey(c.Id)) d[c.Id] = c.Name;
+            return d;
+        }
+
+        static string GroupOf(Dictionary<string, string> groups, string categoryId) =>
+            categoryId != null && groups.TryGetValue(categoryId, out var name) ? name : null;
 
         void ShowRows(List<CardItem> ch, List<CardItem> mv, List<CardItem> sr)
         {
@@ -226,10 +251,10 @@ namespace FluxTV.Views
                     app.Play(ch, list);
                     break;
                 case Movie m:
-                    ShellPage.Current?.OpenMovie(m, null);
+                    ShellPage.Current?.OpenMovie(m, GroupOf(movieGroups, m.CategoryId));
                     break;
                 case Series s:
-                    ShellPage.Current?.OpenSeries(s, null);
+                    ShellPage.Current?.OpenSeries(s, GroupOf(seriesGroups, s.CategoryId));
                     break;
             }
         }
@@ -242,10 +267,10 @@ namespace FluxTV.Views
                     app.ToggleFavorite(ch.Ref(app.CategoryName(ch.CategoryId)));
                     break;
                 case Movie m:
-                    app.ToggleFavorite(m.Ref(null));
+                    app.ToggleFavorite(m.Ref(GroupOf(movieGroups, m.CategoryId)));
                     break;
                 case Series s:
-                    app.ToggleFavorite(s.Ref(null));
+                    app.ToggleFavorite(s.Ref(GroupOf(seriesGroups, s.CategoryId)));
                     break;
             }
         }

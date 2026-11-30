@@ -21,6 +21,10 @@ jobs:
       - id: build
         name: Compilation
         shell: pwsh
+        # Certificat de signature : secrets du dépôt (jamais dans le code). Absents : certificat temporaire.
+        env:
+          XBOX_PFX_BASE64: ${{ secrets.XBOX_PFX_BASE64 }}
+          XBOX_PFX_PASSWORD: ${{ secrets.XBOX_PFX_PASSWORD }}
         run: ./.github/compiler.ps1
       - id: install
         name: Essai d'installation

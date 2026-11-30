@@ -20,8 +20,16 @@ namespace FluxTV.Core
     {
         // ───────────────────────────── Recherche, tri ─────────────────────────────
 
-        /// <summary>"Les Misérables" → "les miserables" (accents, casse et largeur ignorés).</summary>
-        public static string Fold(string s)
+        /// <summary>
+        /// "Les Misérables" → "les miserables" (accents, casse et largeur ignorés) ; « Œuvre » → « oeuvre »,
+        /// « Æ » → « ae », « ß » → « ss » : « coeur » trouve « Cœur ».
+        /// </summary>
+        public static string Fold(string s) => FoldCore(s, true);
+
+        /// <summary>Comme <see cref="Fold"/>, sans développer œ, æ, ß (clés déjà enregistrées : séries de playlist).</summary>
+        internal static string FoldKeepingLigatures(string s) => FoldCore(s, false);
+
+        static string FoldCore(string s, bool ligatures)
         {
             if (string.IsNullOrEmpty(s)) return "";
             var d = s.Normalize(NormalizationForm.FormKD);
@@ -29,7 +37,20 @@ namespace FluxTV.Core
             foreach (var c in d)
             {
                 if (CharUnicodeInfo.GetUnicodeCategory(c) == UnicodeCategory.NonSpacingMark) continue;
-                sb.Append(char.ToLowerInvariant(c));
+                var l = char.ToLowerInvariant(c);
+                if (ligatures)
+                {
+                    switch (l)
+                    {
+                        case 'œ': sb.Append("oe"); continue;
+                        case 'æ': sb.Append("ae"); continue;
+                        case 'ß': sb.Append("ss"); continue;
+                        case 'ø': sb.Append('o'); continue;
+                        case 'ł': sb.Append('l'); continue;
+                        case 'đ': sb.Append('d'); continue;
+                    }
+                }
+                sb.Append(l);
             }
             return sb.ToString();
         }

@@ -26,7 +26,8 @@ namespace FluxTV.Views
     }
 
     /// <summary>
-    /// Coque de l'app : menu latéral, pages, lecteur par-dessus, messages. Ⓑ revient en arrière, puis au menu.
+    /// Coque de l'app : menu latéral, pages, lecteur par-dessus, messages. Ⓑ revient en arrière, puis au menu,
+    /// puis quitte l'app après confirmation.
     /// </summary>
     public sealed partial class ShellPage : Page
     {
@@ -36,15 +37,19 @@ namespace FluxTV.Views
         readonly DispatcherTimer toastTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(2.6) };
         string currentKey = "home";
         bool setupMode;
+        /// <summary>Ajout d'une source depuis l'app : page où revenir si on annule (null sinon).</summary>
+        string addingFrom;
         bool railOpen;
         Control lastContentFocus;
         DateTime railQuietUntil;
         PlayerView player;
-        object focusBeforePlayer;
+        (object Element, object Item) focusBeforePlayer;
         IntroView intro;
         bool introBlocking;
         bool rateOpen;
         object focusBeforeRate;
+        /// <summary>Ⓑ sur l'accueil : un second appui avant cette heure quitte l'app.</summary>
+        DateTime exitUntil;
 
         public ShellPage()
         {
@@ -76,7 +81,10 @@ namespace FluxTV.Views
         public void Start()
         {
             var ready = app.Start();
-            PlayIntro(false);
+            // Animation complète la première fois, version courte ensuite
+            var full = !app.Settings.IntroSeen;
+            app.Settings.IntroSeen = true;
+            PlayIntro(false, full);
             if (ready) ShowApp("home");
             else ShowSetup();
         }
@@ -103,7 +111,7 @@ namespace FluxTV.Views
 
         // ───────────────────────────── Intro ─────────────────────────────
 
-        void PlayIntro(bool hold)
+        void PlayIntro(bool hold, bool full = true)
         {
             // L'app reste affichée derrière le fond opaque de l'intro : elle est déjà dessinée (images
             // comprises) quand elle apparaît, sans à-coup
@@ -112,7 +120,7 @@ namespace FluxTV.Views
             intro.Revealing += OnIntroRevealing;
             intro.Finished += OnIntroFinished;
             IntroHost.Children.Add(intro);
-            intro.Play(IntroReady, IntroStatus, hold);
+            intro.Play(IntroReady, IntroStatus, hold, full);
         }
 
         /// <summary>Chaînes chargées et page prête à recevoir le focus (l'intro attend 6 s au plus).</summary>
@@ -164,17 +172,20 @@ namespace FluxTV.Views
         {
             if (app.Source == null)
             {
-                if (!setupMode) ShowSetup();
+                if (!setupMode || addingFrom != null) ShowSetup();
             }
             else if (setupMode)
             {
+                var added = addingFrom != null;
                 ShowApp("home");
+                if (added) ShowToast(Tr.T("Nouvelle source en place", "New source in use"));
             }
         }
 
         void ShowSetup()
         {
             setupMode = true;
+            addingFrom = null;
             SetRailOpen(false);
             Rail.Visibility = Visibility.Collapsed;
             ContentFrame.Margin = new Thickness(0);
@@ -186,9 +197,34 @@ namespace FluxTV.Views
         void ShowApp(string key, object parameter = null)
         {
             setupMode = false;
+            addingFrom = null;
             Rail.Visibility = Visibility.Visible;
             ContentFrame.Margin = new Thickness(112, 0, 0, 0);
             Navigate(key, parameter);
+        }
+
+        /// <summary>
+        /// Ajout d'une source depuis l'app (réglages, bandeau de l'accueil) : la source en place reste tant que la
+        /// nouvelle n'est pas acceptée, et Ⓑ revient sur la page d'où l'on vient.
+        /// </summary>
+        public void ShowAddSource()
+        {
+            if (setupMode || player != null) return;
+            addingFrom = currentKey;
+            setupMode = true;
+            SetRailOpen(false);
+            Rail.Visibility = Visibility.Collapsed;
+            ContentFrame.Margin = new Thickness(0);
+            ContentFrame.Navigate(typeof(SetupPage), SetupPage.AddMode);
+            ContentFrame.BackStack.Clear();
+            FocusContentSoon();
+        }
+
+        /// <summary>Ajout annulé : retour sur la page d'où il a été demandé, sans rien changer.</summary>
+        public void CancelAddSource()
+        {
+            if (addingFrom == null) return;
+            ShowApp(addingFrom);
         }
 
         // ───────────────────────────── Navigation ─────────────────────────────
@@ -361,7 +397,12 @@ namespace FluxTV.Views
 
         public bool Back()
         {
-            if (introBlocking) return true;
+            if (introBlocking)
+            {
+                // Ⓑ pendant l'intro : elle se termine dès que l'app est prête
+                intro?.Skip();
+                return true;
+            }
             if (rateOpen)
             {
                 CloseRate();
@@ -373,7 +414,7 @@ namespace FluxTV.Views
                 return true;
             }
             if (ContentFrame.Content is TvPage page && page.HandleBack()) return true;
-            if (setupMode) return false;
+            if (setupMode) return ConfirmExit();
             if (ContentFrame.CanGoBack)
             {
                 railQuietUntil = DateTime.UtcNow.AddMilliseconds(600);
@@ -391,7 +432,33 @@ namespace FluxTV.Views
                 NavHome.Focus(FocusState.Keyboard);
                 return true;
             }
-            return false;
+            return ConfirmExit();
+        }
+
+        /// <summary>
+        /// Ⓑ sur l'accueil ou l'écran de bienvenue : le premier appui prévient, le second (dans les 2 s) quitte
+        /// l'app. Sur PC, Échap ne ferme pas la fenêtre : rien à confirmer.
+        /// </summary>
+        bool ConfirmExit()
+        {
+            if (!Device.IsXbox) return false;
+            var now = DateTime.UtcNow;
+            if (now < exitUntil) return false;
+            exitUntil = now.AddSeconds(2);
+            ShowToast(Tr.T("Appuie encore sur Ⓑ pour quitter", "Press Ⓑ again to exit"));
+            return true;
+        }
+
+        /// <summary>
+        /// Focus perdu (élément retiré de l'écran) : la manette ne commanderait plus rien. Il revient sur la page,
+        /// le lecteur ou l'invitation ouverte.
+        /// </summary>
+        public void RecoverFocus()
+        {
+            if (introBlocking || FocusManager.GetFocusedElement() != null) return;
+            if (rateOpen) RateNowButton.Focus(FocusState.Keyboard);
+            else if (player != null) player.Focus(FocusState.Programmatic);
+            else if (!Tv.FocusControl(lastContentFocus)) (ContentFrame.Content as TvPage)?.FocusDefault();
         }
 
         // ───────────────────────────── Lecteur ─────────────────────────────
@@ -403,7 +470,7 @@ namespace FluxTV.Views
                 player.Load(request);
                 return;
             }
-            focusBeforePlayer = FocusManager.GetFocusedElement();
+            focusBeforePlayer = TvPage.CaptureFocus();
             SetRailOpen(false);
             player = new PlayerView();
             player.Closed += OnPlayerClosed;
@@ -430,10 +497,13 @@ namespace FluxTV.Views
             Rail.Visibility = setupMode ? Visibility.Collapsed : Visibility.Visible;
             app.Library.NotifyChanged();
             var target = focusBeforePlayer;
-            focusBeforePlayer = null;
+            focusBeforePlayer = default;
+            // Carte d'où la lecture est partie, même si sa rangée a été refaite entre-temps (sinon la page choisit)
             Tv.Later(() =>
             {
-                if (!Tv.FocusControl(target)) (ContentFrame.Content as TvPage)?.FocusDefault();
+                var page = ContentFrame.Content as TvPage;
+                var back = page != null ? page.Refocus(target) : Tv.FocusControl(target.Element);
+                if (!back) page?.FocusDefault();
             });
             // Lecture assez longue et sans erreur, après des jours d'usage : invitation à noter (une seule fois)
             if (Rating.ShouldAsk(watched, failed)) AskRatingSoon();

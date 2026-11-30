@@ -12,7 +12,10 @@ using Windows.UI.Xaml.Navigation;
 
 namespace FluxTV.Views
 {
-    /// <summary>Fiche d'une série : reprise de l'épisode en cours, saisons, épisodes (vus, commencés).</summary>
+    /// <summary>
+    /// Fiche d'une série : reprise de l'épisode en cours, saisons, épisodes (vus, commencés). Fiche introuvable :
+    /// « Réessayer ».
+    /// </summary>
     public sealed partial class SeriesDetailPage : TvPage
     {
         readonly AppState app = AppState.Current;
@@ -58,6 +61,7 @@ namespace FluxTV.Views
         public override void FocusDefault()
         {
             if (PlayButton.IsEnabled) PlayButton.Focus(FocusState.Keyboard);
+            else if (RetryButton.Visibility == Visibility.Visible) RetryButton.Focus(FocusState.Keyboard);
             else FavoriteButton.Focus(FocusState.Keyboard);
         }
 
@@ -69,24 +73,27 @@ namespace FluxTV.Views
         {
             var repo = app.Repo;
             if (repo == null) return;
+            StatePanel.Visibility = Visibility.Visible;
+            StateRing.Visibility = Visibility.Visible;
+            StateRing.IsActive = true;
+            StateText.Text = Tr.T("Chargement des épisodes…", "Loading episodes…");
+            RetryButton.Visibility = Visibility.Collapsed;
+            SeriesDetails loaded;
             try
             {
-                details = await repo.SeriesDetailsAsync(series);
+                loaded = await repo.SeriesDetailsAsync(series);
             }
             catch (Exception e)
             {
-                StateRing.IsActive = false;
-                StateRing.Visibility = Visibility.Collapsed;
-                StateText.Text = FluxException.MessageOf(e);
+                ShowError(FluxException.MessageOf(e));
                 return;
             }
+            details = loaded;
             FillHeader();
             var all = details.AllEpisodes;
             if (all.Count == 0)
             {
-                StateRing.IsActive = false;
-                StateRing.Visibility = Visibility.Collapsed;
-                StateText.Text = Tr.T("Aucun épisode disponible pour le moment.", "No episodes available yet.");
+                ShowError(Tr.T("Aucun épisode disponible pour le moment.", "No episodes available yet."));
                 return;
             }
             StatePanel.Visibility = Visibility.Collapsed;
@@ -109,6 +116,24 @@ namespace FluxTV.Views
             // Focus sur « Lecture » s'il n'était encore nulle part sur la page
             if (FocusManager.GetFocusedElement() is DependencyObject f && !Tv.IsInside(f, this) || ReferenceEquals(FocusManager.GetFocusedElement(), FavoriteButton))
                 PlayButton.Focus(FocusState.Keyboard);
+        }
+
+        /// <summary>Fiche introuvable : le message, et « Réessayer » qui prend le focus.</summary>
+        void ShowError(string text)
+        {
+            StateRing.IsActive = false;
+            StateRing.Visibility = Visibility.Collapsed;
+            StateText.Text = text;
+            RetryButton.Visibility = Visibility.Visible;
+            var f = FocusManager.GetFocusedElement() as DependencyObject;
+            if (f == null || !Tv.IsInside(f, this) || ReferenceEquals(f, FavoriteButton)) RetryButton.Focus(FocusState.Keyboard);
+        }
+
+        void OnRetry(object sender, RoutedEventArgs e)
+        {
+            // Le focus quitte le bouton avant qu'il disparaisse
+            FavoriteButton.Focus(FocusState.Keyboard);
+            _ = LoadAsync();
         }
 
         void FillHeader()
@@ -223,6 +248,8 @@ namespace FluxTV.Views
             if (!Keys.IsFavorite(e.Key) && !Keys.IsMenu(e.Key)) return;
             if (!(Tv.ItemOf(Episodes, e.OriginalSource) is EpisodeItem item)) return;
             e.Handled = true;
+            // Touche maintenue : une seule action, pas une rafale
+            if (e.KeyStatus.WasKeyDown) return;
             var watched = !app.Library.IsWatched(item.Episode.Id);
             app.Library.SetWatched(item.Episode.Id, watched);
             app.Toast((watched ? Tr.T("Vu : ", "Watched: ") : Tr.T("Non vu : ", "Unwatched: ")) + item.Label);

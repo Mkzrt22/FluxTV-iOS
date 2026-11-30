@@ -20,6 +20,11 @@ if (-not (Get-Command osslsigncode -ErrorAction SilentlyContinue)) { Note 'ossls
 $env:FLUXTV_SERVEUR = 'http://exemple.invalid:8080'
 $env:FLUXTV_UTILISATEUR = 'essai'
 $env:FLUXTV_MOTDEPASSE = 'essai'
+# Même certificat que le paquet compilé (secrets GitHub, sinon temporaire)
+. (Join-Path $PSScriptRoot 'certificat.ps1')
+$sig = Get-Signature
+$env:FLUXTV_PFX = $sig.Pfx
+$env:FLUXTV_PFX_MOTDEPASSE = $sig.MotDePasse
 python -I -B Ajouter-Compte.py build\paquet\FluxTV.msix build\FluxTV-essai-perso.msix 2>&1 | ForEach-Object { Note "$_" }
 if (-not (Test-Path build\FluxTV-essai-perso.msix)) { Note 'Paquet personnel non créé'; exit 1 }
 

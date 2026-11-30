@@ -17,10 +17,14 @@ namespace FluxTV.Views
 {
     /// <summary>
     /// Bienvenue : choix de la source (mon compte, depuis mon téléphone, compte Xtream, playlist M3U,
-    /// démonstration).
+    /// démonstration). Ouverte depuis l'app (« Changer de source »), elle est annulable : la source en place
+    /// ne change que si la nouvelle fonctionne.
     /// </summary>
     public sealed partial class SetupPage : TvPage
     {
+        /// <summary>Paramètre d'ouverture : ajout d'une source depuis l'app, annulable.</summary>
+        public const string AddMode = "add";
+
         /// <summary>Adresse montrée sur les captures (aucune page ouverte en essai).</summary>
         const string TestUrl = "http://192.168.1.20:8765/K7P2QX";
 
@@ -28,6 +32,7 @@ namespace FluxTV.Views
 
         readonly AppState app = AppState.Current;
         bool busy;
+        bool adding;
         PhoneLinkServer phone;
         int phoneGeneration;
         DispatcherTimer phoneHintTimer;
@@ -40,7 +45,16 @@ namespace FluxTV.Views
         protected override void OnNavigatedTo(NavigationEventArgs e)
         {
             base.OnNavigatedTo(e);
-            EmbeddedChoice.Visibility = app.Embedded != null ? Visibility.Visible : Visibility.Collapsed;
+            adding = e.Parameter as string == AddMode && app.Source != null;
+            // « Mon compte » : inutile s'il est déjà la source en place
+            EmbeddedChoice.Visibility = app.Embedded != null && !app.Embedded.Equals(app.Source) ? Visibility.Visible : Visibility.Collapsed;
+            CancelChoice.Visibility = adding ? Visibility.Visible : Visibility.Collapsed;
+            if (adding)
+            {
+                WelcomeTitle.Text = Tr.T("Changer de source", "Change source");
+                WelcomeText.Text = Tr.T("Ta source actuelle reste en place tant que la nouvelle ne fonctionne pas. Appuie sur Ⓑ pour annuler.",
+                                        "Your current source stays in place until the new one works. Press Ⓑ to cancel.");
+            }
             ShowChoices();
         }
 
@@ -62,7 +76,13 @@ namespace FluxTV.Views
         public override bool HandleBack()
         {
             if (busy) return true;
-            if (Choices.Visibility == Visibility.Visible) return false;
+            if (Choices.Visibility == Visibility.Visible)
+            {
+                // Changement de source annulé : retour dans l'app, rien n'a changé
+                if (!adding) return false;
+                ShellPage.Current?.CancelAddSource();
+                return true;
+            }
             ShowChoices();
             FocusDefault();
             return true;
@@ -93,6 +113,11 @@ namespace FluxTV.Views
         void OnPlaylist(object sender, RoutedEventArgs e) => ShowForm(PlaylistForm);
 
         void OnBackToChoices(object sender, RoutedEventArgs e) => HandleBack();
+
+        void OnCancelAdd(object sender, RoutedEventArgs e)
+        {
+            if (!busy) ShellPage.Current?.CancelAddSource();
+        }
 
         async void OnEmbedded(object sender, RoutedEventArgs e)
         {

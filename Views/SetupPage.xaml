@@ -30,8 +30,8 @@
         <!-- Présentation -->
         <StackPanel x:Name="Presentation" VerticalAlignment="Center">
             <Image Source="ms-appx:///Assets/BrandMark.png" Width="64" Height="64" HorizontalAlignment="Left" />
-            <TextBlock Text="{ui:T Fr='Bienvenue sur FluxTV Player', En='Welcome to FluxTV Player'}" Style="{StaticResource DisplayText}" Margin="0,20,0,0" />
-            <TextBlock Style="{StaticResource BodyText}" Margin="0,12,0,0" FontSize="16" LineHeight="24"
+            <TextBlock x:Name="WelcomeTitle" Text="{ui:T Fr='Bienvenue sur FluxTV Player', En='Welcome to FluxTV Player'}" Style="{StaticResource DisplayText}" Margin="0,20,0,0" />
+            <TextBlock x:Name="WelcomeText" Style="{StaticResource BodyText}" Margin="0,12,0,0" FontSize="16" LineHeight="24"
                        Text="{ui:T Fr='La TV en direct, le guide des programmes, les films et les séries de ton abonnement IPTV, sur ta Xbox.', En='Live TV, the TV guide, movies and series from your IPTV subscription, on your Xbox.'}" />
             <StackPanel Orientation="Horizontal" Margin="0,22,0,0">
                 <TextBlock Text="&#xE72E;" Style="{StaticResource IconText}" FontSize="13" Foreground="{StaticResource TextFaintBrush}" />
@@ -102,6 +102,13 @@
                         </StackPanel>
                     </StackPanel>
                 </Grid>
+            </Button>
+            <!-- Changement de source depuis l'app : on peut renoncer, la source en place reste -->
+            <Button x:Name="CancelChoice" Style="{StaticResource ChipButton}" Margin="0,14,0,0" Click="OnCancelAdd" Visibility="Collapsed">
+                <StackPanel Orientation="Horizontal">
+                    <TextBlock Text="&#xE72B;" Style="{StaticResource IconText}" FontSize="13" />
+                    <TextBlock Text="{ui:T Fr='Garder ma source actuelle', En='Keep my current source'}" Margin="8,0,0,0" VerticalAlignment="Center" />
+                </StackPanel>
             </Button>
         </StackPanel>
 

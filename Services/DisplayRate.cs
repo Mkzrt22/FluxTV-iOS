@@ -12,6 +12,8 @@ namespace FluxTV.Services
     public static class DisplayRate
     {
         static bool changed;
+        /// <summary>Retours au mode d'origine demandés : un changement de mode qui aboutit après l'un d'eux est annulé.</summary>
+        static int restores;
 
         /// <summary>Change le mode de l'écran si besoin. Renvoie true si l'écran est à la bonne fréquence.</summary>
         public static async Task<bool> MatchAsync(double fps)
@@ -37,8 +39,15 @@ namespace FluxTV.Services
                                ?? candidates.FirstOrDefault();
                     if (mode == null) continue;
                     if (Near(current.RefreshRate, mode.RefreshRate)) return true;
+                    var before = restores;
                     var ok = await hdmi.RequestSetCurrentDisplayModeAsync(mode);
                     if (ok) changed = true;
+                    if (ok && restores != before)
+                    {
+                        // Lecteur fermé pendant le changement de mode : la télé revient tout de suite à son mode d'origine
+                        await RestoreAsync();
+                        return false;
+                    }
                     return ok;
                 }
             }
@@ -52,6 +61,7 @@ namespace FluxTV.Services
         /// <summary>Mode d'origine de la console (fermeture du lecteur).</summary>
         public static async Task RestoreAsync()
         {
+            restores++;
             if (!changed) return;
             changed = false;
             try

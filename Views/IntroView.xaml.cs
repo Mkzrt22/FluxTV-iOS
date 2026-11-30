@@ -2,10 +2,12 @@ using System;
 using System.Collections.Generic;
 using System.Numerics;
 using System.Threading.Tasks;
+using FluxTV.UI;
 using Microsoft.Graphics.Canvas;
 using Microsoft.Graphics.Canvas.Brushes;
 using Microsoft.Graphics.Canvas.Geometry;
 using Microsoft.Graphics.Canvas.UI.Xaml;
+using Windows.System;
 using Windows.UI;
 using Windows.UI.Xaml;
 using Windows.UI.Xaml.Controls;
@@ -18,6 +20,7 @@ namespace FluxTV.Views
     /// <summary>
     /// Animation de lancement, reprise de la version PC (même déroulé, mêmes durées). Le fond animé
     /// (nébuleuse, étoiles, ondes de choc, étincelles) est dessiné par Win2D, comme le canvas du PC.
+    /// En entier au premier lancement, en version courte ensuite ; Ⓐ ou Ⓑ la passent.
     /// </summary>
     public sealed partial class IntroView : UserControl
     {
@@ -30,6 +33,8 @@ namespace FluxTV.Views
         readonly List<Grid> letters = new List<Grid>();
         readonly List<Grid> glows = new List<Grid>();
         readonly TaskCompletionSource<bool> shown = new TaskCompletionSource<bool>();
+        readonly TaskCompletionSource<bool> skipped = new TaskCompletionSource<bool>();
+        bool skip;
 
         public IntroView()
         {
@@ -42,7 +47,25 @@ namespace FluxTV.Views
                 shown.TrySetResult(true);
             };
             SizeChanged += (s, e) => UpdateCenter();
+            KeyDown += (s, e) =>
+            {
+                if (!Keys.IsAccept(e.Key) && e.Key != VirtualKey.GamepadB && e.Key != VirtualKey.Escape) return;
+                e.Handled = true;
+                // Touche gardée enfoncée depuis l'écran précédent (choix de la langue) : ce n'est pas une demande
+                if (e.KeyStatus.WasKeyDown) return;
+                Skip();
+            };
         }
+
+        /// <summary>Ⓐ ou Ⓑ : l'intro va tout de suite à sa fin, et plonge vers l'app dès qu'elle est prête.</summary>
+        public void Skip()
+        {
+            skip = true;
+            skipped.TrySetResult(true);
+        }
+
+        /// <summary>Attente pendant l'animation, écourtée si l'intro est passée.</summary>
+        Task Pause(int ms) => skip ? Task.CompletedTask : Task.WhenAny(Task.Delay(ms), skipped.Task);
 
         /// <summary>Le fond animé est centré sur l'emblème, comme sur PC.</summary>
         void UpdateCenter()
@@ -111,16 +134,83 @@ namespace FluxTV.Views
         // ───────────────────────────── Déroulé ─────────────────────────────
 
         /// <summary>
-        /// Lance l'animation. Elle attend ensuite que l'app soit prête (6 s au plus), puis plonge vers l'app.
+        /// Lance l'animation. Elle attend ensuite que l'app soit prête (6 s au plus en entier, 2,5 s en version
+        /// courte ou une fois passée), puis plonge vers l'app.
         /// hold : reste sur l'écran d'intro (captures d'écran automatiques).
+        /// full : animation complète (premier lancement), sinon version courte (≈ 1,2 s).
         /// </summary>
-        public async void Play(Func<bool> isReady, Func<string> status, bool hold = false)
+        public async void Play(Func<bool> isReady, Func<string> status, bool hold = false, bool full = true)
         {
             // L'animation part quand la vue est à l'écran (après l'écran de démarrage du système)
             await shown.Task;
             UpdateCenter();
             Status.Text = (status() ?? "").ToUpperInvariant();
 
+            var loops = full ? PlayFull() : PlayShort();
+            if (full)
+            {
+                await Pause(1020);
+                if (!skip)
+                {
+                    UpdateCenter();
+                    field.Burst(1);
+                    await Pause(2050);
+                }
+            }
+            else
+            {
+                await Pause(450);
+            }
+
+            // Bascule et chute terminées : plus de rendu 3D (allège la plongée finale)
+            Mark.Projection = null;
+            foreach (var cell in letters) cell.Projection = null;
+
+            // Attente : l'app charge ses chaînes pendant l'animation
+            var waitStart = DateTime.UtcNow;
+            while (true)
+            {
+                var text = (status() ?? "").ToUpperInvariant();
+                if (Status.Text != text) Status.Text = text;
+                if (hold) { await Task.Delay(250); continue; }
+                var limit = full && !skip ? 6 : 2.5;
+                if (isReady() || (DateTime.UtcNow - waitStart).TotalSeconds > limit) break;
+                await Task.Delay(120);
+            }
+
+            // Sortie : la barre se remplit, plongée à travers l'emblème, éclair, l'app apparaît.
+            // Sur PC l'emblème se floute en grossissant ; ici il s'efface avant d'être grand, pour ne pas
+            // laisser passer de grande forme blanche nette.
+            var outro = new Storyboard();
+            Add(outro, BarScale, "ScaleX", 0, K(0, 0.85), K(350, 1, EaseOut(2)));
+            foreach (var glow in glows) Add(outro, glow, "Opacity", 300, K(0, 1), K(200, 0));
+            Add(outro, CoreZoom, "ScaleX", 300, K(0, 1), K(480, 2.4, EaseIn(2)));
+            Add(outro, CoreZoom, "ScaleY", 300, K(0, 1), K(480, 2.4, EaseIn(2)));
+            Add(outro, SplashCore, "Opacity", 300, K(0, 1), K(480, 0, EaseOut(2)));
+            Add(outro, Credit, "Opacity", 300, K(0, full ? 1 : 0), K(300, 0));
+            Add(outro, Rays, "Opacity", 300, K(0, 1), K(300, 0));
+            // Éclair : une vague de lumière sur tout l'écran plutôt qu'un disque
+            Add(outro, Flash, "Opacity", 680, K(0, 0), K(200, 0.7, EaseOut(2)), K(1000, 0, EaseOut(2)));
+            Add(outro, Backdrop, "Opacity", 680, K(0, 1), K(700, 0, EaseOut(2)));
+            // Comme sur PC : à l'éclair, les étoiles se figent et s'effacent en 0,6 s
+            Add(outro, Fx, "Opacity", 680, K(0, 1), K(600, 0));
+            outro.Begin();
+            await Task.Delay(300);
+            field.Outro();
+            await Task.Delay(380);
+            Fx.Paused = true;
+            Revealing?.Invoke();
+            await Task.Delay(140);
+            // Emblème effacé : plus rien à dessiner (évite de redessiner le texte agrandi)
+            SplashCore.Visibility = Visibility.Collapsed;
+            await Task.Delay(1050);
+            loops.Stop();
+            Finished?.Invoke();
+        }
+
+        /// <summary>Déroulé complet (premier lancement) ; renvoie les animations en boucle.</summary>
+        Storyboard PlayFull()
+        {
             var intro = new Storyboard();
             // Rayons qui apparaissent
             Add(intro, Rays, "Opacity", 0, K(0, 0), K(1600, 1, EaseOut(2)));
@@ -159,6 +249,8 @@ namespace FluxTV.Views
             Add(intro, Credit, "Opacity", 2070, K(0, 0), K(1000, 1));
             Add(intro, BarScale, "ScaleX", 1670, K(0, 0.04), K(1600, 0.85, EaseOut(4)));
             intro.Begin();
+            // Intro passée : tout se met en place d'un coup, la plongée suit
+            _ = SkipToFillOnSkip(intro);
 
             // En boucle : rayons qui tournent, reflet de la barre, ondes qui pulsent
             var loops = new Storyboard();
@@ -166,55 +258,52 @@ namespace FluxTV.Views
             Add(loops, Shimmer, "X", 1670, K(0, -57), K(1200, 210, InOut())).RepeatBehavior = RepeatBehavior.Forever;
             Add(loops, Wave2, "Opacity", 2500, K(0, 0.55), K(450, 1), K(900, 0.55), K(1800, 0.55)).RepeatBehavior = RepeatBehavior.Forever;
             loops.Begin();
+            return loops;
+        }
 
-            await Task.Delay(1020);
-            UpdateCenter();
-            field.Burst(1);
-            await Task.Delay(2050);
+        async Task SkipToFillOnSkip(Storyboard intro)
+        {
+            await skipped.Task;
+            try { intro.SkipToFill(); }
+            catch (Exception) { }
+        }
 
-            // Bascule et chute terminées : plus de rendu 3D (allège la plongée finale)
+        /// <summary>
+        /// Version courte (lancements suivants) : l'emblème et le nom, déjà en place, apparaissent en fondu,
+        /// puis la plongée vers l'app.
+        /// </summary>
+        Storyboard PlayShort()
+        {
             Mark.Projection = null;
-            foreach (var cell in letters) cell.Projection = null;
-
-            // Attente : l'app charge ses chaînes pendant l'animation
-            var waitStart = DateTime.UtcNow;
-            while (true)
+            Mark.Opacity = 1;
+            MarkScale.ScaleX = MarkScale.ScaleY = 1;
+            PlayPop.ScaleX = PlayPop.ScaleY = 1;
+            PlayPop.Rotation = 0;
+            Wave1.StrokeDashOffset = 0;
+            Wave2.StrokeDashOffset = 0;
+            foreach (var cell in letters)
             {
-                var text = (status() ?? "").ToUpperInvariant();
-                if (Status.Text != text) Status.Text = text;
-                if (hold) { await Task.Delay(250); continue; }
-                if (isReady() || (DateTime.UtcNow - waitStart).TotalSeconds > 6) break;
-                await Task.Delay(120);
+                cell.Projection = null;
+                cell.Opacity = 1;
+                if (cell.RenderTransform is TranslateTransform t) t.Y = 0;
             }
+            Tagline.Opacity = 1;
+            TagSpread.ScaleX = 1;
+            Bar.Opacity = 1;
+            Status.Opacity = 1;
 
-            // Sortie : la barre se remplit, plongée à travers l'emblème, éclair, l'app apparaît.
-            // Sur PC l'emblème se floute en grossissant ; ici il s'efface avant d'être grand, pour ne pas
-            // laisser passer de grande forme blanche nette.
-            var outro = new Storyboard();
-            Add(outro, BarScale, "ScaleX", 0, K(0, 0.85), K(350, 1, EaseOut(2)));
-            foreach (var glow in glows) Add(outro, glow, "Opacity", 300, K(0, 1), K(200, 0));
-            Add(outro, CoreZoom, "ScaleX", 300, K(0, 1), K(480, 2.4, EaseIn(2)));
-            Add(outro, CoreZoom, "ScaleY", 300, K(0, 1), K(480, 2.4, EaseIn(2)));
-            Add(outro, SplashCore, "Opacity", 300, K(0, 1), K(480, 0, EaseOut(2)));
-            Add(outro, Credit, "Opacity", 300, K(0, 1), K(300, 0));
-            Add(outro, Rays, "Opacity", 300, K(0, 1), K(300, 0));
-            // Éclair : une vague de lumière sur tout l'écran plutôt qu'un disque
-            Add(outro, Flash, "Opacity", 680, K(0, 0), K(200, 0.7, EaseOut(2)), K(1000, 0, EaseOut(2)));
-            Add(outro, Backdrop, "Opacity", 680, K(0, 1), K(700, 0, EaseOut(2)));
-            // Comme sur PC : à l'éclair, les étoiles se figent et s'effacent en 0,6 s
-            Add(outro, Fx, "Opacity", 680, K(0, 1), K(600, 0));
-            outro.Begin();
-            await Task.Delay(300);
-            field.Outro();
-            await Task.Delay(380);
-            Fx.Paused = true;
-            Revealing?.Invoke();
-            await Task.Delay(140);
-            // Emblème effacé : plus rien à dessiner (évite de redessiner le texte agrandi)
-            SplashCore.Visibility = Visibility.Collapsed;
-            await Task.Delay(1050);
-            loops.Stop();
-            Finished?.Invoke();
+            var intro = new Storyboard();
+            Add(intro, SplashCore, "Opacity", 0, K(0, 0), K(250, 1, EaseOut(2)));
+            Add(intro, Rays, "Opacity", 0, K(0, 0), K(400, 1, EaseOut(2)));
+            Add(intro, BarScale, "ScaleX", 0, K(0, 0.2), K(450, 0.85, EaseOut(3)));
+            intro.Begin();
+            field.Burst(0.5f);
+
+            var loops = new Storyboard();
+            Add(loops, RaysTurn, "Angle", 0, K(0, 0), K(40000, 360)).RepeatBehavior = RepeatBehavior.Forever;
+            Add(loops, Shimmer, "X", 0, K(0, -57), K(1200, 210, InOut())).RepeatBehavior = RepeatBehavior.Forever;
+            loops.Begin();
+            return loops;
         }
 
         /// <summary>Libère le dessin Win2D (à appeler une fois la vue retirée).</summary>

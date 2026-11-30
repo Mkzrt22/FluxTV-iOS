@@ -9,6 +9,7 @@ using Windows.Media;
 using Windows.Media.Core;
 using Windows.Media.Playback;
 using Windows.Media.Streaming.Adaptive;
+using Windows.Networking.Connectivity;
 using Windows.Storage.Streams;
 using Windows.System.Display;
 using Windows.UI.Core;
@@ -28,8 +29,18 @@ namespace FluxTV.Views
     {
         enum Overlay { Hidden, Banner, Full }
 
-        /// <summary>Format du direct qui a marché pendant cette session (m3u8 ou ts), après un échec de l'autre.</summary>
+        /// <summary>
+        /// Format du direct qui a marché pendant cette session (m3u8 ou ts) : retenu seulement quand l'ouverture
+        /// d'une chaîne a échoué dans son format d'origine et réussi dans l'autre. Oublié si la source change.
+        /// </summary>
         static string workingLiveExt;
+        static Source workingLiveSource;
+        static string workingLiveFormat;
+
+        /// <summary>Chien de garde : ouverture, ou mise en mémoire tampon d'un direct, plus longue que ça = échec.</summary>
+        const double WatchdogSeconds = 15;
+        /// <summary>Code d'erreur « délai dépassé » (HRESULT_FROM_WIN32(ERROR_TIMEOUT)), pour le journal.</summary>
+        const int TimeoutCode = unchecked((int)0x800705B4);
 
         public event Action Closed;
 
@@ -43,8 +54,16 @@ namespace FluxTV.Views
         PlayerRequest request;
         PlayItem current;
         MediaPlaybackItem item;
+        // Objets de l'élément en cours, fermés dès qu'on passe à un autre (connexion au serveur libérée)
+        MediaSource mediaSource;
         AdaptiveMediaSource adaptive;
+        Windows.Web.Http.HttpClient httpClient;
         string currentUrl;
+        /// <summary>Adresse choisie à l'ouverture de l'élément (format d'origine du direct).</summary>
+        string startUrl;
+        /// <summary>Adresse de départ de la série de reconnexions en cours (le format alterne autour d'elle).</summary>
+        string retryBaseUrl;
+        /// <summary>Numéro de la tentative d'ouverture : une réponse d'une tentative dépassée est ignorée.</summary>
         int generation;
         Overlay overlay = Overlay.Hidden;
         DateTime lastInteraction = DateTime.UtcNow;
@@ -54,10 +73,22 @@ namespace FluxTV.Views
         int seekRepeat;
         bool closed;
         bool opened;
+        /// <summary>L'élément en cours s'est ouvert au moins une fois (sinon : échec à l'ouverture).</summary>
+        bool everOpened;
         bool failedShown;
         bool endedHandled;
-        bool triedAlternate;
+        bool authRetried;
+        bool upNextSet;
         int failures;
+        // Chien de garde
+        bool attempting;
+        DateTime attemptAt;
+        DateTime bufferingSince;
+        /// <summary>Dernière position connue (film, épisode) : reprise après un échec.</summary>
+        double lastPosition;
+        // Direct : l'historique n'est complété qu'après une dizaine de secondes de lecture
+        double liveSeconds;
+        bool historyAdded;
         Episode upNextEpisode;
         int upNextLeft;
         List<ChannelItem> panelChannels = new List<ChannelItem>();
@@ -75,22 +106,23 @@ namespace FluxTV.Views
         {
             InitializeComponent();
             player = new MediaPlayer { AutoPlay = true, AudioCategory = MediaPlayerAudioCategory.Movie };
+            // Événements d'un élément déjà remplacé ou libéré (source nulle) : ignorés
             player.MediaOpened += (s, e) =>
             {
                 var source = s.Source;
-                Ui(() => { if (ReferenceEquals(source, item)) OnOpened(); });
+                Ui(() => { if (source != null && ReferenceEquals(source, item)) OnOpened(); });
             };
             player.MediaFailed += (s, e) =>
             {
                 var source = s.Source;
                 var error = e.Error;
                 var code = e.ExtendedErrorCode?.HResult ?? 0;
-                Ui(() => { if (ReferenceEquals(source, item)) OnFailed(error, code, 0); });
+                Ui(() => { if (source != null && ReferenceEquals(source, item)) OnFailed(error, code, 0); });
             };
             player.MediaEnded += (s, e) =>
             {
                 var source = s.Source;
-                Ui(() => { if (ReferenceEquals(source, item)) OnEnded(); });
+                Ui(() => { if (source != null && ReferenceEquals(source, item)) OnEnded(); });
             };
             player.PlaybackSession.PlaybackStateChanged += (s, e) => Ui(UpdateState);
             player.PlaybackSession.BufferingStarted += (s, e) => Ui(UpdateState);
@@ -116,6 +148,9 @@ namespace FluxTV.Views
                 if (overlay == Overlay.Hidden) Controls.Visibility = Visibility.Collapsed;
             };
             app.ProgrammesLoaded += OnProgrammes;
+            // Retour du réseau pendant qu'une erreur est affichée : nouvel essai (désabonné dans Close)
+            try { NetworkInformation.NetworkStatusChanged += OnNetworkStatusChanged; }
+            catch (Exception) { }
             Loaded += (s, e) => Focus(FocusState.Programmatic);
         }
 
@@ -131,6 +166,10 @@ namespace FluxTV.Views
 
         public void Load(PlayerRequest req)
         {
+            if (closed || req?.Item == null) return;
+            // Autre contenu demandé pendant une lecture : la position de l'élément en cours est gardée
+            SaveProgress();
+            if (SidePanel.Visibility == Visibility.Visible) ClosePanel();
             request = req;
             var live = req.Item.IsLive;
             LiveInfo.Visibility = live ? Visibility.Visible : Visibility.Collapsed;
@@ -143,34 +182,87 @@ namespace FluxTV.Views
             timer.Start();
             Start(req.Item);
             ShowOverlay(Overlay.Banner);
+            KeepFocusVisible();
         }
 
         void Start(PlayItem pi)
         {
+            if (closed || pi == null) return;
             var gen = ++generation;
             current = pi;
             opened = false;
+            everOpened = false;
+            attempting = false;
             endedHandled = false;
             failedShown = false;
             failures = 0;
-            triedAlternate = false;
+            authRetried = false;
+            upNextSet = false;
+            bufferingSince = default(DateTime);
+            lastPosition = 0;
+            liveSeconds = 0;
+            historyAdded = false;
             HideError();
             HideUpNext();
+            // Format du direct retenu : oublié si la source ou le réglage « Format du direct » a changé
+            if (!object.Equals(workingLiveSource, app.Source) || workingLiveFormat != app.Settings.LiveFormat) workingLiveExt = null;
             currentUrl = pi.Url;
-            if (pi.IsLive && workingLiveExt != null && !pi.Url.EndsWith("." + workingLiveExt, StringComparison.OrdinalIgnoreCase))
+            if (pi.IsLive && workingLiveExt != null && pi.Url != null && !pi.Url.EndsWith("." + workingLiveExt, StringComparison.OrdinalIgnoreCase))
             {
                 var alt = AlternateUrl(pi.Url);
                 if (alt != null && alt.EndsWith("." + workingLiveExt, StringComparison.OrdinalIgnoreCase)) currentUrl = alt;
             }
+            startUrl = currentUrl;
+            retryBaseUrl = currentUrl;
             TitleText.Text = pi.Title ?? "";
             SubtitleText.Text = pi.Subtitle ?? "";
             LoadingArt.Url = pi.Artwork;
-            LoadingArt.Visibility = Visibility.Visible;
+            CoverVideo(true);
             LoadingText.Text = pi.IsLive ? Tr.T("Connexion à la chaîne…", "Connecting to channel…") : Tr.T("Chargement…", "Loading…");
             SetLoading(true);
             NextButton.Visibility = NextEpisode() != null ? Visibility.Visible : Visibility.Collapsed;
             UpdateInfo();
+            KeepFocusVisible();
+            // L'élément précédent est coupé et libéré tout de suite (dans OpenAsync, avant la première attente)
             _ = OpenAsync(gen, currentUrl);
+        }
+
+        /// <summary>
+        /// Coupe l'élément en cours (image et son) et ferme ses objets : la connexion au serveur est libérée
+        /// avant d'en ouvrir une autre (fournisseurs limités à une connexion).
+        /// </summary>
+        void ReleaseSource()
+        {
+            var oldSource = mediaSource;
+            var oldAdaptive = adaptive;
+            var oldHttp = httpClient;
+            item = null;
+            mediaSource = null;
+            adaptive = null;
+            httpClient = null;
+            try
+            {
+                player.Pause();
+                player.Source = null;
+            }
+            catch (Exception) { }
+            Free(oldSource);
+            Free(oldAdaptive);
+            Free(oldHttp);
+        }
+
+        /// <summary>Ferme un objet du système (source, client HTTP), sans risque d'erreur.</summary>
+        static void Free(object o)
+        {
+            try { (o as IDisposable)?.Dispose(); }
+            catch (Exception) { }
+        }
+
+        /// <summary>Pendant l'ouverture ou une erreur, le visuel du contenu remplace l'image (l'ancienne vidéo ne reste pas figée).</summary>
+        void CoverVideo(bool covered)
+        {
+            Video.Opacity = covered ? 0 : 1;
+            LoadingArt.Visibility = covered ? Visibility.Visible : Visibility.Collapsed;
         }
 
         static bool IsHls(string url)
@@ -183,31 +275,47 @@ namespace FluxTV.Views
 
         async Task OpenAsync(int gen, string url)
         {
+            // L'élément précédent (ou l'essai précédent) est coupé avant d'ouvrir celui-ci
+            ReleaseSource();
+            attempting = true;
+            attemptAt = DateTime.UtcNow;
             MediaSource source;
+            AdaptiveMediaSource ams = null;
+            Windows.Web.Http.HttpClient http = null;
             try
             {
                 var uri = new Uri(url);
                 if (IsHls(url))
                 {
-                    var http = new Windows.Web.Http.HttpClient();
+                    http = new Windows.Web.Http.HttpClient();
                     http.DefaultRequestHeaders.UserAgent.TryParseAdd(current.UserAgent ?? HttpLoader.UserAgent);
                     var result = await AdaptiveMediaSource.CreateFromUriAsync(uri, http);
-                    if (gen != generation || closed) return;
+                    if (gen != generation || closed)
+                    {
+                        // Chaîne changée (ou lecteur fermé) entre-temps : rien ne reste ouvert
+                        Free(result.MediaSource);
+                        Free(http);
+                        return;
+                    }
                     if (result.Status == AdaptiveMediaSourceCreationStatus.Success)
                     {
-                        adaptive = result.MediaSource;
+                        ams = result.MediaSource;
                         // Meilleure qualité dès le départ (télé sur une bonne connexion)
-                        if (adaptive.AvailableBitrates.Count > 0) adaptive.InitialBitrate = adaptive.AvailableBitrates.Max();
-                        source = MediaSource.CreateFromAdaptiveMediaSource(adaptive);
-                    }
-                    else if (result.Status == AdaptiveMediaSourceCreationStatus.ManifestDownloadFailure)
-                    {
-                        var status = result.HttpResponseMessage != null ? (int)result.HttpResponseMessage.StatusCode : 0;
-                        OnFailed(MediaPlayerError.NetworkError, result.ExtendedError?.HResult ?? 0, status);
-                        return;
+                        if (ams.AvailableBitrates.Count > 0) ams.InitialBitrate = ams.AvailableBitrates.Max();
+                        source = MediaSource.CreateFromAdaptiveMediaSource(ams);
                     }
                     else
                     {
+                        Free(result.MediaSource);
+                        Free(http);
+                        http = null;
+                        if (result.Status == AdaptiveMediaSourceCreationStatus.ManifestDownloadFailure)
+                        {
+                            var status = result.HttpResponseMessage != null ? (int)result.HttpResponseMessage.StatusCode : 0;
+                            Free(result.HttpResponseMessage);
+                            OnFailed(MediaPlayerError.NetworkError, result.ExtendedError?.HResult ?? 0, status);
+                            return;
+                        }
                         // Pas une vraie playlist HLS : lecture directe
                         source = MediaSource.CreateFromUri(uri);
                     }
@@ -219,14 +327,25 @@ namespace FluxTV.Views
             }
             catch (Exception e)
             {
-                if (gen == generation) OnFailed(MediaPlayerError.SourceNotSupported, e.HResult, 0);
+                Free(ams);
+                Free(http);
+                if (gen == generation && !closed) OnFailed(MediaPlayerError.SourceNotSupported, e.HResult, 0);
                 return;
             }
-            if (gen != generation || closed) return;
+            if (gen != generation || closed)
+            {
+                Free(source);
+                Free(ams);
+                Free(http);
+                return;
+            }
             var playback = new MediaPlaybackItem(source);
             ApplyDisplayProperties(playback, current);
             playback.VideoTracksChanged += (s, e) => Ui(() => { if (ReferenceEquals(s, item)) MatchFrameRate(); });
             item = playback;
+            mediaSource = source;
+            adaptive = ams;
+            httpClient = http;
             player.Source = playback;
             player.Play();
         }
@@ -249,13 +368,17 @@ namespace FluxTV.Views
         void OnOpened()
         {
             opened = true;
+            attempting = false;
             openedAt = DateTime.UtcNow;
-            LoadingArt.Visibility = Visibility.Collapsed;
-            if (current.IsLive && triedAlternate)
+            CoverVideo(false);
+            if (current.IsLive && !everOpened && !string.Equals(currentUrl, startUrl, StringComparison.Ordinal))
             {
-                // L'autre format a marché : il servira pour les chaînes suivantes
+                // L'ouverture a échoué dans le format d'origine et réussi dans l'autre : il servira pour les chaînes suivantes
                 workingLiveExt = currentUrl.EndsWith(".ts", StringComparison.OrdinalIgnoreCase) ? "ts" : "m3u8";
+                workingLiveSource = app.Source;
+                workingLiveFormat = app.Settings.LiveFormat;
             }
+            everOpened = true;
             var session = player.PlaybackSession;
             var duration = session.NaturalDuration.TotalSeconds;
             if (!current.IsLive && current.StartAt is double start && start > 0 && (duration <= 0 || start < duration - 15))
@@ -313,31 +436,66 @@ namespace FluxTV.Views
 
         void OnFailed(MediaPlayerError error, int code, int httpStatus)
         {
-            if (closed || failedShown) return;
-            // Un direct qui a bien marché un moment a de nouveau droit à trois reconnexions
-            if (current.IsLive)
+            if (closed || failedShown || current == null) return;
+            var live = current.IsLive;
+            var wasOpened = opened;
+            // Code HTTP : celui de la playlist HLS, sinon celui contenu dans le code d'erreur du lecteur
+            var status = httpStatus > 0 ? httpStatus : HttpStatusOf(code);
+            // Une lecture qui a bien marché un moment a de nouveau droit à tous ses essais
+            if (opened && DateTime.UtcNow - openedAt > TimeSpan.FromSeconds(30)) failures = 0;
+            if (!live && opened)
             {
-                if (opened && DateTime.UtcNow - openedAt > TimeSpan.FromSeconds(30)) failures = 0;
-                opened = false;
+                // Film ou épisode : position gardée, la lecture reprendra là où elle s'est arrêtée
+                var at = CurrentPosition();
+                SaveProgress();
+                if (at > 0) current = current.With(at);
             }
-            Journal.Write("Lecture impossible : " + error + " (0x" + code.ToString("X8") + (httpStatus > 0 ? ", HTTP " + httpStatus : "") + ")"
-                          + (current.IsLive ? ", direct" : ""));
-            // Direct : on réessaie, et on essaie l'autre format (HLS ou TS)
-            if (current.IsLive && failures < 3 && httpStatus != 401 && httpStatus != 403)
+            opened = false;
+            attempting = false;
+            bufferingSince = default(DateTime);
+            Journal.Write("Lecture impossible : " + error + " (0x" + code.ToString("X8") + (status > 0 ? ", HTTP " + status : "") + ")"
+                          + (live ? ", direct" : ""));
+            // Accès refusé. Direct : seulement pour la playlist HLS (un flux TS refusé suit les reconnexions
+            // habituelles, l'autre format compris, comme avant)
+            var denied = (status == 401 || status == 403) && (!live || httpStatus > 0);
+            // Films et séries : pas de nouvel essai pour un format refusé dès l'ouverture, ni pour une erreur 4xx
+            var retryable = live || (status > 0 ? status >= 500 : wasOpened || error == MediaPlayerError.NetworkError || error == MediaPlayerError.Unknown);
+            if (denied)
+            {
+                // Juste après un changement de chaîne ou d'épisode, un fournisseur limité à une connexion refuse la
+                // nouvelle tant qu'il n'a pas vu l'ancienne se fermer : un seul nouvel essai, 1,5 s plus tard
+                if (!everOpened && !authRetried)
+                {
+                    authRetried = true;
+                    RetryLater(1500, false);
+                    return;
+                }
+            }
+            else if (failures < (live ? 3 : 2) && retryable)
             {
                 failures++;
-                var alt = AlternateUrl(currentUrl);
-                if (!triedAlternate && alt != null)
+                if (live)
                 {
-                    triedAlternate = true;
-                    currentUrl = alt;
+                    // Direct : même format d'abord, puis l'autre (HLS ↔ TS), en alternance
+                    if (failures == 1) retryBaseUrl = currentUrl;
+                    var alt = AlternateUrl(retryBaseUrl);
+                    currentUrl = failures % 2 == 0 && alt != null ? alt : retryBaseUrl;
                 }
-                LoadingText.Text = Tr.T("Reconnexion…", "Reconnecting…");
-                SetLoading(true);
-                _ = RetryLaterAsync(generation, 1200 * failures);
+                // Films et séries : nouveaux essais silencieux, à la position courante
+                RetryLater(1200 * failures, true);
                 return;
             }
-            ShowError(error, code, httpStatus);
+            ShowError(error, code, status);
+        }
+
+        /// <summary>Nouvel essai un peu plus tard ; l'essai raté est coupé tout de suite.</summary>
+        void RetryLater(int ms, bool reconnecting)
+        {
+            ReleaseSource();
+            CoverVideo(true);
+            if (reconnecting) LoadingText.Text = Tr.T("Reconnexion…", "Reconnecting…");
+            SetLoading(true);
+            _ = RetryLaterAsync(++generation, ms);
         }
 
         async Task RetryLaterAsync(int gen, int ms)
@@ -345,6 +503,80 @@ namespace FluxTV.Views
             await Task.Delay(ms);
             if (gen != generation || closed) return;
             await OpenAsync(gen, currentUrl);
+        }
+
+        /// <summary>Code HTTP contenu dans un code d'erreur du lecteur (HTTP_E_STATUS_… = 0x8019xxxx), sinon 0.</summary>
+        static int HttpStatusOf(int code)
+        {
+            var u = unchecked((uint)code);
+            if ((u & 0xFFFF0000u) != 0x80190000u) return 0;
+            var status = (int)(u & 0xFFFFu);
+            return status >= 100 && status < 600 ? status : 0;
+        }
+
+        /// <summary>Position de lecture actuelle (film, épisode), ou la dernière connue.</summary>
+        double CurrentPosition()
+        {
+            try
+            {
+                var p = player.PlaybackSession.Position.TotalSeconds;
+                return p > 0 ? p : lastPosition;
+            }
+            catch (Exception)
+            {
+                return lastPosition;
+            }
+        }
+
+        /// <summary>
+        /// Chien de garde : une ouverture de plus de 15 s, ou un direct bloqué plus de 15 s en mise en mémoire
+        /// tampon, compte comme un échec (qui relance les nouveaux essais).
+        /// </summary>
+        void Watchdog(DateTime now, MediaPlaybackState state)
+        {
+            if (failedShown || current == null) return;
+            if (current.IsLive && opened && state == MediaPlaybackState.Buffering)
+            {
+                if (bufferingSince == default(DateTime)) bufferingSince = now;
+                else if ((now - bufferingSince).TotalSeconds > WatchdogSeconds)
+                {
+                    OnFailed(MediaPlayerError.NetworkError, TimeoutCode, 0);
+                    return;
+                }
+            }
+            else bufferingSince = default(DateTime);
+            if (attempting && (now - attemptAt).TotalSeconds > WatchdogSeconds) OnFailed(MediaPlayerError.NetworkError, TimeoutCode, 0);
+        }
+
+        /// <summary>Réseau de la console changé (appelé hors du fil de l'interface).</summary>
+        void OnNetworkStatusChanged(object sender)
+        {
+            if (closed || !IsOnline()) return;
+            _ = RetryWhenOnlineAsync();
+        }
+
+        async Task RetryWhenOnlineAsync()
+        {
+            // Un instant pour que la connexion se stabilise
+            await Task.Delay(2000);
+            Ui(() =>
+            {
+                // Le réseau revient pendant que l'erreur est affichée : nouvel essai automatique
+                if (failedShown && SidePanel.Visibility != Visibility.Visible) Retry();
+            });
+        }
+
+        static bool IsOnline()
+        {
+            try
+            {
+                var level = NetworkInformation.GetInternetConnectionProfile()?.GetNetworkConnectivityLevel();
+                return level == NetworkConnectivityLevel.InternetAccess || level == NetworkConnectivityLevel.ConstrainedInternetAccess;
+            }
+            catch (Exception)
+            {
+                return false;
+            }
         }
 
         /// <summary>Même chaîne Xtream dans l'autre format (…/123.m3u8 ↔ …/123.ts).</summary>
@@ -359,10 +591,18 @@ namespace FluxTV.Views
         void ShowError(MediaPlayerError error, int code, int httpStatus)
         {
             failedShown = true;
+            attempting = false;
+            // Plus d'image ni de son derrière le message, et une ouverture encore en cours n'aboutira pas
+            generation++;
+            ReleaseSource();
+            CoverVideo(true);
+            KeepDisplayOn(false);
             SetLoading(false);
-            HideOverlay();
             ErrorTitle.Text = current.IsLive ? Tr.T("Impossible de lire cette chaîne", "Can't play this channel") : Tr.T("Impossible de lire cette vidéo", "Can't play this video");
             ErrorText.Text = Describe(error, code, httpStatus, current.IsLive);
+            // Panneau latéral ouvert : le message s'affichera quand il se refermera (ClosePanel)
+            if (SidePanel.Visibility == Visibility.Visible) return;
+            HideOverlay();
             ErrorPanel.Visibility = Visibility.Visible;
             RetryButton.Focus(FocusState.Keyboard);
         }
@@ -396,13 +636,39 @@ namespace FluxTV.Views
             }
         }
 
-        void HideError() => ErrorPanel.Visibility = Visibility.Collapsed;
-
-        void OnRetry(object sender, RoutedEventArgs e)
+        void HideError()
         {
-            var resume = opened && !current.IsLive ? player.PlaybackSession.Position.TotalSeconds : (double?)null;
-            Start(resume != null && resume > 0 ? current.With(resume) : current);
-            Focus(FocusState.Programmatic);
+            if (ErrorPanel.Visibility != Visibility.Visible) return;
+            ErrorPanel.Visibility = Visibility.Collapsed;
+            KeepFocusVisible();
+        }
+
+        /// <summary>Le focus ne reste jamais sur un élément masqué (bouton d'un panneau refermé) : il revient au lecteur.</summary>
+        void KeepFocusVisible()
+        {
+            var focused = FocusManager.GetFocusedElement() as DependencyObject;
+            if (focused == null || ReferenceEquals(focused, this)) return;
+            var hidden = false;
+            for (var p = focused; p != null; p = VisualTreeHelper.GetParent(p))
+            {
+                if (ReferenceEquals(p, this))
+                {
+                    if (hidden) Focus(FocusState.Programmatic);
+                    return;
+                }
+                if (p is UIElement u && u.Visibility != Visibility.Visible) hidden = true;
+            }
+        }
+
+        void OnRetry(object sender, RoutedEventArgs e) => Retry();
+
+        /// <summary>Nouvel essai après une erreur (bouton Réessayer, ou retour du réseau).</summary>
+        void Retry()
+        {
+            if (current == null) return;
+            // Films et séries : la position de l'échec est déjà dans current (StartAt)
+            Start(current);
+            if (SidePanel.Visibility != Visibility.Visible) Focus(FocusState.Programmatic);
         }
 
         void OnClose(object sender, RoutedEventArgs e) => Close();
@@ -419,6 +685,12 @@ namespace FluxTV.Views
             endedHandled = true;
             SaveProgress(true);
             var next = NextEpisode();
+            // Épisode fini : le suivant est proposé dans « Continuer à regarder » (même si on s'arrête là)
+            if (next != null && !upNextSet && EpisodeRef(next) is ContentRef up)
+            {
+                upNextSet = true;
+                app.Library.SetUpNext(up);
+            }
             if (next != null && app.Settings.AutoplayNext) StartUpNext(next);
             else Close();
         }
@@ -433,8 +705,14 @@ namespace FluxTV.Views
             var duration = session.NaturalDuration.TotalSeconds;
             if (duration <= 0 || double.IsInfinity(duration) || double.IsNaN(duration)) return;
             var position = finished ? duration : session.Position.TotalSeconds;
-            app.Library.SavePosition(current.Ref, position, duration);
+            var done = app.Library.SavePosition(current.Ref, position, duration);
             lastSave = DateTime.UtcNow;
+            // Épisode terminé (ou presque : générique) : le suivant est proposé dans « Continuer à regarder »
+            if (done && !upNextSet && NextEpisode() is Episode next && EpisodeRef(next) is ContentRef r)
+            {
+                upNextSet = true;
+                app.Library.SetUpNext(r);
+            }
         }
 
         public void Close()
@@ -443,20 +721,16 @@ namespace FluxTV.Views
             SaveProgress();
             FlushWatched();
             closed = true;
+            generation++;
             timer.Stop();
             upNextTimer.Stop();
             app.ProgrammesLoaded -= OnProgrammes;
-            KeepDisplayOn(false);
-            try
-            {
-                player.Pause();
-                player.Source = null;
-            }
+            try { NetworkInformation.NetworkStatusChanged -= OnNetworkStatusChanged; }
             catch (Exception) { }
+            KeepDisplayOn(false);
+            ReleaseSource();
             Video.SetMediaPlayer(null);
             player.Dispose();
-            item = null;
-            adaptive = null;
             _ = DisplayRate.RestoreAsync();
             Closed?.Invoke();
         }
@@ -535,22 +809,39 @@ namespace FluxTV.Views
             var now = DateTime.UtcNow;
             ClockText.Text = Format.Hour(DateTimeOffset.Now);
             if (overlay != Overlay.Hidden) UpdateInfo();
-            var playing = player.PlaybackSession.PlaybackState == MediaPlaybackState.Playing;
+            var state = player.PlaybackSession.PlaybackState;
+            var playing = state == MediaPlaybackState.Playing;
             if (overlay != Overlay.Hidden && playing && SidePanel.Visibility != Visibility.Visible && !holdOverlay)
             {
                 var idle = (now - lastInteraction).TotalSeconds;
                 if (idle > (overlay == Overlay.Banner ? 4.5 : 7)) HideOverlay();
             }
-            if (!current.IsLive && opened && playing && (now - lastSave).TotalSeconds > 15) SaveProgress();
+            if (!current.IsLive && opened && playing)
+            {
+                lastPosition = player.PlaybackSession.Position.TotalSeconds;
+                if ((now - lastSave).TotalSeconds > 15) SaveProgress();
+            }
             // Temps regardé (invitation à noter l'app) : seulement pendant la lecture, sans compter la veille
             var step = (now - lastTick).TotalSeconds;
             if (playing && lastTick != default(DateTime) && step > 0 && step < 3)
             {
                 WatchedSeconds += step;
                 unsentSeconds += step;
+                // Chaîne ajoutée à l'historique après une dizaine de secondes de lecture, pas à chaque zap
+                // (sans prévenir les écrans : ils se mettent à jour à la fermeture du lecteur)
+                if (current.IsLive && !historyAdded)
+                {
+                    liveSeconds += step;
+                    if (liveSeconds >= 10)
+                    {
+                        historyAdded = true;
+                        app.Library.AddHistory(current.Ref, notify: false);
+                    }
+                }
             }
             lastTick = now;
             if (unsentSeconds >= 60) FlushWatched();
+            Watchdog(now, state);
         }
 
         /// <summary>Temps regardé transmis au compteur de l'invitation à noter (aussi à la mise en veille).</summary>
@@ -599,6 +890,8 @@ namespace FluxTV.Views
 
         void UpdateVodInfo()
         {
+            // Épisodes de la série parfois connus après l'ouverture du lecteur (reprise depuis l'accueil)
+            if (NextButton.Visibility == Visibility.Collapsed && NextEpisode() != null) NextButton.Visibility = Visibility.Visible;
             var session = player.PlaybackSession;
             var position = session.Position.TotalSeconds;
             var duration = session.NaturalDuration.TotalSeconds;
@@ -713,7 +1006,7 @@ namespace FluxTV.Views
             var pi = app.ItemFor(ch);
             if (pi == null) return;
             request.ChannelIndex = index;
-            app.Library.AddHistory(pi.Ref);
+            // Historique : seulement après une dizaine de secondes de lecture (OnTick)
             Start(pi);
             ShowOverlay(Overlay.Banner);
         }
@@ -724,23 +1017,38 @@ namespace FluxTV.Views
         {
             if (request?.Episodes == null || current?.Ref.Kind != ContentKind.Episode) return null;
             var i = request.Episodes.FindIndex(e => e.Id == current.Ref.Id);
-            return i >= 0 && i + 1 < request.Episodes.Count ? request.Episodes[i + 1] : null;
+            if (i < 0 || i + 1 >= request.Episodes.Count) return null;
+            var next = request.Episodes[i + 1];
+            // Les épisodes spéciaux (saison 0) sont rangés après la série : on ne les enchaîne pas après le dernier épisode
+            return next.Season == 0 && request.Episodes[i].Season != 0 ? null : next;
         }
 
+        /// <summary>Référence d'un épisode de la série en cours (null hors d'une série).</summary>
+        ContentRef EpisodeRef(Episode e)
+        {
+            var s = request?.Series;
+            return s == null || e == null ? null : e.Ref(s.SeriesId, s.Name, request.Cover ?? s.Cover);
+        }
+
+        /// <summary>Passage à l'épisode suivant (bouton, fin du compte à rebours, touche « suivant »).</summary>
         void PlayEpisode(Episode e)
         {
             var s = request?.Series;
-            if (s == null) return;
+            var r = EpisodeRef(e);
+            if (s == null || r == null) return;
+            // Position de l'épisode en cours gardée : il passe en « vu » s'il n'en restait que le générique
             SaveProgress();
             var cover = request.Cover ?? s.Cover;
-            var r = e.Ref(s.SeriesId, s.Name, cover);
             var url = PlaybackResolver.Url(r, app.Source, app.LiveExtension);
             if (url == null) return;
+            var resume = app.Library.Resume(r.Id)?.Position;
             app.Library.AddHistory(r);
+            // Tant qu'il n'a pas de reprise, l'épisode lancé reste proposé comme « épisode suivant »
+            if (resume == null) app.Library.SetUpNext(r);
             Start(new PlayItem
             {
                 Ref = r, Url = url, Title = s.Name, Subtitle = e.Label + " · " + e.Title, Artwork = e.Image ?? cover,
-                StartAt = app.Library.Resume(r.Id)?.Position,
+                StartAt = resume,
             });
             ShowOverlay(Overlay.Banner);
         }
@@ -765,7 +1073,9 @@ namespace FluxTV.Views
         void HideUpNext()
         {
             upNextTimer.Stop();
+            if (UpNext.Visibility != Visibility.Visible) return;
             UpNext.Visibility = Visibility.Collapsed;
+            KeepFocusVisible();
         }
 
         void OnUpNextTick()
@@ -864,7 +1174,13 @@ namespace FluxTV.Views
             SidePanel.Visibility = Visibility.Collapsed;
             PanelChannels.ItemsSource = null;
             panelChannels = new List<ChannelItem>();
-            if (failedShown) RetryButton.Focus(FocusState.Keyboard);
+            if (failedShown)
+            {
+                // Le message d'erreur, masqué par le panneau (« Autre chaîne »), revient avec le focus sur Réessayer
+                HideOverlay();
+                ErrorPanel.Visibility = Visibility.Visible;
+                RetryButton.Focus(FocusState.Keyboard);
+            }
             else Focus(FocusState.Programmatic);
         }
 

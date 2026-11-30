@@ -46,8 +46,25 @@
                             <TextBlock x:Name="SourceTitle" Style="{StaticResource SettingTitle}" />
                             <TextBlock x:Name="SourceDetail" Style="{StaticResource SettingText}" />
                             <TextBlock x:Name="AccountDetail" Style="{StaticResource SettingText}" />
+                            <!-- Dernière erreur du guide TV (playlist avec guide XMLTV) -->
+                            <TextBlock x:Name="GuideDetail" Style="{StaticResource SettingText}" Foreground="{StaticResource GoldBrush}"
+                                       MaxLines="3" Visibility="Collapsed" />
                         </StackPanel>
                     </Grid>
+                    <!-- Abonnement expiré, suspendu ou identifiants refusés -->
+                    <Border x:Name="ProblemPanel" Visibility="Collapsed" Margin="0,16,0,0" Padding="14,10" CornerRadius="12"
+                            Background="{StaticResource GoldSoftBrush}">
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <TextBlock Text="&#xE7BA;" Style="{StaticResource IconText}" FontSize="15" Foreground="{StaticResource GoldBrush}"
+                                       VerticalAlignment="Top" Margin="0,1,10,0" />
+                            <TextBlock x:Name="ProblemText" Grid.Column="1" Style="{StaticResource SettingText}" Foreground="{StaticResource TextBrush}"
+                                       Margin="0" MaxLines="3" />
+                        </Grid>
+                    </Border>
                     <StackPanel Orientation="Horizontal" Margin="0,18,0,0">
                         <Button x:Name="RefreshButton" Style="{StaticResource FluxButton}" Click="OnRefresh" GotFocus="OnTopFocus">
                             <StackPanel Orientation="Horizontal">
@@ -68,8 +85,16 @@
                             </StackPanel>
                         </Button>
                     </StackPanel>
+                    <!-- Suppression : deux appuis, la source enregistrée et ses listes sont effacées -->
+                    <Button x:Name="RemoveButton" Style="{StaticResource ChipButton}" Margin="0,14,0,0" Click="OnRemoveSource" GotFocus="OnTopFocus">
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock Text="&#xE74D;" Style="{StaticResource IconText}" FontSize="13" Foreground="{StaticResource ErrorBrush}" />
+                            <TextBlock Text="{ui:T Fr='Supprimer la source', En='Remove source'}" Margin="8,0,0,0" VerticalAlignment="Center" />
+                        </StackPanel>
+                    </Button>
                     <TextBlock x:Name="ConfirmText" Style="{StaticResource SettingText}" Foreground="{StaticResource GoldBrush}" Visibility="Collapsed"
-                               Margin="0,10,0,0" Text="{ui:T Fr='Appuie encore sur « Changer de source » pour confirmer.', En='Press “Change source” again to confirm.'}" />
+                               Margin="0,10,0,0"
+                               Text="{ui:T Fr='Appuie encore sur «&#160;Supprimer la source&#160;» pour confirmer&#160;: la source et ses listes seront effacées de cette console, tu reviendras à l’écran de bienvenue. Tes favoris et tes reprises sont gardés.', En='Press “Remove source” again to confirm: the source and its lists will be erased from this console and you’ll go back to the welcome screen. Your favorites and progress are kept.'}" />
                 </StackPanel>
             </Border>
 
@@ -125,7 +150,7 @@
             <Border Style="{StaticResource Card}">
                 <StackPanel>
                     <ToggleSwitch x:Name="AdultSwitch" Header="{ui:T Fr='Masquer les contenus pour adultes', En='Hide adult content'}" OnContent="{ui:T Fr='Oui', En='On'}" OffContent="{ui:T Fr='Non', En='Off'}" Toggled="OnToggled" />
-                    <TextBlock Style="{StaticResource SettingText}" Text="{ui:T Fr='Les catégories pour adultes n’apparaissent ni dans les listes ni dans la recherche.', En='Adult categories don’t appear in lists or search.'}" />
+                    <TextBlock Style="{StaticResource SettingText}" Text="{ui:T Fr='Les catégories et contenus pour adultes n’apparaissent ni dans les listes, ni dans les favoris, ni dans la recherche.', En='Adult categories and content don’t appear in lists, favorites or search.'}" />
                 </StackPanel>
             </Border>
 

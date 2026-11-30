@@ -29,21 +29,145 @@ namespace FluxTV.Core
         public static List<object> ParseArray(string text) => Parse(text) as List<object>;
 
         /// <summary>
-        /// Objets d'une grande liste, lus un par un (peu de mémoire même avec 100 000 entrées).
-        /// Accepte un tableau, ou un objet dont les valeurs sont les éléments.
+        /// Objets d'une grande liste, lus un par un. Accepte un tableau, ou un objet dont les valeurs sont
+        /// les éléments. Renvoie vrai si la liste a été lue jusqu'au bout (voir <see cref="JsonScan"/>).
         /// </summary>
-        public static void EachObject(string text, Action<Dictionary<string, object>> each)
+        public static bool EachObject(string text, Action<Dictionary<string, object>> each)
         {
-            if (string.IsNullOrEmpty(text)) return;
-            try
+            if (string.IsNullOrEmpty(text)) return false;
+            using (var input = new System.IO.MemoryStream(Encoding.UTF8.GetBytes(text)))
+                return EachObject(input, each).Complete;
+        }
+
+        /// <summary>Plus gros élément accepté dans une liste (au-delà, il est sauté).</summary>
+        public const int MaxItemBytes = 4 * 1024 * 1024;
+
+        /// <summary>
+        /// Objets d'une grande liste, lus un par un directement dans les octets (un fichier du cache, lu en
+        /// flux) : seul l'élément en cours est en mémoire. Avant, toute la réponse passait par un texte
+        /// UTF-16 deux fois plus gros (146 Mo pour 200 000 films), et le premier élément mal formé arrêtait
+        /// la liste : il est maintenant sauté, et compté. Comme sur iOS : on suit la profondeur des
+        /// accolades hors des textes, et chaque objet de premier niveau est analysé seul.
+        /// </summary>
+        public static JsonScan EachObject(System.IO.Stream input, Action<Dictionary<string, object>> each)
+        {
+            var scan = new JsonScan();
+            var buffer = new byte[65536];
+            var item = new System.IO.MemoryStream();
+            int depth = 0;
+            bool started = false, inString = false, escaped = false, collecting = false, tooBig = false;
+            int n;
+            while ((n = input.Read(buffer, 0, buffer.Length)) > 0)
             {
-                new Parser(text).EachItem(v =>
+                int from = collecting ? 0 : -1;
+                for (int i = 0; i < n; i++)
                 {
-                    if (v is Dictionary<string, object> o) each(o);
-                });
+                    byte c = buffer[i];
+                    if (!started)
+                    {
+                        // Marque d'ordre des octets et blancs avant la liste
+                        if (c == 0xEF || c == 0xBB || c == 0xBF || c == ' ' || c == '\t' || c == '\r' || c == '\n') continue;
+                        scan.Blank = false;
+                        if (c == '[' || c == '{')
+                        {
+                            started = true;
+                            scan.IsJson = true;
+                            depth = 1;
+                            continue;
+                        }
+                        // « null », « false » : réponse JSON valable, sans élément
+                        if (c == 'n' || c == 'f' || c == 't')
+                        {
+                            scan.IsJson = true;
+                            scan.Complete = true;
+                        }
+                        // Sinon : page HTML, texte d'erreur…
+                        return scan;
+                    }
+                    if (inString)
+                    {
+                        if (escaped) escaped = false;
+                        else if (c == '\\') escaped = true;
+                        else if (c == '"') inString = false;
+                        continue;
+                    }
+                    switch (c)
+                    {
+                        case (byte)'"':
+                            inString = true;
+                            break;
+                        case (byte)'{':
+                            if (depth == 1)
+                            {
+                                collecting = true;
+                                tooBig = false;
+                                item.SetLength(0);
+                                from = i;
+                            }
+                            depth++;
+                            break;
+                        case (byte)'[':
+                            depth++;
+                            break;
+                        case (byte)'}':
+                            depth--;
+                            if (depth == 1 && collecting)
+                            {
+                                if (!tooBig) item.Write(buffer, from, i - from + 1);
+                                Emit(item, tooBig, scan, each);
+                                collecting = false;
+                                from = -1;
+                            }
+                            break;
+                        case (byte)']':
+                            depth--;
+                            break;
+                    }
+                    if (depth == 0)
+                    {
+                        scan.Complete = true;
+                        return scan;
+                    }
+                }
+                // Élément à cheval sur deux blocs : la fin arrive au bloc suivant
+                if (collecting && !tooBig)
+                {
+                    item.Write(buffer, from, n - from);
+                    if (item.Length > MaxItemBytes)
+                    {
+                        tooBig = true;
+                        item.SetLength(0);
+                    }
+                }
             }
-            catch (FormatException) { }
-            catch (ArgumentOutOfRangeException) { }
+            // Liste coupée en route : ce qui a été lu est rendu, mais elle n'est pas complète
+            return scan;
+        }
+
+        static readonly Encoding StrictUtf8 = new UTF8Encoding(false, true);
+
+        static void Emit(System.IO.MemoryStream item, bool tooBig, JsonScan scan, Action<Dictionary<string, object>> each)
+        {
+            if (tooBig)
+            {
+                scan.Skipped++;
+                return;
+            }
+            var bytes = item.GetBuffer();
+            int count = (int)item.Length;
+            // UTF-8 normalement ; Windows-1252 pour les rares panels qui envoient du Latin-1
+            var text = TextEncoding.IsUtf8(bytes, 0, count) ? StrictUtf8.GetString(bytes, 0, count) : TextEncoding.Windows1252.GetString(bytes, 0, count);
+            Dictionary<string, object> o;
+            try { o = new Parser(text).Value() as Dictionary<string, object>; }
+            catch (FormatException) { o = null; }
+            catch (ArgumentOutOfRangeException) { o = null; }
+            if (o == null)
+            {
+                scan.Skipped++;
+                return;
+            }
+            scan.Items++;
+            each(o);
         }
 
         // ───────────────────────────── Écriture ─────────────────────────────
@@ -110,30 +234,6 @@ namespace FluxTV.Core
                     case 'f': Word("false"); return false;
                     case 'n': Word("null"); return null;
                     default: return Num();
-                }
-            }
-
-            public void EachItem(Action<object> each)
-            {
-                Ws();
-                if (i >= s.Length) return;
-                if (s[i] == '[')
-                {
-                    i++;
-                    Ws();
-                    if (i < s.Length && s[i] == ']') return;
-                    while (true)
-                    {
-                        each(Value());
-                        Ws();
-                        if (i >= s.Length) return;
-                        if (s[i] == ',') { i++; continue; }
-                        return;
-                    }
-                }
-                if (s[i] == '{')
-                {
-                    foreach (var v in Obj().Values) each(v);
                 }
             }
 
@@ -244,6 +344,21 @@ namespace FluxTV.Core
                 return d;
             }
         }
+    }
+
+    /// <summary>Bilan d'une lecture élément par élément (<see cref="Json.EachObject(System.IO.Stream, Action{Dictionary{string, object}})"/>).</summary>
+    public sealed class JsonScan
+    {
+        /// <summary>Rien que des blancs (réponse vide).</summary>
+        public bool Blank = true;
+        /// <summary>La réponse est du JSON (tableau, objet, ou « null »), et non une page HTML ou un texte d'erreur.</summary>
+        public bool IsJson;
+        /// <summary>La liste a été lue jusqu'au bout (tableau ou objet refermé) : elle n'a pas été coupée en route.</summary>
+        public bool Complete;
+        /// <summary>Objets lus.</summary>
+        public int Items;
+        /// <summary>Éléments mal formés, sautés.</summary>
+        public int Skipped;
     }
 
     /// <summary>Lecture des champs d'un objet JSON, quel que soit leur type d'origine.</summary>

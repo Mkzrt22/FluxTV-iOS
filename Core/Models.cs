@@ -74,9 +74,11 @@ namespace FluxTV.Core
         /// <summary>Playlist M3U : adresse complète.</summary>
         public string Url { get; }
         public string UserAgent { get; }
+        /// <summary>Contenu pour adultes d'après le fournisseur (« is_adult » de Xtream) ; faux pour une playlist.</summary>
+        public bool IsAdult { get; }
 
         public LiveChannel(string id, string streamId, string rawName, string logo, string categoryId, string tvgId, int num,
-                           int archiveDays = 0, string url = null, string userAgent = null)
+                           int archiveDays = 0, string url = null, string userAgent = null, bool isAdult = false)
         {
             Id = id;
             StreamId = streamId;
@@ -91,6 +93,7 @@ namespace FluxTV.Core
             ArchiveDays = archiveDays;
             Url = url;
             UserAgent = userAgent;
+            IsAdult = isAdult;
         }
 
         public ContentRef Ref(string group) => new ContentRef
@@ -115,9 +118,11 @@ namespace FluxTV.Core
         public string Ext { get; }
         public string CategoryId { get; }
         public string Url { get; }
+        /// <summary>Contenu pour adultes d'après le fournisseur (« is_adult » de Xtream) ; faux pour une playlist.</summary>
+        public bool IsAdult { get; }
 
         public Movie(string id, string streamId, string rawName, string poster, double? rating, DateTimeOffset? added,
-                     string ext, string categoryId, int? year = null, string url = null)
+                     string ext, string categoryId, int? year = null, string url = null, bool isAdult = false)
         {
             Id = id;
             StreamId = streamId;
@@ -132,6 +137,7 @@ namespace FluxTV.Core
             Ext = string.IsNullOrEmpty(ext) ? "mp4" : ext;
             CategoryId = categoryId ?? "";
             Url = url;
+            IsAdult = isAdult;
         }
 
         /// <summary>Film reconstruit depuis un favori ou l'historique.</summary>
@@ -160,10 +166,12 @@ namespace FluxTV.Core
         public DateTimeOffset? LastModified { get; }
         /// <summary>Playlist M3U : épisodes déjà connus (regroupés d'après leur nom « S01 E02 »).</summary>
         public List<Episode> Episodes { get; }
+        /// <summary>Contenu pour adultes d'après le fournisseur (« is_adult » de Xtream) ; faux pour une playlist.</summary>
+        public bool IsAdult { get; }
 
         /// <param name="id">Identifiant déjà connu (série reconstruite depuis un favori), sinon déduit de la source.</param>
         public Series(string seriesId, string rawName, string cover, string plot, string genre, double? rating, string categoryId,
-                      DateTimeOffset? lastModified, int? year = null, List<Episode> episodes = null, string id = null)
+                      DateTimeOffset? lastModified, int? year = null, List<Episode> episodes = null, string id = null, bool isAdult = false)
         {
             Id = id ?? ((episodes == null ? "ser:" : "m3us:") + seriesId);
             SeriesId = seriesId;
@@ -178,6 +186,7 @@ namespace FluxTV.Core
             CategoryId = categoryId ?? "";
             LastModified = lastModified;
             Episodes = episodes;
+            IsAdult = isAdult;
         }
 
         public ContentRef Ref(string group) => new ContentRef
@@ -244,10 +253,11 @@ namespace FluxTV.Core
         public string Cast;
         public string Director;
 
-        public List<int> SeasonNumbers => Seasons.Keys.ToList();
+        /// <summary>Saisons 1, 2… puis les épisodes spéciaux (saison 0) : ils ne passent plus en premier.</summary>
+        public List<int> SeasonNumbers => Seasons.Keys.Where(k => k > 0).Concat(Seasons.Keys.Where(k => k <= 0)).ToList();
 
-        /// <summary>Tous les épisodes dans l'ordre (saison puis numéro).</summary>
-        public List<Episode> AllEpisodes => Seasons.Values.SelectMany(e => e).ToList();
+        /// <summary>Tous les épisodes dans l'ordre (saisons 1, 2… puis spéciaux ; numéro dans chaque saison).</summary>
+        public List<Episode> AllEpisodes => SeasonNumbers.SelectMany(k => Seasons[k]).ToList();
     }
 
     /// <summary>Fiche complète d'un film.</summary>
@@ -341,8 +351,58 @@ namespace FluxTV.Core
         /// <summary>
         /// Identifiant déduit d'une adresse (playlists M3U) : les adresses de type Xtream
         /// (…/live/user/pass/123.ts) donnent "live:123" — les mêmes favoris qu'avec le compte Xtream.
+        /// Les autres donnent une empreinte de l'adresse, sans ses paramètres volatils (jeton, signature,
+        /// échéance, identifiants : voir <see cref="StableUrl"/>) : avant, un « ?token=… » renouvelé à chaque
+        /// rafraîchissement changeait l'identifiant, et favoris, reprises et « vus » étaient perdus.
         /// </summary>
-        public static string FromUrl(string url)
+        public static string FromUrl(string url) => FromUrl(url, true);
+
+        /// <summary>Identifiant tel que calculé jusqu'à la version 1.4 (adresse entière, jetons compris).</summary>
+        internal static string LegacyFromUrl(string url) => FromUrl(url, false);
+
+        /// <summary>Paramètres d'adresse qui changent sans que le contenu change (jamais un identifiant de flux).</summary>
+        static readonly HashSet<string> VolatileParameters = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+        {
+            "token", "auth", "auth_key", "authkey", "auth_token", "authtoken", "access_token", "play_token", "sign", "signature",
+            "wmsauthsign", "hdnts", "hdnea", "expires", "expiry", "username", "password", "user", "pass",
+        };
+
+        /// <summary>
+        /// Adresse sans ses parties volatiles : paramètres de <see cref="VolatileParameters"/> et identifiants
+        /// « http://moi:secret@hote/… ». Inchangée (même texte) s'il n'y a rien à retirer.
+        /// </summary>
+        public static string StableUrl(string url)
+        {
+            if (string.IsNullOrEmpty(url)) return url ?? "";
+            var s = url;
+            int scheme = s.IndexOf("://", StringComparison.Ordinal);
+            if (scheme > 0)
+            {
+                int hostStart = scheme + 3;
+                int end = s.IndexOfAny(new[] { '/', '?', '#' }, hostStart);
+                int at = s.LastIndexOf('@', end < 0 ? s.Length - 1 : end - 1);
+                if (at >= hostStart) s = s.Substring(0, hostStart) + s.Substring(at + 1);
+            }
+            int q = s.IndexOf('?');
+            if (q < 0) return s;
+            int hash = s.IndexOf('#', q);
+            var query = hash >= 0 ? s.Substring(q + 1, hash - q - 1) : s.Substring(q + 1);
+            var fragment = hash >= 0 ? s.Substring(hash) : "";
+            var parts = query.Split('&');
+            var kept = new List<string>(parts.Length);
+            foreach (var p in parts)
+            {
+                int eq = p.IndexOf('=');
+                var key = eq >= 0 ? p.Substring(0, eq) : p;
+                try { key = Uri.UnescapeDataString(key); }
+                catch (UriFormatException) { }
+                if (!VolatileParameters.Contains(key.Trim())) kept.Add(p);
+            }
+            if (kept.Count == parts.Length) return s;
+            return s.Substring(0, q) + (kept.Count > 0 ? "?" + string.Join("&", kept) : "") + fragment;
+        }
+
+        static string FromUrl(string url, bool stable)
         {
             url ??= "";
             int q = url.IndexOf('?');
@@ -371,7 +431,7 @@ namespace FluxTV.Core
                     }
                 }
             }
-            return "u:" + Hash.Fnv1a64Hex(url);
+            return "u:" + Hash.Fnv1a64Hex(stable ? StableUrl(url) : url);
         }
     }
 

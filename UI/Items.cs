@@ -73,6 +73,20 @@ namespace FluxTV.UI
         public Stretch ImageStretch => IsLogo ? Stretch.Uniform : Stretch.UniformToFill;
         public Thickness ImagePadding => IsLogo ? new Thickness(26, 18, 26, 18) : new Thickness(0);
         public Brush ProgressBrush => LiveProgress ? Palette.OnAir : Palette.Accent;
+
+        /// <summary>Même carte à l'écran : tout ce qui est affiché sans suivi des changements est identique.</summary>
+        public bool SameCard(CardItem o) =>
+            o != null && o.Kind == Kind && o.Id == Id && o.Title == Title && o.Image == Image && o.Badge == Badge
+            && o.Number == Number && o.IsLogo == IsLogo && o.LiveProgress == LiveProgress;
+
+        /// <summary>Reprend les valeurs d'une carte refaite (la carte affichée et son focus restent).</summary>
+        public void UpdateFrom(CardItem o)
+        {
+            Payload = o.Payload;
+            Subtitle = o.Subtitle;
+            Progress = o.Progress;
+            Watched = o.Watched;
+        }
     }
 
     /// <summary>Catégorie (liste du direct, du catalogue) ou saison d'une série.</summary>

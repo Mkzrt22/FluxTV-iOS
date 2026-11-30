@@ -18,6 +18,8 @@ namespace FluxTV.Core
         {
             Server = NormalizeServer(server);
             Username = (username ?? "").Trim();
+            // Espaces retirées aux extrémités, comme sur iPhone et Android : une espace tapée en trop au clavier
+            // de la manette est bien plus fréquente qu'un mot de passe qui commence ou finit par une espace
             Password = (password ?? "").Trim();
         }
 
@@ -167,11 +169,39 @@ namespace FluxTV.Core
             };
         }
 
-        public static List<Category> Categories(string json)
+        // Listes : lues élément par élément. Les versions « Stream » lisent un fichier du cache en flux et
+        // disent si la liste est complète ; celles qui prennent un texte servent aux petites réponses.
+
+        public static List<Category> Categories(string json) => FromText(json, Categories);
+        public static List<LiveChannel> LiveStreams(string json) => FromText(json, LiveStreams);
+        public static List<Movie> VodStreams(string json) => FromText(json, VodStreams);
+        public static List<Series> SeriesList(string json) => FromText(json, SeriesList);
+
+        delegate List<T> StreamParser<T>(System.IO.Stream input, out JsonScan scan);
+
+        static List<T> FromText<T>(string json, StreamParser<T> parse)
+        {
+            using (var input = new System.IO.MemoryStream(Encoding.UTF8.GetBytes(json ?? "")))
+                return parse(input, out _);
+        }
+
+        /// <summary>
+        /// Une seule copie des textes répétés (catégorie, extension) : avec 200 000 films, autant de
+        /// chaînes identiques en moins en mémoire.
+        /// </summary>
+        static string Shared(Dictionary<string, string> pool, string s)
+        {
+            if (s == null) return null;
+            if (pool.TryGetValue(s, out var known)) return known;
+            if (pool.Count < 10000) pool[s] = s;
+            return s;
+        }
+
+        public static List<Category> Categories(System.IO.Stream input, out JsonScan scan)
         {
             var output = new List<Category>();
             var seen = new HashSet<string>();
-            Json.EachObject(json, o =>
+            scan = Json.EachObject(input, o =>
             {
                 var id = o.Str("category_id");
                 var name = o.Str("category_name");
@@ -181,10 +211,11 @@ namespace FluxTV.Core
             return output;
         }
 
-        public static List<LiveChannel> LiveStreams(string json)
+        public static List<LiveChannel> LiveStreams(System.IO.Stream input, out JsonScan scan)
         {
             var output = new List<LiveChannel>();
-            Json.EachObject(json, o =>
+            var pool = new Dictionary<string, string>(StringComparer.Ordinal);
+            scan = Json.EachObject(input, o =>
             {
                 var sid = o.Str("stream_id");
                 if (sid == null) return;
@@ -193,18 +224,20 @@ namespace FluxTV.Core
                     Ids.Live(sid), sid,
                     o.Str("name") ?? Tr.T("Sans nom", "Untitled"),
                     ValidImage(o.Str("stream_icon")),
-                    o.Str("category_id") ?? "",
+                    Shared(pool, o.Str("category_id") ?? ""),
                     o.Str("epg_channel_id"),
                     o.Int("num") ?? 0,
-                    archive ? Math.Max(1, o.Int("tv_archive_duration") ?? 1) : 0));
+                    archive ? Math.Max(1, o.Int("tv_archive_duration") ?? 1) : 0,
+                    isAdult: o.Flag("is_adult")));
             });
             return output;
         }
 
-        public static List<Movie> VodStreams(string json)
+        public static List<Movie> VodStreams(System.IO.Stream input, out JsonScan scan)
         {
             var output = new List<Movie>();
-            Json.EachObject(json, o =>
+            var pool = new Dictionary<string, string>(StringComparer.Ordinal);
+            scan = Json.EachObject(input, o =>
             {
                 var sid = o.Str("stream_id");
                 if (sid == null) return;
@@ -215,17 +248,19 @@ namespace FluxTV.Core
                     ValidImage(o.Str("stream_icon")) ?? ValidImage(o.Str("cover")),
                     o.Rating("rating"),
                     o.UnixDate("added"),
-                    o.Str("container_extension") ?? "mp4",
-                    o.Str("category_id") ?? "",
-                    year >= 1900 && year <= 2100 ? year : null));
+                    Shared(pool, o.Str("container_extension") ?? "mp4"),
+                    Shared(pool, o.Str("category_id") ?? ""),
+                    year >= 1900 && year <= 2100 ? year : null,
+                    isAdult: o.Flag("is_adult")));
             });
             return output;
         }
 
-        public static List<Series> SeriesList(string json)
+        public static List<Series> SeriesList(System.IO.Stream input, out JsonScan scan)
         {
             var output = new List<Series>();
-            Json.EachObject(json, o =>
+            var pool = new Dictionary<string, string>(StringComparer.Ordinal);
+            scan = Json.EachObject(input, o =>
             {
                 var sid = o.Str("series_id");
                 if (sid == null) return;
@@ -234,11 +269,12 @@ namespace FluxTV.Core
                     o.Str("name") ?? o.Str("title") ?? Tr.T("Sans titre", "Untitled"),
                     ValidImage(o.Str("cover")),
                     o.Str("plot"),
-                    o.Str("genre"),
+                    Shared(pool, o.Str("genre")),
                     o.Rating("rating"),
-                    o.Str("category_id") ?? "",
+                    Shared(pool, o.Str("category_id") ?? ""),
                     o.UnixDate("last_modified"),
-                    YearOf(o.Str("releaseDate") ?? o.Str("release_date") ?? o.Str("year"))));
+                    YearOf(o.Str("releaseDate") ?? o.Str("release_date") ?? o.Str("year")),
+                    isAdult: o.Flag("is_adult")));
             });
             return output;
         }
@@ -369,40 +405,78 @@ namespace FluxTV.Core
 
         // ───────────────────────────── Outils ─────────────────────────────
 
+        static readonly Encoding StrictUtf8 = new UTF8Encoding(false, true);
+
+        /// <summary>
+        /// Texte en base64 (titres du guide Xtream). Certains panels envoient le texte en clair : s'il ne se
+        /// décode pas en UTF-8 lisible, il est rendu tel quel (avant, « News » devenait du charabia).
+        /// </summary>
         public static string Base64(string s)
         {
             if (string.IsNullOrEmpty(s)) return "";
+            var clean = new string(s.Where(c => !char.IsWhiteSpace(c)).ToArray()).Replace('-', '+').Replace('_', '/');
+            if (clean.Length == 0 || clean.Length % 4 == 1) return s;
+            // Remplissage « = » parfois omis
+            if (clean.Length % 4 != 0) clean += new string('=', 4 - clean.Length % 4);
             try
             {
-                var clean = new string(s.Where(c => !char.IsWhiteSpace(c)).ToArray());
-                return Encoding.UTF8.GetString(Convert.FromBase64String(clean));
+                var text = StrictUtf8.GetString(Convert.FromBase64String(clean));
+                foreach (var c in text)
+                    if (char.IsControl(c) && c != '\n' && c != '\r' && c != '\t') return s;
+                return text;
             }
-            catch (FormatException)
-            {
-                return s;
-            }
+            catch (FormatException) { return s; }
+            // Octets qui ne sont pas de l'UTF-8 (DecoderFallbackException)
+            catch (ArgumentException) { return s; }
         }
 
-        /// <summary>"01:52:10", "112 min", "6730" → secondes.</summary>
+        /// <summary>
+        /// Durée → secondes : « 01:52:10 », « 01:52 » (1 h 52), « 45:30 » (45 min 30 s), « 1h52 », « 1 h 52 min »,
+        /// « 112 min », « 95 » (minutes jusqu'à 240), « 6730 » (secondes au-delà).
+        /// </summary>
         public static int? ParseDuration(string s)
         {
             if (s == null) return null;
-            var t = s.Trim();
+            var t = s.Trim().ToLowerInvariant();
+            if (t.Length == 0) return null;
             if (t.Contains(":"))
             {
-                int secs = 0;
-                bool any = false;
-                foreach (var part in t.Split(':'))
-                {
-                    if (!int.TryParse(part.Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out var n)) continue;
-                    secs = secs * 60 + n;
-                    any = true;
-                }
-                return any && secs > 0 ? secs : (int?)null;
+                var parts = t.Split(':');
+                if (parts.Length > 3) return null;
+                var n = new int[parts.Length];
+                for (int i = 0; i < parts.Length; i++)
+                    if (!int.TryParse(parts[i].Trim(), NumberStyles.None, CultureInfo.InvariantCulture, out n[i]) || n[i] > 100000) return null;
+                long secs;
+                if (parts.Length == 3) secs = n[0] * 3600L + n[1] * 60L + n[2];
+                // Deux nombres : heures et minutes pour un film (« 01:52 »), minutes et secondes au-delà de 3
+                else if (parts.Length == 2) secs = n[0] <= 3 ? n[0] * 3600L + n[1] * 60L : n[0] * 60L + n[1];
+                else secs = n[0];
+                return secs > 0 && secs < int.MaxValue ? (int)secs : (int?)null;
             }
-            var digits = new string(t.TakeWhile(Ids.IsAsciiDigit).ToArray());
-            if (!int.TryParse(digits, NumberStyles.None, CultureInfo.InvariantCulture, out var v) || v <= 0) return null;
-            return t.ToLowerInvariant().Contains("min") || v < 400 ? v * 60 : v;
+            long total = 0;
+            bool withUnit = false;
+            int? plain = null;
+            int k = 0;
+            while (k < t.Length)
+            {
+                if (!Ids.IsAsciiDigit(t[k])) { k++; continue; }
+                int start = k;
+                while (k < t.Length && Ids.IsAsciiDigit(t[k])) k++;
+                if (k - start > 6) return null;
+                int v = int.Parse(t.Substring(start, k - start), NumberStyles.None, CultureInfo.InvariantCulture);
+                int u = k;
+                while (u < t.Length && t[u] == ' ') u++;
+                char unit = u < t.Length ? t[u] : '\0';
+                if (unit == 'h') { total += v * 3600L; withUnit = true; }
+                else if (unit == 'm') { total += v * 60L; withUnit = true; }
+                else if (unit == 's') { total += v; withUnit = true; }
+                // « 1h52 » : le nombre qui suit les heures compte en minutes
+                else if (withUnit) total += v * 60L;
+                else if (plain == null) plain = v;
+            }
+            if (withUnit) return total > 0 && total < int.MaxValue ? (int)total : (int?)null;
+            if (plain == null || plain <= 0) return null;
+            return plain <= 240 ? plain * 60 : plain;
         }
 
         /// <summary>Identifiant YouTube depuis un identifiant seul ou une adresse.</summary>

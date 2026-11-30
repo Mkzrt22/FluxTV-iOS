@@ -113,17 +113,26 @@ namespace FluxTV.Core
     /// qu'elle sert elle-même sur le réseau local ; le téléphone y colle son lien de playlist ou son
     /// compte, et la console s'y connecte. Rien ne passe par Internet ni par un serveur de FluxTV.
     /// Sécurité : un code à usage unique dans l'adresse (6 caractères, environ un milliard de
-    /// combinaisons), et la page se ferme après 30 requêtes avec un mauvais code.
+    /// combinaisons) ; un appareil qui envoie 30 requêtes avec un mauvais code n'est plus servi, et la
+    /// page se ferme après 120 en tout. Au plus 8 connexions à la fois.
     /// </summary>
     public sealed class PhoneLink
     {
+        /// <summary>Requêtes avec un mauvais code venues d'une même adresse : au-delà, elle n'est plus servie.</summary>
         public const int MaxBadRequests = 30;
+        /// <summary>Requêtes avec un mauvais code, tous appareils confondus : au-delà, la page se ferme.</summary>
+        public const int MaxBadRequestsTotal = 120;
+        /// <summary>Connexions servies en même temps (les suivantes sont coupées aussitôt).</summary>
+        public const int MaxConnections = 8;
         const string Alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";   // sans 0/O ni 1/I
 
         readonly object gate = new object();
         PhoneLinkState state = PhoneLinkState.Waiting;
         string message;
         int badRequests;
+        /// <summary>Mauvaises requêtes par adresse : un appareil seul ne peut plus fermer la page des autres.</summary>
+        readonly Dictionary<string, int> badByAddress = new Dictionary<string, int>(StringComparer.Ordinal);
+        int connections;
         bool visited;
         /// <summary>Champs du dernier envoi, sans le mot de passe : « Corriger » les redonne au téléphone.</summary>
         Dictionary<string, string> lastValues;
@@ -146,8 +155,14 @@ namespace FluxTV.Core
 
         public PhoneLinkState State { get { lock (gate) return state; } }
 
-        /// <summary>Trop de requêtes avec un mauvais code : la page ne répond plus.</summary>
-        public bool Closed { get { lock (gate) return badRequests >= MaxBadRequests; } }
+        /// <summary>Trop de requêtes avec un mauvais code, tous appareils confondus : la page ne répond plus.</summary>
+        public bool Closed { get { lock (gate) return badRequests >= MaxBadRequestsTotal; } }
+
+        /// <summary>Cette adresse a envoyé trop de requêtes avec un mauvais code : elle n'est plus servie.</summary>
+        public bool IsBlocked(string remote)
+        {
+            lock (gate) return badByAddress.TryGetValue(remote ?? "", out var n) && n >= MaxBadRequests;
+        }
 
         /// <summary>Le téléphone a ouvert la page (avec le bon code) au moins une fois.</summary>
         public bool Visited { get { lock (gate) return visited; } }
@@ -180,9 +195,28 @@ namespace FluxTV.Core
 
         /// <summary>
         /// Lit une requête, répond, et rend la source envoyée par le téléphone (ou null). Les flux viennent
-        /// d'une connexion réseau : un client trop lent est abandonné au bout du délai.
+        /// d'une connexion réseau : un client trop lent est abandonné au bout du délai. <paramref name="remote"/> :
+        /// adresse de l'appareil (les mauvaises requêtes sont comptées par adresse). Au-delà de
+        /// <see cref="MaxConnections"/> connexions en cours, la connexion est coupée sans réponse.
         /// </summary>
-        public async Task<Source> ServeAsync(Stream input, Stream output, TimeSpan timeout)
+        public async Task<Source> ServeAsync(Stream input, Stream output, TimeSpan timeout, string remote = null)
+        {
+            if (Interlocked.Increment(ref connections) > MaxConnections)
+            {
+                Interlocked.Decrement(ref connections);
+                return null;
+            }
+            try
+            {
+                return await ServeOneAsync(input, output, timeout, remote);
+            }
+            finally
+            {
+                Interlocked.Decrement(ref connections);
+            }
+        }
+
+        async Task<Source> ServeOneAsync(Stream input, Stream output, TimeSpan timeout, string remote)
         {
             var buffer = new byte[MiniHttp.MaxHead + MiniHttp.MaxBody];
             int count = 0;
@@ -218,7 +252,7 @@ namespace FluxTV.Core
                 else
                 {
                     var body = Encoding.UTF8.GetString(buffer, head.HeadLength, head.ContentLength);
-                    var r = Handle(head, body);
+                    var r = Handle(head, body, remote);
                     reply = r.Response;
                     received = r.Source;
                 }
@@ -239,8 +273,8 @@ namespace FluxTV.Core
             public Source Source;
         }
 
-        /// <summary>Réponse à une requête (sans réseau : testée telle quelle).</summary>
-        public Result Handle(HttpRequestHead head, string body)
+        /// <summary>Réponse à une requête (sans réseau : testée telle quelle). <paramref name="remote"/> : adresse de l'appareil.</summary>
+        public Result Handle(HttpRequestHead head, string body, string remote = null)
         {
             var path = head.Path.TrimEnd('/');
             if (path.Length == 0) return Html(200, Pages.Welcome());
@@ -248,9 +282,18 @@ namespace FluxTV.Core
                 return new Result { Response = MiniHttp.Response(404, "text/plain; charset=utf-8", "") };
             var parts = path.Substring(1).Split('/');
             bool codeOk = parts.Length <= 2 && string.Equals(parts[0], Code, StringComparison.OrdinalIgnoreCase);
+            // Appareil déjà bloqué : plus servi, et ses requêtes ne comptent plus (il ne peut pas fermer la page à lui seul)
+            if (IsBlocked(remote)) return Html(404, Pages.WrongCode());
             if (!codeOk || Closed)
             {
-                lock (gate) badRequests++;
+                lock (gate)
+                {
+                    badRequests++;
+                    var key = remote ?? "";
+                    badByAddress.TryGetValue(key, out var n);
+                    // Au plus quelques milliers d'adresses retenues (réseau local)
+                    if (badByAddress.Count < 4096 || badByAddress.ContainsKey(key)) badByAddress[key] = n + 1;
+                }
                 return Html(404, Pages.WrongCode());
             }
             lock (gate) visited = true;
@@ -282,6 +325,8 @@ namespace FluxTV.Core
 
             var form = MiniHttp.ParseForm(body);
             string Field(string k) => form.TryGetValue(k, out var v) ? (v ?? "").Trim() : "";
+            // Mot de passe tel que tapé : une espace peut en faire partie
+            string Raw(string k) => form.TryGetValue(k, out var v) ? v ?? "" : "";
             Source source;
             string error = null;
             if (Field("type") == "m3u")
@@ -304,7 +349,7 @@ namespace FluxTV.Core
             else
             {
                 // Lien complet de playlist Xtream collé dans « Serveur » : identifiants repris du lien
-                var account = XtreamAccount.FromPlaylistUrl(Field("server")) ?? new XtreamAccount(Field("server"), Field("user"), Field("pass"));
+                var account = XtreamAccount.FromPlaylistUrl(Field("server")) ?? new XtreamAccount(Field("server"), Field("user"), Raw("pass"));
                 source = account.IsComplete ? Source.Xtream(account) : null;
                 if (source == null) error = Tr.T("Remplis le serveur, l'identifiant et le mot de passe.", "Fill in the server, username and password.");
             }
@@ -429,14 +474,16 @@ namespace FluxTV.Core
                                  "Paste your subscription details here: they go straight to your console, on your home network.")))
                   .Append("</p>");
                 if (error != null) sb.Append("<div class=\"err\">").Append(E(error)).Append("</div>");
-                sb.Append("<form method=\"post\" action=\"/").Append(E(code)).Append("\" autocomplete=\"on\">")
+                // « novalidate » et champs « text » : le navigateur ne bloque plus, sans rien dire, une adresse
+                // sans « http:// » (« 192.168.1.10:8080 »), que l'app accepte, ni un champ de l'onglet caché
+                sb.Append("<form method=\"post\" action=\"/").Append(E(code)).Append("\" autocomplete=\"on\" novalidate>")
                   .Append("<input type=\"radio\" name=\"type\" value=\"xtream\" id=\"t-x\"").Append(m3u ? "" : " checked").Append(">")
                   .Append("<input type=\"radio\" name=\"type\" value=\"m3u\" id=\"t-m\"").Append(m3u ? " checked" : "").Append(">")
                   .Append("<div class=\"tabs\"><label for=\"t-x\">").Append(E(Tr.T("Compte Xtream", "Xtream account")))
                   .Append("</label><label for=\"t-m\">").Append(E(Tr.T("Playlist M3U", "M3U playlist"))).Append("</label></div>")
                   // Compte Xtream
                   .Append("<div class=\"pane px\"><label class=\"f\" for=\"server\">").Append(E(Tr.T("Serveur", "Server"))).Append("</label>")
-                  .Append("<input type=\"url\" id=\"server\" name=\"server\" inputmode=\"url\" autocapitalize=\"off\" autocorrect=\"off\" spellcheck=\"false\" placeholder=\"")
+                  .Append("<input type=\"text\" id=\"server\" name=\"server\" inputmode=\"url\" autocapitalize=\"off\" autocorrect=\"off\" spellcheck=\"false\" placeholder=\"")
                   .Append(E(Tr.T("http://mon-serveur.com:8080", "http://my-server.com:8080"))).Append("\" value=\"").Append(V("server")).Append("\">")
                   .Append("<label class=\"f\" for=\"user\">").Append(E(Tr.T("Identifiant", "Username"))).Append("</label>")
                   .Append("<input type=\"text\" id=\"user\" name=\"user\" autocomplete=\"username\" autocapitalize=\"off\" autocorrect=\"off\" spellcheck=\"false\" value=\"")
@@ -447,10 +494,10 @@ namespace FluxTV.Core
                                                                  "You can also paste your full Xtream playlist link into “Server”."))).Append("</div></div>")
                   // Playlist M3U
                   .Append("<div class=\"pane pm\"><label class=\"f\" for=\"url\">").Append(E(Tr.T("Adresse de la playlist", "Playlist URL"))).Append("</label>")
-                  .Append("<input type=\"url\" id=\"url\" name=\"url\" inputmode=\"url\" autocapitalize=\"off\" autocorrect=\"off\" spellcheck=\"false\" placeholder=\"http://…/playlist.m3u\" value=\"")
+                  .Append("<input type=\"text\" id=\"url\" name=\"url\" inputmode=\"url\" autocapitalize=\"off\" autocorrect=\"off\" spellcheck=\"false\" placeholder=\"http://…/playlist.m3u\" value=\"")
                   .Append(V("url")).Append("\">")
                   .Append("<label class=\"f\" for=\"epg\">").Append(E(Tr.T("Guide TV (facultatif)", "TV guide (optional)"))).Append("</label>")
-                  .Append("<input type=\"url\" id=\"epg\" name=\"epg\" inputmode=\"url\" autocapitalize=\"off\" autocorrect=\"off\" spellcheck=\"false\" placeholder=\"http://…/guide.xml\" value=\"")
+                  .Append("<input type=\"text\" id=\"epg\" name=\"epg\" inputmode=\"url\" autocapitalize=\"off\" autocorrect=\"off\" spellcheck=\"false\" placeholder=\"http://…/guide.xml\" value=\"")
                   .Append(V("epg")).Append("\"></div>")
                   .Append("<button type=\"submit\">").Append(E(Tr.T("Envoyer à la télé", "Send to the TV"))).Append("</button></form>")
                   .Append("<p class=\"small\">").Append(E(Tr.T("FluxTV est un lecteur\u00A0: il ne fournit aucune chaîne. Tes identifiants restent chiffrés sur ta console.",

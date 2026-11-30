@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Linq;
 using System.Threading.Tasks;
 using FluxTV.Core;
@@ -13,7 +14,10 @@ using Windows.UI.Xaml.Navigation;
 
 namespace FluxTV.Views
 {
-    /// <summary>Accueil : reprise en grand, puis rangées (reprises, chaînes, films, séries, favoris).</summary>
+    /// <summary>
+    /// Accueil : reprise en grand, puis rangées (reprises et épisodes suivants, chaînes, films, séries, favoris).
+    /// Ⓨ : favori ; ☰ sur une reprise : la retirer (deux appuis).
+    /// </summary>
     public sealed partial class HomePage : TvPage
     {
         readonly AppState app = AppState.Current;
@@ -26,7 +30,11 @@ namespace FluxTV.Views
         string rowsLoadedFor;
         object heroTarget;
         bool shown;
-        (CardRow Row, int Index)? focusMemory;
+        /// <summary>Dernière carte choisie : le focus y revient (même rangée, même contenu) quand l'accueil est refait.</summary>
+        (CardRow Row, string Id, int Index)? focusMemory;
+        /// <summary>Retrait d'une reprise demandé (☰) : un second appui avant cette heure le confirme.</summary>
+        string removeId;
+        DateTime removeUntil;
 
         CardRow[] Rows => new[] { ResumeRow, FavChannelsRow, RecentChannelsRow, DiscoverRow, MoviesRow, SeriesRow, FavMoviesRow, FavSeriesRow };
 
@@ -39,11 +47,13 @@ namespace FluxTV.Views
             {
                 row.Invoked += OnCardInvoked;
                 row.FavoriteRequested += OnCardFavorite;
+                row.MenuRequested += OnCardMenu;
                 row.Realized += OnCardRealized;
             }
-            app.LiveChanged += OnDataChanged;
+            GotFocus += OnPageGotFocus;
+            app.LiveChanged += OnLiveChanged;
             app.Library.Changed += OnDataChanged;
-            app.AccountChanged += UpdateHeader;
+            app.AccountChanged += OnAccountChanged;
             app.ProgrammesLoaded += OnProgrammes;
             app.SourceChanged += OnSourceChanged;
             HeroImage.Opened += OnHeroImageOpened;
@@ -67,6 +77,8 @@ namespace FluxTV.Views
 
         void OnSourceChanged()
         {
+            // Nouvelle source : la carte retenue n'existe plus (listes actualisées, filtre adultes : elle reste)
+            if (rowsLoadedFor != null && rowsLoadedFor != app.Source?.CacheKey) focusMemory = null;
             rowsLoadedFor = null;
             latestMovies = new List<Movie>();
             featuredSeries = new List<Series>();
@@ -82,26 +94,63 @@ namespace FluxTV.Views
             if (shown) Refresh();
         }
 
+        void OnLiveChanged()
+        {
+            if (!shown) return;
+            Refresh();
+            // Chaînes enfin chargées (réseau revenu, retour de veille) : les films et séries en échec sont redemandés
+            if (rowsLoadedFor == null && app.Live != null && !app.LiveLoading) _ = LoadRowsAsync();
+        }
+
+        void OnAccountChanged()
+        {
+            UpdateHeader();
+            UpdateProblem();
+        }
+
         // ───────────────────────────── Focus ─────────────────────────────
 
         public override bool CanTakeFocus =>
             Hero.Visibility == Visibility.Visible || RetryButton.Visibility == Visibility.Visible
+            || ProblemBanner.Visibility == Visibility.Visible
             || Rows.Any(r => r.Visibility == Visibility.Visible && r.Items.Count > 0);
 
         public override void FocusDefault()
         {
-            if (focusMemory.HasValue)
-            {
-                var (row, index) = focusMemory.Value;
-                focusMemory = null;
-                if (row.Visibility == Visibility.Visible && row.Items.Count > 0
-                    && Tv.FocusIndex(row.ListView, Math.Min(index, row.Items.Count - 1))) return;
-            }
+            if (FocusRemembered()) return;
             if (Hero.Visibility == Visibility.Visible && Hero.Focus(FocusState.Keyboard)) return;
             foreach (var r in Rows)
                 if (r.Visibility == Visibility.Visible && r.FocusFirst()) return;
+            if (ProblemBanner.Visibility == Visibility.Visible && ProblemButton.Focus(FocusState.Keyboard)) return;
             if (RetryButton.Visibility == Visibility.Visible) RetryButton.Focus(FocusState.Keyboard);
             else ShellPage.Current?.FocusRail();
+        }
+
+        /// <summary>Carte choisie en dernier : la même si elle est encore là, sinon sa voisine dans la même rangée.</summary>
+        bool FocusRemembered()
+        {
+            if (!focusMemory.HasValue) return false;
+            var (row, id, index) = focusMemory.Value;
+            if (row.Visibility != Visibility.Visible || row.Items.Count == 0) return false;
+            var i = -1;
+            for (int k = 0; k < row.Items.Count && i < 0; k++)
+                if (row.Items[k].Id == id) i = k;
+            if (i < 0) i = Math.Min(index, row.Items.Count - 1);
+            return Tv.FocusIndex(row.ListView, i);
+        }
+
+        /// <summary>Retient la carte qui reçoit le focus (sa rangée et son contenu) ; ailleurs, l'accueil s'ouvre en haut.</summary>
+        void OnPageGotFocus(object sender, RoutedEventArgs e)
+        {
+            var focused = e.OriginalSource as DependencyObject;
+            foreach (var r in Rows)
+            {
+                if (!Tv.IsInside(focused, r)) continue;
+                if (Tv.ItemOf(r.ListView, focused) is CardItem card) focusMemory = (r, card.Id, Math.Max(0, r.Items.IndexOf(card)));
+                return;
+            }
+            if (ReferenceEquals(focused, Hero) || ReferenceEquals(focused, ProblemButton) || ReferenceEquals(focused, RetryButton))
+                focusMemory = null;
         }
 
         /// <summary>Essais automatiques : focus sur la première carte de la première rangée.</summary>
@@ -127,6 +176,16 @@ namespace FluxTV.Views
                     ApplyProgramme(card);
         }
 
+        /// <summary>Bandeau : abonnement expiré, suspendu ou refusé.</summary>
+        void UpdateProblem()
+        {
+            var problem = app.AccountProblem;
+            ProblemText.Text = problem ?? "";
+            ProblemBanner.Visibility = problem == null ? Visibility.Collapsed : Visibility.Visible;
+        }
+
+        void OnProblemChangeSource(object sender, RoutedEventArgs e) => ShellPage.Current?.ShowAddSource();
+
         void UpdateHeader()
         {
             SourceName.Text = app.Source == null ? "" : app.Source.DisplayName;
@@ -144,55 +203,54 @@ namespace FluxTV.Views
             }
         }
 
-        /// <summary>Reconstruit les rangées (favoris, reprises, chaînes) et la mise en avant.</summary>
+        /// <summary>
+        /// Refait les rangées (favoris, reprises, chaînes) et la mise en avant. Les rangées inchangées gardent
+        /// leurs cartes, et le focus.
+        /// </summary>
         void Refresh()
         {
-            RememberFocus();
-            var lib = app.Library.Data;
+            var focused = FocusManager.GetFocusedElement() as DependencyObject;
+            var hadFocus = focused != null && Tv.IsInside(focused, this);
             channelCards.Clear();
 
-            var resume = lib.ContinueWatching();
+            // Contenus pour adultes masqués partout, favoris et reprises compris
+            var resume = app.ContinueWatching();
             ResumeRow.SetItems(resume.Select(ResumeCard).ToList());
 
             var favorites = app.FavoriteChannels;
             var favIds = new HashSet<string>(favorites.Select(c => c.Id));
-            var recent = app.RecentChannels.Where(c => !favIds.Contains(c.Id)).ToList();
+            var recentAll = app.RecentChannels;
+            var recent = recentAll.Where(c => !favIds.Contains(c.Id)).ToList();
             FavChannelsRow.SetItems(favorites.Select(c => ChannelCard(c, favorites)).ToList());
             RecentChannelsRow.SetItems(recent.Select(c => ChannelCard(c, recent)).ToList());
             var discover = favorites.Count == 0 && recent.Count == 0 ? app.VisibleChannels().Take(16).ToList() : new List<LiveChannel>();
             DiscoverRow.SetItems(discover.Select(c => ChannelCard(c, discover)).ToList());
+            // Programmes : suivis sur les cartes affichées (une rangée inchangée garde les siennes)
+            foreach (var row in new[] { FavChannelsRow, RecentChannelsRow, DiscoverRow })
+                foreach (var card in row.Items) Track(card);
 
             MoviesRow.Title = moviesGroup ?? Tr.T("Films", "Movies");
-            MoviesRow.SetItems(latestMovies.Select(m => MovieCard(m, moviesGroup)).ToList());
+            MoviesRow.SetItems(latestMovies.Where(m => !app.IsHidden(m)).Select(m => MovieCard(m, moviesGroup)).ToList());
             SeriesRow.Title = seriesGroup ?? Tr.T("Séries", "Series");
-            SeriesRow.SetItems(featuredSeries.Select(s => SeriesCard(s, seriesGroup)).ToList());
-            FavMoviesRow.SetItems(lib.FavoritesOf(ContentKind.Movie).Select(r => MovieCard(Movie.FromRef(r), r.Group)).ToList());
-            FavSeriesRow.SetItems(lib.FavoritesOf(ContentKind.Series).Select(r => SeriesCard(Series.FromRef(r), r.Group)).ToList());
+            SeriesRow.SetItems(featuredSeries.Where(s => !app.IsHidden(s)).Select(s => SeriesCard(s, seriesGroup)).ToList());
+            FavMoviesRow.SetItems(app.Favorites(ContentKind.Movie).Select(r => MovieCard(Movie.FromRef(r), r.Group)).ToList());
+            FavSeriesRow.SetItems(app.Favorites(ContentKind.Series).Select(r => SeriesCard(Series.FromRef(r), r.Group)).ToList());
 
-            UpdateHero(resume, favorites.Count > 0 ? favorites : app.RecentChannels);
+            UpdateHero(resume, favorites.Count > 0 ? favorites : recentAll);
             UpdateLiveState();
-            RestoreFocus();
-        }
-
-        void RememberFocus()
-        {
-            var focused = FocusManager.GetFocusedElement() as DependencyObject;
-            foreach (var r in Rows)
-            {
-                if (!Tv.IsInside(focused, r)) continue;
-                var item = Tv.ItemOf(r.ListView, focused);
-                var index = item == null ? 0 : r.Items.IndexOf(item as CardItem);
-                focusMemory = (r, Math.Max(0, index));
-                return;
-            }
+            UpdateProblem();
+            if (hadFocus) RestoreFocus();
         }
 
         void RestoreFocus()
         {
-            if (focusMemory == null || ShellPage.Current?.IsPlaying == true) return;
-            // Focus perdu (rangée reconstruite) : même position qu'avant
-            if (FocusManager.GetFocusedElement() is DependencyObject d && Tv.IsInTree(d)) { focusMemory = null; return; }
-            Tv.Later(FocusDefault);
+            // Focus perdu (rangée refaite) : la même carte, sinon la même position qu'avant
+            Tv.Later(() =>
+            {
+                if (!shown || ShellPage.Current?.IsPlaying == true) return;
+                if (FocusManager.GetFocusedElement() is DependencyObject d && Tv.IsInTree(d)) return;
+                FocusDefault();
+            });
         }
 
         void UpdateLiveState()
@@ -223,7 +281,13 @@ namespace FluxTV.Views
             }
         }
 
-        void OnRetry(object sender, RoutedEventArgs e) => _ = app.LoadLiveAsync(true);
+        /// <summary>Réessayer : les chaînes, et les films et séries de l'accueil.</summary>
+        void OnRetry(object sender, RoutedEventArgs e)
+        {
+            _ = app.LoadLiveAsync(true);
+            rowsLoadedFor = null;
+            _ = LoadRowsAsync();
+        }
 
         // ───────────────────────────── Mise en avant ─────────────────────────────
 
@@ -247,17 +311,19 @@ namespace FluxTV.Views
             {
                 var r = resume[0];
                 heroTarget = r;
-                HeroEyebrow.Text = r.Kind == ContentKind.Episode ? Tr.T("REPRENDRE LA SÉRIE", "RESUME SERIES") : Tr.T("REPRENDRE", "RESUME");
+                var p = app.Library.Resume(r.Id);
+                var upNext = p == null && app.Library.Data.IsUpNext(r.Id);
+                HeroEyebrow.Text = upNext ? Tr.T("ÉPISODE SUIVANT", "NEXT EPISODE")
+                    : r.Kind == ContentKind.Episode ? Tr.T("REPRENDRE LA SÉRIE", "RESUME SERIES") : Tr.T("REPRENDRE", "RESUME");
                 HeroTitle.Text = r.Kind == ContentKind.Episode ? (r.SeriesName ?? r.Name) : r.Name;
                 HeroSubtitle.Text = ResumeSubtitle(r) ?? "";
                 HeroImage.Url = r.Image;
-                var p = app.Library.Resume(r.Id);
                 if (p != null && p.Fraction > 0)
                 {
                     HeroProgress.Value = p.Fraction;
                     HeroProgress.Visibility = Visibility.Visible;
                 }
-                HeroAction.Text = Tr.T("Reprendre", "Resume");
+                HeroAction.Text = upNext ? Tr.T("Lecture", "Play") : Tr.T("Reprendre", "Resume");
                 Hero.Visibility = Visibility.Visible;
             }
             else if (channels.Count > 0)
@@ -281,7 +347,7 @@ namespace FluxTV.Views
                 HeroAction.Text = Tr.T("Regarder", "Watch");
                 Hero.Visibility = Visibility.Visible;
             }
-            else if (latestMovies.FirstOrDefault(x => x.Poster != null) is Movie featured)
+            else if (latestMovies.FirstOrDefault(x => x.Poster != null && !app.IsHidden(x)) is Movie featured)
             {
                 heroTarget = featured;
                 HeroEyebrow.Text = (moviesGroup ?? Tr.T("À voir", "Featured")).ToUpper(Tr.Culture);
@@ -336,10 +402,16 @@ namespace FluxTV.Views
         string ResumeSubtitle(ContentRef r)
         {
             var p = app.Library.Resume(r.Id);
-            if (p == null) return r.Group;
+            // Série terminée jusqu'à cet épisode : « Épisode suivant · S01E04 »
+            if (p == null) return app.Library.Data.IsUpNext(r.Id) ? Tr.T("Épisode suivant · ", "Next episode · ") + EpisodeLabel(r) : r.Group;
             var remain = p.Duration > 0 ? Format.Remaining(Math.Max(0, p.Duration - p.Position)) : Format.Resume(p.Position);
             return r.Kind == ContentKind.Episode ? r.Name + " · " + remain : remain;
         }
+
+        static string EpisodeLabel(ContentRef r) =>
+            r.Season is int season && r.Episode is int episode
+                ? string.Format(CultureInfo.InvariantCulture, "S{0:00}E{1:00}", season, episode)
+                : r.Name;
 
         CardItem ChannelCard(LiveChannel ch, List<LiveChannel> list)
         {
@@ -356,9 +428,15 @@ namespace FluxTV.Views
                 Subtitle = app.CategoryName(ch.CategoryId),
             };
             ApplyProgramme(card);
-            if (!channelCards.TryGetValue(ch.Id, out var cards)) channelCards[ch.Id] = cards = new List<CardItem>();
-            cards.Add(card);
             return card;
+        }
+
+        /// <summary>Carte de chaîne affichée : son programme en cours sera mis à jour.</summary>
+        void Track(CardItem card)
+        {
+            if (!(card.Payload is ValueTuple<LiveChannel, List<LiveChannel>> p)) return;
+            if (!channelCards.TryGetValue(p.Item1.Id, out var cards)) channelCards[p.Item1.Id] = cards = new List<CardItem>();
+            cards.Add(card);
         }
 
         void ApplyProgramme(CardItem card)
@@ -375,7 +453,7 @@ namespace FluxTV.Views
             if (channelCards.TryGetValue(channelId, out var cards))
                 foreach (var c in cards) ApplyProgramme(c);
             if (heroTarget is LiveChannel ch && ch.Id == channelId && shown)
-                UpdateHero(app.Library.Data.ContinueWatching(), new List<LiveChannel> { ch });
+                UpdateHero(app.ContinueWatching(), new List<LiveChannel> { ch });
         }
 
         void OnCardRealized(CardItem card)
@@ -441,14 +519,13 @@ namespace FluxTV.Views
             }
         }
 
-        /// <summary>Ⓨ : favori (ou retrait de « Continuer à regarder »).</summary>
+        /// <summary>Ⓨ : favori, partout (sur une reprise : le film, ou la série de l'épisode).</summary>
         void OnCardFavorite(CardItem card)
         {
             switch (card.Payload)
             {
                 case ContentRef r:
-                    app.Library.RemoveHistory(r.Id);
-                    app.Toast(Tr.T("Retiré de « Continuer à regarder »", "Removed from “Continue watching”"));
+                    app.ToggleFavorite(FavoriteOf(r));
                     break;
                 case ValueTuple<LiveChannel, List<LiveChannel>> ch:
                     app.ToggleFavorite(ch.Item1.Ref(app.CategoryName(ch.Item1.CategoryId)));
@@ -460,6 +537,41 @@ namespace FluxTV.Views
                     app.ToggleFavorite(s.Item1.Ref(s.Item2));
                     break;
             }
+        }
+
+        /// <summary>Favori d'une reprise : le film lui-même, ou la série d'un épisode.</summary>
+        ContentRef FavoriteOf(ContentRef r)
+        {
+            if (r.Kind != ContentKind.Episode || r.SeriesId == null) return r.Copy();
+            // Même identifiant que la série dans le catalogue (« ser:… » pour Xtream, « m3us:… » pour une playlist)
+            var episodes = app.Source?.Kind == SourceKind.Xtream ? null : new List<Episode>();
+            var s = new Series(r.SeriesId, r.SeriesName ?? r.Group ?? r.Name, r.Image, null, null, null, null, null, episodes: episodes);
+            return s.Ref(null);
+        }
+
+        /// <summary>
+        /// ☰ : sur une reprise, la retirer de « Continuer à regarder » (un second appui confirme) ; ailleurs,
+        /// comme Ⓨ.
+        /// </summary>
+        void OnCardMenu(CardItem card)
+        {
+            if (!(card.Payload is ContentRef r))
+            {
+                OnCardFavorite(card);
+                return;
+            }
+            var now = DateTime.UtcNow;
+            if (removeId != r.Id || now > removeUntil)
+            {
+                removeId = r.Id;
+                removeUntil = now.AddSeconds(3);
+                app.Toast(Tr.T("Appuie encore sur ☰ pour retirer «\u00A0" + card.Title + "\u00A0» de «\u00A0Continuer à regarder\u00A0»",
+                    "Press ☰ again to remove “" + card.Title + "” from “Continue watching”"));
+                return;
+            }
+            removeId = null;
+            app.Library.RemoveHistory(r.Id);
+            app.Toast(Tr.T("Retiré de «\u00A0Continuer à regarder\u00A0»", "Removed from “Continue watching”"));
         }
 
         // ───────────────────────────── Films et séries ─────────────────────────────
@@ -484,11 +596,13 @@ namespace FluxTV.Views
                     var movies = await repo.MoviesAsync(pick.Id);
                     if (!ReferenceEquals(repo, app.Repo)) return;
                     moviesGroup = pick.Name;
-                    latestMovies = movies.OrderByDescending(m => m.Added ?? DateTimeOffset.MinValue).Take(24).ToList();
+                    latestMovies = movies.Where(m => !app.IsHidden(m)).OrderByDescending(m => m.Added ?? DateTimeOffset.MinValue).Take(24).ToList();
                 }
             }
             catch (Exception e)
             {
+                // Redemandés au prochain affichage de l'accueil, ou dès que les chaînes se chargent
+                rowsLoadedFor = null;
                 Journal.Write("Accueil, films : " + FluxException.MessageOf(e));
             }
             try
@@ -500,11 +614,12 @@ namespace FluxTV.Views
                     var list = await repo.SeriesAsync(first.Id);
                     if (!ReferenceEquals(repo, app.Repo)) return;
                     seriesGroup = first.Name;
-                    featuredSeries = list.OrderByDescending(s => s.LastModified ?? DateTimeOffset.MinValue).Take(24).ToList();
+                    featuredSeries = list.Where(s => !app.IsHidden(s)).OrderByDescending(s => s.LastModified ?? DateTimeOffset.MinValue).Take(24).ToList();
                 }
             }
             catch (Exception e)
             {
+                rowsLoadedFor = null;
                 Journal.Write("Accueil, séries : " + FluxException.MessageOf(e));
             }
             if (shown) Refresh();

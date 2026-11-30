@@ -24,6 +24,30 @@
                 </StackPanel>
             </Grid>
 
+            <!-- Abonnement expiré, suspendu ou identifiants refusés : expliqué, avec de quoi changer de source -->
+            <Border x:Name="ProblemBanner" Visibility="Collapsed" Margin="0,16,48,0" Padding="20,14,16,14" CornerRadius="16"
+                    Background="{StaticResource GoldSoftBrush}" BorderBrush="{StaticResource StrokeBrush}" BorderThickness="1">
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <TextBlock Text="&#xE7BA;" Style="{StaticResource IconText}" FontSize="20" Foreground="{StaticResource GoldBrush}" />
+                    <StackPanel Grid.Column="1" Margin="16,0,16,0" VerticalAlignment="Center">
+                        <TextBlock Text="{ui:T Fr='Ton abonnement ne fonctionne plus', En='Your subscription isn’t working'}" Style="{StaticResource LabelText}" />
+                        <TextBlock x:Name="ProblemText" Style="{StaticResource CardSubText}" TextWrapping="WrapWholeWords" MaxLines="2" Margin="0,3,0,0" />
+                    </StackPanel>
+                    <Button x:Name="ProblemButton" Grid.Column="2" Style="{StaticResource ChipButton}" Click="OnProblemChangeSource"
+                            GotFocus="OnHeroFocus">
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock Text="&#xE8AB;" Style="{StaticResource IconText}" FontSize="13" />
+                            <TextBlock Text="{ui:T Fr='Changer de source', En='Change source'}" Margin="8,0,0,0" VerticalAlignment="Center" />
+                        </StackPanel>
+                    </Button>
+                </Grid>
+            </Border>
+
             <!-- Mise en avant : reprise, chaîne favorite ou film à découvrir -->
             <Button x:Name="Hero" Style="{StaticResource CardButton}" Height="212" Margin="0,16,48,4" Click="OnHeroClick"
                     GotFocus="OnHeroFocus" Visibility="Collapsed">

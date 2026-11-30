@@ -34,6 +34,8 @@ namespace FluxTV.Services
         public Source Source { get; private set; }
         public Repository Repo { get; private set; }
         public AccountInfo Account { get; private set; }
+        /// <summary>Abonnement expiré, suspendu ou identifiants refusés : message à afficher (null si tout va bien).</summary>
+        public string AccountProblem { get; private set; }
         public LiveCatalog Live { get; private set; }
         public bool LiveLoading { get; private set; }
         public string LiveError { get; private set; }
@@ -57,6 +59,11 @@ namespace FluxTV.Services
         readonly List<LiveChannel> epgQueue = new List<LiveChannel>();
         int epgRunning;
         Dictionary<string, LiveChannel> channelIndex;
+        /// <summary>Noms des catégories pour adultes déjà vues : les favoris et reprises n'ont que ce nom.</summary>
+        readonly HashSet<string> adultCategoryNames = new HashSet<string>(StringComparer.Ordinal);
+        /// <summary>Anti double appui sur une reprise de l'accueil.</summary>
+        string lastPlayId;
+        DateTime lastPlayAt;
 
         static string CacheBase => ApplicationData.Current.LocalCacheFolder.Path;
 
@@ -92,9 +99,11 @@ namespace FluxTV.Services
             Source = s;
             Repo = s == null ? null : new Repository(s, CacheBase);
             Account = null;
+            AccountProblem = null;
             Live = null;
             LiveError = null;
             channelIndex = null;
+            adultCategoryNames.Clear();
             ResetProgrammes();
             SourceChanged?.Invoke();
         }
@@ -107,9 +116,9 @@ namespace FluxTV.Services
             epgQueue.Clear();
         }
 
-        /// <summary>Vérifie la source puis l'enregistre. Lève une erreur lisible si elle ne fonctionne pas.</summary>
         /// <summary>
-        /// Vérifie la source puis l'adopte. <paramref name="accepted"/> est appelé dès qu'elle est acceptée,
+        /// Vérifie la source puis l'adopte. Lève une erreur lisible si elle ne fonctionne pas : la source en
+        /// place reste alors inchangée. <paramref name="accepted"/> est appelé dès qu'elle est acceptée,
         /// juste avant que l'app passe à l'accueil (le téléphone affiche alors « C'est fait »).
         /// </summary>
         public async Task ConnectAsync(Source s, Action accepted = null)
@@ -129,15 +138,20 @@ namespace FluxTV.Services
             }
             if (!TestMode) SourceStore.Save(s);
             accepted?.Invoke();
+            var old = Repo;
             Source = s;
             Repo = candidate;
             Account = info;
+            AccountProblem = null;
             Live = null;
             LiveError = null;
             channelIndex = null;
+            adultCategoryNames.Clear();
             ResetProgrammes();
             SourceChanged?.Invoke();
             AccountChanged?.Invoke();
+            // Ancienne source remplacée : son cache est vidé en arrière-plan (sauf s'il sert encore à la nouvelle)
+            if (old != null && old.Source.CacheKey != s.CacheKey) _ = Task.Run(() => old.ClearCache());
             await LoadLiveAsync();
         }
 
@@ -157,9 +171,12 @@ namespace FluxTV.Services
             var s = Source;
             if (s == null) return;
             var account = Account;
+            var problem = AccountProblem != null;
             Use(s);
             Account = account;
             _ = LoadLiveAsync();
+            // Message du problème de compte refait dans la nouvelle langue
+            if (problem) _ = RefreshAccountAsync();
         }
 
         public void SignOut()
@@ -170,6 +187,10 @@ namespace FluxTV.Services
             Use(null);
         }
 
+        /// <summary>
+        /// Vérifie l'abonnement. Expiré, suspendu ou identifiants refusés : le compte (statut, échéance) est
+        /// gardé et <see cref="AccountProblem"/> explique pourquoi les chaînes ne se lisent plus.
+        /// </summary>
         public async Task RefreshAccountAsync()
         {
             var repo = Repo;
@@ -179,27 +200,43 @@ namespace FluxTV.Services
                 var info = await repo.CheckAccountAsync();
                 if (!ReferenceEquals(repo, Repo)) return;
                 Account = info;
+                AccountProblem = null;
                 AccountChanged?.Invoke();
             }
             catch (Exception e)
             {
                 Journal.Write("Vérification du compte : " + FluxException.MessageOf(e));
+                if (!ReferenceEquals(repo, Repo)) return;
+                if (e is FluxException f && (f.Kind == FluxError.AccountInactive || f.Kind == FluxError.AuthRefused))
+                {
+                    Account = f.Account ?? repo.Account ?? Account;
+                    AccountProblem = FluxException.MessageOf(e);
+                    AccountChanged?.Invoke();
+                }
             }
         }
 
-        /// <summary>Recharge toutes les listes (chaînes, films, séries, guide).</summary>
+        /// <summary>
+        /// Recharge toutes les listes (chaînes, films, séries, guide). Rien n'est effacé d'abord : si le
+        /// serveur ne répond pas, les listes en place restent.
+        /// </summary>
         public async Task RefreshAllAsync()
         {
             var repo = Repo;
             if (repo == null) return;
-            repo.ClearCache();
+            Toast(Tr.T("Actualisation des listes…", "Refreshing lists…"));
+            repo.RequestRefresh();
             ResetProgrammes();
-            Live = null;
-            channelIndex = null;
             SourceChanged?.Invoke();
             await LoadLiveAsync(true);
-            Toast(Tr.T("Listes actualisées", "Lists refreshed"));
+            if (!ReferenceEquals(repo, Repo)) return;
+            Toast(LiveError == null ? Tr.T("Listes actualisées", "Lists refreshed")
+                : Tr.T("Listes non actualisées\u00A0: ", "Lists not refreshed: ") + LiveError);
+            _ = RefreshAccountAsync();
         }
+
+        /// <summary>Réglage « contenus pour adultes » changé : les écrans refont leurs listes (rien n'est retéléchargé).</summary>
+        public void NotifyFilterChanged() => SourceChanged?.Invoke();
 
         // ───────────────────────────── Direct ─────────────────────────────
 
@@ -218,6 +255,7 @@ namespace FluxTV.Services
                 {
                     Live = l;
                     channelIndex = null;
+                    NoteAdult(l.Categories);
                 }
             }
             catch (Exception e)
@@ -230,17 +268,55 @@ namespace FluxTV.Services
         }
 
         /// <summary>Catégories visibles (contenus adultes masqués si demandé).</summary>
-        public List<Category> Visible(IEnumerable<Category> categories) =>
-            (categories ?? Enumerable.Empty<Category>()).Where(c => !Settings.HideAdult || !c.IsAdult).ToList();
+        public List<Category> Visible(IEnumerable<Category> categories)
+        {
+            var list = (categories ?? Enumerable.Empty<Category>()).ToList();
+            NoteAdult(list);
+            return Settings.HideAdult ? list.Where(c => !c.IsAdult).ToList() : list;
+        }
+
+        void NoteAdult(IEnumerable<Category> categories)
+        {
+            foreach (var c in categories)
+                if (c.IsAdult && !string.IsNullOrEmpty(c.Name)) adultCategoryNames.Add(c.Name);
+        }
 
         public List<LiveChannel> VisibleChannels(string categoryId = null)
         {
             var live = Live;
             if (live == null) return new List<LiveChannel>();
-            var hidden = Settings.HideAdult
+            var hide = Settings.HideAdult;
+            var hidden = hide
                 ? new HashSet<string>(live.Categories.Where(c => c.IsAdult).Select(c => c.Id))
                 : new HashSet<string>();
-            return live.Channels.Where(c => (categoryId == null || c.CategoryId == categoryId) && !hidden.Contains(c.CategoryId)).ToList();
+            return live.Channels.Where(c => (categoryId == null || c.CategoryId == categoryId) && !hidden.Contains(c.CategoryId)
+                                            && !(hide && c.IsAdult)).ToList();
+        }
+
+        // Contenus pour adultes masqués (réglage) : catégorie pour adultes, ou contenu marqué « adulte » par le fournisseur
+
+        public bool IsHidden(LiveChannel c) =>
+            c != null && Settings.HideAdult && (c.IsAdult || Live?.Category(c.CategoryId)?.IsAdult == true);
+
+        public bool IsHidden(Movie m) => m != null && Settings.HideAdult && m.IsAdult;
+
+        public bool IsHidden(Series s) => s != null && Settings.HideAdult && s.IsAdult;
+
+        /// <summary>
+        /// Favori ou reprise : une chaîne est jugée d'après le catalogue ; un film ou une série d'après le nom
+        /// de sa catégorie, seul enregistré avec lui.
+        /// </summary>
+        public bool IsHidden(ContentRef r)
+        {
+            if (r == null || !Settings.HideAdult) return false;
+            if (r.Kind == ContentKind.Live)
+            {
+                var ch = Channel(r.Id);
+                if (ch != null) return IsHidden(ch);
+            }
+            // Épisodes : Group est le nom de la série, pas une catégorie
+            if (r.Kind == ContentKind.Episode || string.IsNullOrEmpty(r.Group)) return false;
+            return TextTools.IsAdult(r.Group) || adultCategoryNames.Contains(r.Group);
         }
 
         public string CategoryName(string id) => Live?.Category(id)?.Name;
@@ -260,10 +336,16 @@ namespace FluxTV.Services
 
         /// <summary>Chaînes favorites, dans l'ordre où elles ont été ajoutées.</summary>
         public List<LiveChannel> FavoriteChannels =>
-            Library.Data.FavoritesOf(ContentKind.Live).Select(r => Channel(r.Id)).Where(c => c != null).ToList();
+            Library.Data.FavoritesOf(ContentKind.Live).Select(r => Channel(r.Id)).Where(c => c != null && !IsHidden(c)).ToList();
 
         public List<LiveChannel> RecentChannels =>
-            Library.Data.RecentLive().Select(r => Channel(r.Id)).Where(c => c != null).ToList();
+            Library.Data.RecentLive().Select(r => Channel(r.Id)).Where(c => c != null && !IsHidden(c)).ToList();
+
+        /// <summary>Favoris (films, séries) visibles.</summary>
+        public List<ContentRef> Favorites(ContentKind kind) => Library.Data.FavoritesOf(kind).Where(r => !IsHidden(r)).ToList();
+
+        /// <summary>« Continuer à regarder » : reprises et épisodes suivants visibles.</summary>
+        public List<ContentRef> ContinueWatching() => Library.Data.ContinueWatching().Where(r => !IsHidden(r)).ToList();
 
         // ───────────────────────────── Guide TV ─────────────────────────────
 
@@ -352,7 +434,7 @@ namespace FluxTV.Services
         {
             var item = ItemFor(ch);
             if (item == null) { Toast(Tr.T("Adresse de lecture introuvable", "Playback address not found")); return; }
-            Library.AddHistory(item.Ref);
+            // Historique : le lecteur y ajoute la chaîne après quelques secondes de lecture (pas à chaque zap)
             list = list != null && list.Count > 0 ? list : new List<LiveChannel> { ch };
             PlayRequested?.Invoke(new PlayerRequest
             {
@@ -366,7 +448,7 @@ namespace FluxTV.Services
             var url = UrlOf(r);
             if (url == null) { Toast(Tr.T("Adresse de lecture introuvable", "Playback address not found")); return; }
             var start = fromStart ? null : Library.Resume(r.Id)?.Position;
-            Library.AddHistory(r);
+            Library.AddHistory(r, notify: false);
             PlayRequested?.Invoke(new PlayerRequest
             {
                 Item = new PlayItem
@@ -382,7 +464,7 @@ namespace FluxTV.Services
             var url = UrlOf(r);
             if (url == null) { Toast(Tr.T("Adresse de lecture introuvable", "Playback address not found")); return; }
             var start = fromStart ? null : Library.Resume(r.Id)?.Position;
-            Library.AddHistory(r);
+            Library.AddHistory(r, notify: false);
             PlayRequested?.Invoke(new PlayerRequest
             {
                 Item = new PlayItem
@@ -396,9 +478,16 @@ namespace FluxTV.Services
             });
         }
 
-        /// <summary>Reprise depuis l'accueil (historique, favoris).</summary>
+        /// <summary>
+        /// Reprise depuis l'accueil (historique, favoris, épisode suivant). Le lecteur s'ouvre tout de suite ;
+        /// un deuxième appui sur la même carte juste après est ignoré.
+        /// </summary>
         public async void Play(ContentRef r)
         {
+            var now = DateTime.UtcNow;
+            if (r.Id == lastPlayId && now - lastPlayAt < TimeSpan.FromSeconds(2)) return;
+            lastPlayId = r.Id;
+            lastPlayAt = now;
             if (r.Kind == ContentKind.Live)
             {
                 var ch = Channel(r.Id);
@@ -418,20 +507,17 @@ namespace FluxTV.Services
                     StartAt = Library.Resume(r.Id)?.Position,
                 },
             };
-            if (r.Kind == ContentKind.Episode)
-            {
-                // Épisodes de la série, pour enchaîner sur le suivant (au plus 4 s d'attente)
-                var lookup = SeriesOfAsync(r);
-                var done = await Task.WhenAny(lookup, Task.Delay(4000));
-                if (done == lookup && lookup.Result.Series != null)
-                {
-                    request.Series = lookup.Result.Series;
-                    request.Episodes = lookup.Result.Episodes;
-                    request.Cover = r.Image;
-                }
-            }
-            Library.AddHistory(r);
+            Library.AddHistory(r, notify: false);
             PlayRequested?.Invoke(request);
+            if (r.Kind != ContentKind.Episode) return;
+            // Épisodes de la série, pour enchaîner sur le suivant : complétés dans la même demande pendant la
+            // lecture (le lecteur les relit à chaque fois)
+            var repo = Repo;
+            var found = await SeriesOfAsync(r);
+            if (found.Series == null || !ReferenceEquals(repo, Repo)) return;
+            request.Series = found.Series;
+            request.Episodes = found.Episodes ?? new List<Episode>();
+            request.Cover = r.Image;
         }
 
         async Task<(Series Series, List<Episode> Episodes)> SeriesOfAsync(ContentRef r)

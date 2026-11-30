@@ -1,12 +1,16 @@
 using System;
 using System.IO;
 using System.Text;
+using System.Threading;
 using System.Threading.Tasks;
 using FluxTV.Core;
 using Windows.ApplicationModel;
 using Windows.Foundation.Collections;
 using Windows.Security.Credentials;
+using Windows.Security.Cryptography;
+using Windows.Security.Cryptography.DataProtection;
 using Windows.Storage;
+using Windows.Storage.Streams;
 using Windows.UI.Xaml;
 
 namespace FluxTV.Services
@@ -34,6 +38,8 @@ namespace FluxTV.Services
         public bool MatchFrameRate { get => Get("matchFrameRate", true); set => Put("matchFrameRate", value); }
         /// <summary>Format du direct : "auto", "m3u8" (HLS) ou "ts".</summary>
         public string LiveFormat { get => Get("liveFormat", "auto"); set => Put("liveFormat", value); }
+        /// <summary>Animation de lancement déjà vue en entier : ensuite, seulement sa version courte.</summary>
+        public bool IntroSeen { get => Get("introSeen", false); set => Put("introSeen", value); }
     }
 
     /// <summary>Favoris, historique, reprises : en mémoire, enregistrés peu après chaque changement.</summary>
@@ -42,6 +48,8 @@ namespace FluxTV.Services
         readonly LibraryFile file;
         readonly object gate = new object();
         DispatcherTimer saveTimer;
+        /// <summary>Numéro de la dernière copie préparée, et de celle qui est sur le disque.</summary>
+        long version, writtenVersion;
 
         public LibraryData Data { get; }
 
@@ -65,10 +73,22 @@ namespace FluxTV.Services
             return added;
         }
 
-        public void AddHistory(ContentRef r)
+        /// <summary>
+        /// Ajoute à l'historique. <paramref name="notify"/> à false : les écrans ne sont pas refaits tout de
+        /// suite (lecture en cours : ils le sont à la fermeture du lecteur).
+        /// </summary>
+        public void AddHistory(ContentRef r, bool notify = true)
         {
             Data.AddHistory(r);
-            Commit(true);
+            Commit(notify);
+        }
+
+        /// <summary>Épisode suivant d'une série terminée, proposé dans « Continuer à regarder » (silencieux).</summary>
+        public void SetUpNext(ContentRef nextEpisode)
+        {
+            if (nextEpisode == null) return;
+            Data.SetUpNext(nextEpisode);
+            Commit(false);
         }
 
         public void RemoveHistory(string id)
@@ -114,21 +134,29 @@ namespace FluxTV.Services
         {
             saveTimer?.Stop();
             var json = Data.ToJson();
-            _ = Task.Run(() => Write(json));
+            var v = Interlocked.Increment(ref version);
+            _ = Task.Run(() => Write(json, v));
         }
 
         /// <summary>Enregistre tout de suite (mise en veille de l'app).</summary>
         public void FlushNow()
         {
             saveTimer?.Stop();
-            Write(Data.ToJson());
+            Write(Data.ToJson(), Interlocked.Increment(ref version));
         }
 
-        void Write(string json)
+        void Write(string json, long v)
         {
             lock (gate)
             {
-                try { file.SaveText(json); }
+                // Copie plus récente déjà écrite (enregistrement immédiat à la mise en veille pendant qu'une
+                // copie plus ancienne attendait son tour) : celle-ci ne doit pas la remplacer
+                if (v <= writtenVersion) return;
+                try
+                {
+                    file.SaveText(json);
+                    writtenVersion = v;
+                }
                 catch (Exception e) { Journal.Write("Bibliothèque non enregistrée : " + e.Message); }
             }
         }
@@ -136,14 +164,18 @@ namespace FluxTV.Services
 
     /// <summary>
     /// Source choisie (compte Xtream, playlist) : gardée dans le coffre-fort de Windows (chiffré, propre à
-    /// l'app), sinon dans un fichier privé de l'app. Jamais de mot de passe dans le journal.
+    /// l'app), sinon dans un fichier privé de l'app, chiffré lui aussi (protection des données de Windows,
+    /// liée à l'utilisateur). Jamais de mot de passe dans le journal.
     /// </summary>
     public static class SourceStore
     {
         const string Resource = "FluxTV";
         const string UserName = "source";
 
-        static string FallbackPath => Path.Combine(ApplicationData.Current.LocalFolder.Path, "source.json");
+        /// <summary>Repli chiffré (coffre-fort indisponible, ou source trop longue pour lui : longue adresse M3U…).</summary>
+        static string FallbackPath => Path.Combine(ApplicationData.Current.LocalFolder.Path, "source.dat");
+        /// <summary>Ancien repli, en clair (version 1.4 et avant) : relu une fois, puis réenregistré chiffré.</summary>
+        static string PlainPath => Path.Combine(ApplicationData.Current.LocalFolder.Path, "source.json");
 
         public static Source Load()
         {
@@ -156,27 +188,69 @@ namespace FluxTV.Services
                 if (s != null) return s;
             }
             catch (Exception) { }
-            try { return File.Exists(FallbackPath) ? Source.FromJson(File.ReadAllText(FallbackPath, Encoding.UTF8)) : null; }
+            foreach (var path in new[] { FallbackPath, FallbackPath + ".tmp" })
+            {
+                try
+                {
+                    if (!File.Exists(path)) continue;
+                    var s = Source.FromJson(Unprotect(File.ReadAllBytes(path)));
+                    if (s != null) return s;
+                }
+                catch (Exception) { }
+            }
+            try
+            {
+                if (!File.Exists(PlainPath)) return null;
+                var s = Source.FromJson(File.ReadAllText(PlainPath, Encoding.UTF8));
+                // Migration : chiffrée à son tour, puis le fichier en clair est effacé
+                if (s != null) Save(s);
+                return s;
+            }
             catch (Exception) { return null; }
         }
 
+        /// <summary>
+        /// Enregistre la nouvelle source, puis seulement efface les autres copies : si l'écriture échoue,
+        /// l'ancienne source reste enregistrée.
+        /// </summary>
         public static void Save(Source s)
         {
-            Delete();
+            var json = s.ToJson();
             try
             {
-                new PasswordVault().Add(new PasswordCredential(Resource, UserName, s.ToJson()));
+                // Remplace l'identifiant de même ressource et même nom
+                new PasswordVault().Add(new PasswordCredential(Resource, UserName, json));
+                DeleteFiles();
                 return;
             }
             catch (Exception e)
             {
-                Journal.Write("Coffre-fort indisponible (" + e.HResult.ToString("X8") + ") : source gardée dans un fichier privé.");
+                Journal.Write("Coffre-fort indisponible (" + e.HResult.ToString("X8") + ") : source gardée dans un fichier privé chiffré.");
             }
-            try { File.WriteAllText(FallbackPath, s.ToJson(), new UTF8Encoding(false)); }
-            catch (Exception) { }
+            try
+            {
+                var tmp = FallbackPath + ".tmp";
+                File.WriteAllBytes(tmp, Protect(json));
+                if (File.Exists(FallbackPath)) File.Delete(FallbackPath);
+                File.Move(tmp, FallbackPath);
+            }
+            catch (Exception e)
+            {
+                Journal.Write("Source non enregistrée (" + e.HResult.ToString("X8") + ").");
+                return;
+            }
+            // Le coffre-fort est lu en premier : l'ancienne source ne doit pas y rester
+            DeleteVault();
+            DeleteFile(PlainPath);
         }
 
         public static void Delete()
+        {
+            DeleteVault();
+            DeleteFiles();
+        }
+
+        static void DeleteVault()
         {
             try
             {
@@ -184,8 +258,38 @@ namespace FluxTV.Services
                 foreach (var c in vault.FindAllByResource(Resource)) vault.Remove(c);
             }
             catch (Exception) { }
-            try { if (File.Exists(FallbackPath)) File.Delete(FallbackPath); }
+        }
+
+        static void DeleteFiles()
+        {
+            DeleteFile(FallbackPath);
+            DeleteFile(FallbackPath + ".tmp");
+            DeleteFile(PlainPath);
+        }
+
+        static void DeleteFile(string path)
+        {
+            try { if (File.Exists(path)) File.Delete(path); }
             catch (Exception) { }
+        }
+
+        /// <summary>Chiffré pour l'utilisateur de cette console (illisible ailleurs).</summary>
+        static byte[] Protect(string text)
+        {
+            var provider = new DataProtectionProvider("LOCAL=user");
+            var data = CryptographicBuffer.ConvertStringToBinary(text, BinaryStringEncoding.Utf8);
+            // Hors du fil de l'interface : l'appel attend la fin du chiffrement sans risque de blocage
+            IBuffer done = Task.Run(async () => await provider.ProtectAsync(data)).GetAwaiter().GetResult();
+            CryptographicBuffer.CopyToByteArray(done, out byte[] bytes);
+            return bytes;
+        }
+
+        static string Unprotect(byte[] bytes)
+        {
+            var provider = new DataProtectionProvider();
+            var data = CryptographicBuffer.CreateFromByteArray(bytes);
+            IBuffer done = Task.Run(async () => await provider.UnprotectAsync(data)).GetAwaiter().GetResult();
+            return CryptographicBuffer.ConvertBinaryToString(BinaryStringEncoding.Utf8, done);
         }
 
         /// <summary>

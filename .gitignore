@@ -11,3 +11,6 @@ compte.flux
 # Livraisons (dont la copie personnelle avec identifiants) : jamais sur GitHub
 livraison/
 *-perso.zip
+# Certificat de signature (clé privée) : jamais sur GitHub (secrets XBOX_PFX_BASE64 / XBOX_PFX_PASSWORD)
+Signature/
+*.pfx

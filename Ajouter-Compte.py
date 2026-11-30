@@ -1,11 +1,13 @@
 #!/usr/bin/env python3
 """
 Copie personnelle de FluxTV pour Xbox : ajoute un compte Xtream au paquet .msix (fichier « compte.flux »),
-puis signe le paquet avec le certificat de test (osslsigncode). L'app démarre alors directement sur ce compte.
+puis signe le paquet avec le certificat de signature (osslsigncode). L'app démarre alors directement sur ce compte.
 
     python3 Ajouter-Compte.py FluxTV.msix FluxTV-perso.msix
 
 Identifiants : variables FLUXTV_SERVEUR, FLUXTV_UTILISATEUR, FLUXTV_MOTDEPASSE, sinon demandés au clavier.
+Certificat : FLUXTV_PFX (par défaut Signature/FluxTV.pfx à côté de ce script, jamais envoyé sur GitHub) et son mot
+de passe FLUXTV_PFX_MOTDEPASSE (sinon demandé). Le .cer livré avec le paquet doit être celui de ce certificat.
 Le paquet obtenu contient tes identifiants : ne le partage pas.
 
 Le paquet d'origine n'est pas recompressé : ses fichiers sont recopiés tels quels, seuls le plan des blocs
@@ -144,7 +146,7 @@ def contenu_compte(serveur, utilisateur, motdepasse):
     return base64.b64encode(donnees) + b"\n"
 
 
-def ajouter_compte(entree, sortie, serveur, utilisateur, motdepasse, pfx, mot_de_passe_pfx="fluxtv"):
+def ajouter_compte(entree, sortie, serveur, utilisateur, motdepasse, pfx, mot_de_passe_pfx):
     with open(entree, "rb") as f:
         msix = f.read()
     paquet = assembler(msix, contenu_compte(serveur, utilisateur, motdepasse))
@@ -168,7 +170,11 @@ def main():
     serveur = os.environ.get("FLUXTV_SERVEUR") or input("Serveur (http://hote:port) : ")
     utilisateur = os.environ.get("FLUXTV_UTILISATEUR") or input("Identifiant : ")
     motdepasse = os.environ.get("FLUXTV_MOTDEPASSE") or getpass.getpass("Mot de passe : ")
-    ajouter_compte(sys.argv[1], sys.argv[2], serveur, utilisateur, motdepasse, os.path.join(ici, "Signature", "FluxTV-test.pfx"))
+    pfx = os.environ.get("FLUXTV_PFX") or os.path.join(ici, "Signature", "FluxTV.pfx")
+    if not os.path.exists(pfx):
+        sys.exit("Certificat introuvable : " + pfx + " (voir FLUXTV_PFX)")
+    mot_de_passe_pfx = os.environ.get("FLUXTV_PFX_MOTDEPASSE") or getpass.getpass("Mot de passe du certificat : ")
+    ajouter_compte(sys.argv[1], sys.argv[2], serveur, utilisateur, motdepasse, pfx, mot_de_passe_pfx)
     print("Paquet personnel prêt : " + sys.argv[2] + " (ne le partage pas : il contient tes identifiants)")
 
 

@@ -116,9 +116,13 @@ namespace FluxTV.Services
                 using (var socket = args.Socket)
                 {
                     if (IsStopped) return;
+                    // Adresse du téléphone : les mauvais codes sont comptés par appareil
+                    string remote = null;
+                    try { remote = socket.Information?.RemoteAddress?.CanonicalName; }
+                    catch (Exception) { }
                     using (var input = socket.InputStream.AsStreamForRead(0))
                     using (var output = socket.OutputStream.AsStreamForWrite(0))
-                        received = await Link.ServeAsync(input, output, RequestTimeout);
+                        received = await Link.ServeAsync(input, output, RequestTimeout, remote);
                 }
             }
             catch (Exception)

@@ -3,21 +3,42 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
 using System.Linq;
+using System.Text;
 using System.Xml;
 
 namespace FluxTV.Core
 {
     /// <summary>
-    /// Guide TV au format XMLTV (playlists M3U). On ne garde que les chaînes de la playlist et une
-    /// fenêtre utile (3 h avant → 36 h après maintenant) : un guide complet pèse vite des centaines de Mo.
+    /// Guide TV au format XMLTV (playlists M3U). On ne garde que les chaînes de la playlist, une fenêtre
+    /// utile (voir <see cref="Window"/>) et des résumés courts : un guide complet pèse vite des centaines
+    /// de Mo (404 Mo lus gardaient 152 Mo en mémoire).
     /// </summary>
     public static class XmlTv
     {
+        /// <summary>Longueur maximale d'un résumé gardé en mémoire (coupé à un espace, suivi de « … »).</summary>
+        public const int DescriptionMax = 300;
+
         /// <summary>
         /// Identifiant de chaîne tel qu'il est comparé : « TF1.fr » dans la playlist et « tf1.fr » dans le
         /// guide désignent la même chaîne. Sans cela, le guide restait vide pour ces chaînes.
         /// </summary>
         public static string Key(string id) => (id ?? "").Trim().ToLowerInvariant();
+
+        /// <summary>
+        /// Programmes gardés : d'une heure avant maintenant à 12 h après, et au moins toute la journée en
+        /// cours (heure de l'appareil), pour le programme du jour.
+        /// </summary>
+        public static (DateTimeOffset From, DateTimeOffset To) Window(DateTimeOffset now)
+        {
+            var local = now.ToLocalTime();
+            var midnight = new DateTimeOffset(local.Date, local.Offset);
+            var from = now.AddHours(-1);
+            if (midnight < from) from = midnight;
+            var to = now.AddHours(12);
+            var tomorrow = midnight.AddDays(1);
+            if (tomorrow > to) to = tomorrow;
+            return (from, to);
+        }
 
         /// <summary>Le résultat est indexé par <see cref="Key"/>.</summary>
         public static Dictionary<string, List<Programme>> Parse(byte[] data, ISet<string> wanted, DateTimeOffset now)
@@ -42,12 +63,26 @@ namespace FluxTV.Core
             catch (UnauthorizedAccessException) { return new Dictionary<string, List<Programme>>(StringComparer.Ordinal); }
         }
 
+        /// <summary>Programme lu, avant le calcul des fins manquantes.</summary>
+        sealed class Pending
+        {
+            public DateTimeOffset Start;
+            public DateTimeOffset? Stop;
+            public string Title;
+            public string Desc;
+        }
+
         public static Dictionary<string, List<Programme>> Parse(Stream stream, ISet<string> wanted, DateTimeOffset now)
         {
-            var from = now.AddHours(-3);
-            var to = now.AddHours(36);
+            var (from, to) = Window(now);
+            // Sans « stop » (attribut facultatif), la fin est le début du programme suivant : on lit un peu
+            // plus large pour la connaître
+            var looseFrom = from.AddHours(-6);
+            var looseTo = to.AddHours(6);
             var keys = new HashSet<string>(wanted.Select(Key), StringComparer.Ordinal);
-            var result = new Dictionary<string, List<Programme>>(StringComparer.Ordinal);
+            var pending = new Dictionary<string, List<Pending>>(StringComparer.Ordinal);
+            // Une seule copie des titres répétés (« Journal », « Météo »…)
+            var titles = new Dictionary<string, string>(StringComparer.Ordinal);
             var settings = new XmlReaderSettings
             {
                 DtdProcessing = DtdProcessing.Ignore,
@@ -59,7 +94,14 @@ namespace FluxTV.Core
             };
             try
             {
-                using (var r = XmlReader.Create(stream, settings))
+                var head = new byte[TextEncoding.SampleSize];
+                int count = PrefixedStream.Fill(stream, head);
+                var encoding = EncodingOf(head, count);
+                var input = new PrefixedStream(head, count, stream);
+                // Encodage choisi ici (Latin-1, ou UTF-8 annoncé mais faux) : XmlReader ignore alors celui
+                // qui est déclaré, qu'il ne saurait pas lire (« windows-1252 » donnait un guide vide)
+                using (var text = encoding == null ? null : new StreamReader(input, encoding, false, 81920, true))
+                using (var r = text == null ? XmlReader.Create(input, settings) : XmlReader.Create(text, settings))
                 {
                     r.MoveToContent();
                     while (!r.EOF)
@@ -72,8 +114,10 @@ namespace FluxTV.Core
                         var channel = Key(r.GetAttribute("channel"));
                         var start = Date(r.GetAttribute("start"));
                         var stop = Date(r.GetAttribute("stop"));
-                        bool keep = channel.Length > 0 && keys.Contains(channel) && start.HasValue && stop.HasValue
-                                    && stop > start && stop >= from && start <= to;
+                        bool keep = channel.Length > 0 && keys.Contains(channel) && start.HasValue
+                                    && (stop.HasValue
+                                        ? stop > start && stop >= from && start <= to
+                                        : start >= looseFrom && start <= looseTo);
                         if (!keep)
                         {
                             r.Skip();
@@ -88,12 +132,12 @@ namespace FluxTV.Core
                                 if (sub.NodeType == XmlNodeType.Element && (sub.Name == "title" || sub.Name == "desc"))
                                 {
                                     var element = sub.Name;
-                                    string text;
-                                    try { text = sub.ReadElementContentAsString(); }
-                                    catch (XmlException) { text = null; sub.Skip(); }
+                                    string content;
+                                    try { content = sub.ReadElementContentAsString(); }
+                                    catch (XmlException) { content = null; sub.Skip(); }
                                     // Plusieurs <title lang="…"> par programme : on garde le premier
-                                    if (element == "title" && title == null) title = text;
-                                    else if (element == "desc" && desc == null) desc = text;
+                                    if (element == "title" && title == null) title = content;
+                                    else if (element == "desc" && desc == null) desc = content;
                                     continue;
                                 }
                                 sub.Read();
@@ -102,9 +146,11 @@ namespace FluxTV.Core
                         r.Read();
                         title = title?.Trim();
                         if (string.IsNullOrEmpty(title)) continue;
-                        desc = desc?.Trim();
-                        if (!result.TryGetValue(channel, out var list)) result[channel] = list = new List<Programme>();
-                        list.Add(new Programme(start.Value, stop.Value, title, string.IsNullOrEmpty(desc) ? null : desc));
+                        if (titles.TryGetValue(title, out var known)) title = known;
+                        else if (titles.Count < 50000) titles[title] = title;
+                        desc = Clip(desc?.Trim(), DescriptionMax);
+                        if (!pending.TryGetValue(channel, out var list)) pending[channel] = list = new List<Pending>();
+                        list.Add(new Pending { Start = start.Value, Stop = stop, Title = title, Desc = string.IsNullOrEmpty(desc) ? null : desc });
                     }
                 }
             }
@@ -120,8 +166,74 @@ namespace FluxTV.Core
             {
                 // Compression abîmée : idem
             }
-            foreach (var k in result.Keys.ToList()) result[k] = result[k].OrderBy(p => p.Start).ToList();
+
+            var result = new Dictionary<string, List<Programme>>(StringComparer.Ordinal);
+            foreach (var kv in pending)
+            {
+                var sorted = kv.Value.OrderBy(p => p.Start).ToList();
+                var output = new List<Programme>(sorted.Count);
+                for (int i = 0; i < sorted.Count; i++)
+                {
+                    var p = sorted[i];
+                    var end = p.Stop;
+                    if (end == null)
+                    {
+                        for (int j = i + 1; j < sorted.Count && end == null; j++)
+                            if (sorted[j].Start > p.Start) end = sorted[j].Start;
+                        // Dernier programme connu, ou suivant trop lointain : une heure
+                        if (end == null || end.Value - p.Start > TimeSpan.FromHours(24)) end = p.Start.AddHours(1);
+                    }
+                    if (end.Value <= p.Start || end.Value < from || p.Start > to) continue;
+                    output.Add(new Programme(p.Start, end.Value, p.Title, p.Desc));
+                }
+                if (output.Count > 0) result[kv.Key] = output;
+            }
             return result;
+        }
+
+        /// <summary>Texte coupé à <paramref name="max"/> caractères au plus, à un espace si possible, suivi de « … ».</summary>
+        public static string Clip(string s, int max)
+        {
+            if (s == null || s.Length <= max) return s;
+            int cut = s.LastIndexOf(' ', max - 1);
+            if (cut < max / 2) cut = max - 1;
+            if (cut > 0 && char.IsHighSurrogate(s[cut - 1])) cut--;
+            return s.Substring(0, cut).TrimEnd(' ', ',', ';', ':', '-', '–') + "…";
+        }
+
+        static readonly HashSet<string> Latin1Names = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+        {
+            "iso-8859-1", "iso8859-1", "iso_8859-1", "latin1", "latin-1", "l1", "windows-1252", "cp1252", "x-cp1252",
+            "iso-8859-15", "iso8859-15", "latin-9",
+        };
+
+        /// <summary>
+        /// Encodage à imposer au guide, ou null pour laisser XmlReader suivre la déclaration (UTF-8, UTF-16,
+        /// marque d'ordre des octets) : Windows-1252 si le guide se déclare en Latin-1, ou s'il se dit UTF-8
+        /// alors que ses octets n'en sont pas.
+        /// </summary>
+        static Encoding EncodingOf(byte[] head, int count)
+        {
+            if (count >= 2 && ((head[0] == 0xFF && head[1] == 0xFE) || (head[0] == 0xFE && head[1] == 0xFF))) return null;
+            if (count >= 3 && head[0] == 0xEF && head[1] == 0xBB && head[2] == 0xBF) return null;
+            var prolog = Encoding.ASCII.GetString(head, 0, Math.Min(count, 256));
+            string declared = null;
+            if (prolog.StartsWith("<?xml", StringComparison.Ordinal))
+            {
+                int close = prolog.IndexOf("?>", StringComparison.Ordinal);
+                var decl = close > 0 ? prolog.Substring(0, close) : prolog;
+                int e = decl.IndexOf("encoding", StringComparison.OrdinalIgnoreCase);
+                if (e >= 0)
+                {
+                    int q = decl.IndexOfAny(new[] { '"', '\'' }, e);
+                    int q2 = q >= 0 ? decl.IndexOf(decl[q], q + 1) : -1;
+                    if (q2 > q) declared = decl.Substring(q + 1, q2 - q - 1).Trim();
+                }
+            }
+            if (declared != null && Latin1Names.Contains(declared)) return TextEncoding.Windows1252;
+            if (declared != null && !declared.Equals("utf-8", StringComparison.OrdinalIgnoreCase) && !declared.Equals("utf8", StringComparison.OrdinalIgnoreCase))
+                return null;
+            return TextEncoding.IsUtf8(head, 0, count, count < head.Length) ? null : TextEncoding.Windows1252;
         }
 
         /// <summary>« 20261002203000 +0200 » (ou sans décalage : heure UTC).</summary>

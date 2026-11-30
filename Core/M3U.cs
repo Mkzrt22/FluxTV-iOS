@@ -276,9 +276,25 @@ namespace FluxTV.Core
             var showOrder = new List<string>();
             var shows = new Dictionary<string, Show>();
 
-            foreach (var e in parsed.Entries)
+            // Identifiants sans jeton (voir Ids.FromUrl). Si deux adresses différentes ne se distinguent que
+            // par un paramètre retiré, c'est lui qui désigne le flux : elles gardent l'identifiant d'avant,
+            // l'adresse entière, pour ne jamais confondre deux chaînes.
+            var ids = new string[parsed.Entries.Count];
+            var urlOf = new Dictionary<string, string>(StringComparer.Ordinal);
+            var ambiguous = new HashSet<string>(StringComparer.Ordinal);
+            for (int i = 0; i < ids.Length; i++)
             {
-                var id = Ids.FromUrl(e.Url);
+                var url = parsed.Entries[i].Url;
+                var stable = ids[i] = Ids.FromUrl(url);
+                if (!stable.StartsWith("u:", StringComparison.Ordinal)) continue;
+                if (!urlOf.TryGetValue(stable, out var first)) urlOf[stable] = url;
+                else if (first != url) ambiguous.Add(stable);
+            }
+
+            for (int i = 0; i < ids.Length; i++)
+            {
+                var e = parsed.Entries[i];
+                var id = ambiguous.Contains(ids[i]) ? Ids.LegacyFromUrl(e.Url) : ids[i];
                 if (!seenIds.Add(id)) continue;
                 switch (KindOf(e))
                 {
@@ -293,7 +309,8 @@ namespace FluxTV.Core
                     case EntryKind.Episode:
                         var marker = EpisodeMarker(e.Name);
                         var showName = marker?.Show ?? e.Group;
-                        var key = e.Group + "\u001F" + TextTools.Fold(showName);
+                        // Clé d'avant (sans œ → oe) : les identifiants des séries de playlist ne changent pas
+                        var key = e.Group + "\u001F" + TextTools.FoldKeepingLigatures(showName);
                         if (!shows.TryGetValue(key, out var show))
                         {
                             show = new Show { Group = e.Group, Name = showName, Logo = e.Logo };

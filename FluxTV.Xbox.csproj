@@ -19,11 +19,10 @@
     <ProjectTypeGuids>{A5A43C5B-DE2A-4C0C-9213-0A381AF9435A};{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}</ProjectTypeGuids>
     <WindowsXamlEnableOverview>true</WindowsXamlEnableOverview>
     <LangVersion>9.0</LangVersion>
-    <!-- Paquet .msix pour installation directe (Device Portal de la Xbox), signé avec le certificat de test -->
+    <!-- Paquet .msix pour installation directe (Device Portal de la Xbox), signé. Le certificat n'est jamais
+         dans le dépôt : la compilation le reçoit (PackageCertificateKeyFile, mot de passe, empreinte) de
+         .github\certificat.ps1, depuis les secrets GitHub. -->
     <AppxPackageSigningEnabled>True</AppxPackageSigningEnabled>
-    <PackageCertificateKeyFile>Signature\FluxTV-test.pfx</PackageCertificateKeyFile>
-    <PackageCertificatePassword>fluxtv</PackageCertificatePassword>
-    <PackageCertificateThumbprint>668690F8E76EB016CCAAF892CC8F1FB2FF748207</PackageCertificateThumbprint>
     <AppxBundle>Never</AppxBundle>
     <UapAppxPackageBuildMode>SideloadOnly</UapAppxPackageBuildMode>
     <AppxSymbolPackageEnabled>False</AppxSymbolPackageEnabled>

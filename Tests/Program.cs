@@ -4,6 +4,7 @@ using System.IO;
 using System.Linq;
 using System.Reflection;
 using System.Text;
+using System.Threading;
 using System.Threading.Tasks;
 using FluxTV.Core;
 
@@ -928,6 +929,12 @@ namespace FluxTV.Tests
             return link.Handle(MiniHttp.TryParseHead(raw, raw.Length), body);
         }
 
+        static PhoneLink.Result AskFrom(PhoneLink link, string remote, string method, string path, string body = "")
+        {
+            var raw = Bytes(method + " " + path + " HTTP/1.1\r\nHost: test\r\nContent-Length: " + Encoding.UTF8.GetByteCount(body) + "\r\n\r\n" + body);
+            return link.Handle(MiniHttp.TryParseHead(raw, raw.Length), body, remote);
+        }
+
         static int StatusOf(PhoneLink.Result r) => int.Parse(Encoding.ASCII.GetString(r.Response, 9, 3));
 
         static string BodyOf(PhoneLink.Result r)
@@ -1016,7 +1023,8 @@ namespace FluxTV.Tests
             Assert.True(BodyOf(Ask(link, "GET", "/K7P2QX")).Contains("est fait"), "page « c'est fait »");
             Assert.Null(Ask(link, "POST", "/K7P2QX", "type=xtream&server=a&user=b&pass=c").Source, "rien après la réussite");
 
-            // Mauvais code : 404, et la page se ferme après trop d'essais (même avec le bon code ensuite)
+            // Mauvais code : 404. L'appareil qui insiste n'est plus servi (même avec le bon code) ; la page
+            // ne se ferme pour tout le monde qu'après beaucoup d'essais venus de partout
             var other = new PhoneLink("AAAAAA");
             Assert.Equal(404, StatusOf(Ask(other, "GET", "/AAAAAB")), "mauvais code");
             Assert.Equal(404, StatusOf(Ask(other, "GET", "/AAAAAA/autre")), "page inconnue");
@@ -1024,9 +1032,16 @@ namespace FluxTV.Tests
             Assert.Equal(404, StatusOf(Ask(other, "GET", "/favicon.ico")), "icône");
             Assert.Equal(405, StatusOf(Ask(other, "PUT", "/AAAAAA")), "méthode refusée");
             Assert.False(other.Closed, "quelques erreurs");
-            for (int i = 0; i < PhoneLink.MaxBadRequests; i++) Ask(other, "GET", "/X" + i);
-            Assert.True(other.Closed, "fermée après trop d'essais");
-            Assert.Equal(404, StatusOf(Ask(other, "GET", "/AAAAAA")), "plus rien, même avec le bon code");
+            for (int i = 0; i < PhoneLink.MaxBadRequests; i++) AskFrom(other, "192.168.1.66", "GET", "/X" + i);
+            Assert.True(other.IsBlocked("192.168.1.66"), "appareil bloqué après trop d'essais");
+            Assert.Equal(404, StatusOf(AskFrom(other, "192.168.1.66", "GET", "/AAAAAA")), "plus rien pour lui, même avec le bon code");
+            Assert.False(other.Closed, "un seul appareil ne ferme plus la page");
+            Assert.Equal(200, StatusOf(AskFrom(other, "192.168.1.20", "GET", "/AAAAAA")), "le vrai téléphone est toujours servi");
+            for (int i = 0; i < 4 * PhoneLink.MaxBadRequestsTotal; i++) AskFrom(other, "192.168.1.66", "GET", "/Z" + i);
+            Assert.False(other.Closed, "l'appareil bloqué qui insiste ne ferme pas la page");
+            for (int i = 0; i < PhoneLink.MaxBadRequestsTotal; i++) AskFrom(other, "10.0.0." + (i % 200), "GET", "/Y" + i);
+            Assert.True(other.Closed, "fermée après trop d'essais en tout");
+            Assert.Equal(404, StatusOf(AskFrom(other, "192.168.1.20", "GET", "/AAAAAA")), "plus rien, même avec le bon code");
 
             // Pages en anglais quand l'app est en anglais
             Tr.English = true;
@@ -1140,6 +1155,864 @@ namespace FluxTV.Tests
                 listener.Stop();
                 await Task.WhenAny(serving, Task.Delay(2000));
             }
+        }
+
+        // ───────────────────────────── Lot 1 : fiabilité ─────────────────────────────
+
+        static MemoryStream Input(string s) => new MemoryStream(Encoding.UTF8.GetBytes(s));
+
+        static string Stamp(DateTimeOffset d) =>
+            d.ToUniversalTime().ToString("yyyyMMddHHmmss", System.Globalization.CultureInfo.InvariantCulture) + " +0000";
+
+        static string GuideXml(DateTimeOffset now, string channel, string title) =>
+            "<?xml version=\"1.0\" encoding=\"UTF-8\"?><tv><programme start=\"" + Stamp(now.AddMinutes(-30)) + "\" stop=\"" + Stamp(now.AddMinutes(30)) +
+            "\" channel=\"" + channel + "\"><title>" + title + "</title></programme></tv>";
+
+        /// <summary>1.11 : un élément mal formé est sauté ; une liste coupée ou une page HTML est signalée.</summary>
+        public static void TestJsonListItemByItem()
+        {
+            var films = XtreamParse.VodStreams(Input("[{\"stream_id\":1,\"name\":\"Un\"},{\"stream_id\":2,\"rating\":NaN},{\"stream_id\":3,\"name\":\"Trois\",\"x\":[1,{\"a\":\"}\"}]}]"), out var scan);
+            Assert.Seq(new[] { "vod:1", "vod:3" }, films.Select(f => f.Id), "élément cassé sauté, les suivants gardés");
+            Assert.True(scan.Complete, "liste complète");
+            Assert.Equal(1, scan.Skipped, "élément sauté");
+            Assert.Equal(2, XtreamParse.VodStreams("[{\"stream_id\":1,},{\"stream_id\":2},{\"stream_id\":3}]").Count, "virgule en trop dans un objet");
+            // Liste coupée en route : ce qui a été lu est rendu, mais elle n'est pas complète
+            var cut = XtreamParse.VodStreams(Input("[{\"stream_id\":1},{\"stream_id\":2},{\"stream_id\":3,\"na"), out var cutScan);
+            Assert.Equal(2, cut.Count, "liste coupée");
+            Assert.False(cutScan.Complete, "liste coupée signalée");
+            Assert.False(Json.EachObject("[{\"a\":1},{\"a\":", _ => { }), "EachObject : liste incomplète");
+            Assert.True(Json.EachObject("[{\"a\":1}]", _ => { }), "EachObject : liste complète");
+            // Page d'erreur HTML reçue avec le code 200
+            XtreamParse.LiveStreams(Input("<html><body>Maintenance</body></html>"), out var html);
+            Assert.False(html.IsJson, "page HTML");
+            // « null » : liste vide valable ; objet dont les valeurs sont les éléments
+            XtreamParse.Categories(Input("null"), out var nul);
+            Assert.True(nul.IsJson && nul.Complete, "null");
+            var obj = XtreamParse.Categories(Input("﻿{\"1\":{\"category_id\":\"1\",\"category_name\":\"A\"},\"2\":{\"category_id\":\"2\",\"category_name\":\"B\"}}"), out var objScan);
+            Assert.Seq(new[] { "1", "2" }, obj.Select(c => c.Id), "objet d'objets");
+            Assert.True(objScan.Complete, "objet refermé");
+            // Élément en Latin-1 (panel mal réglé)
+            var latin = Encoding.ASCII.GetBytes("[{\"stream_id\":5,\"name\":\"T").Concat(new byte[] { 0xE9 }).Concat(Encoding.ASCII.GetBytes("l\\u00e9\"}]")).ToArray();
+            Assert.Equal("Télé", XtreamParse.VodStreams(new MemoryStream(latin), out _).Single().Name, "Latin-1");
+        }
+
+        /// <summary>Flux qui fabrique une liste de films au fil de la lecture (jamais en entier en mémoire).</summary>
+        sealed class FilmsStream : Stream
+        {
+            readonly int count;
+            int next;
+            bool closed;
+            byte[] pending = Encoding.ASCII.GetBytes("[");
+            int offset;
+            public long Delivered;
+
+            public FilmsStream(int count) { this.count = count; }
+
+            public override int Read(byte[] buffer, int off, int len)
+            {
+                if (offset >= pending.Length)
+                {
+                    if (next < count)
+                    {
+                        pending = Encoding.UTF8.GetBytes((next > 0 ? "," : "") + "{\"stream_id\":" + next + ",\"name\":\"FR - Film n°" + next +
+                            " (2020)\",\"stream_icon\":\"http://img.example/" + next + ".jpg\",\"rating\":\"7.1\",\"added\":\"1700000000\",\"category_id\":\"" +
+                            (next % 40) + "\",\"container_extension\":\"mkv\"}");
+                        next++;
+                    }
+                    else if (!closed)
+                    {
+                        pending = Encoding.ASCII.GetBytes("]");
+                        closed = true;
+                    }
+                    else return 0;
+                    offset = 0;
+                }
+                int n = Math.Min(len, pending.Length - offset);
+                Buffer.BlockCopy(pending, offset, buffer, off, n);
+                offset += n;
+                Delivered += n;
+                return n;
+            }
+
+            public override bool CanRead => true;
+            public override bool CanSeek => false;
+            public override bool CanWrite => false;
+            public override long Length => throw new NotSupportedException();
+            public override long Position { get => throw new NotSupportedException(); set => throw new NotSupportedException(); }
+            public override void Flush() { }
+            public override long Seek(long o, SeekOrigin origin) => throw new NotSupportedException();
+            public override void SetLength(long value) => throw new NotSupportedException();
+            public override void Write(byte[] buffer, int o, int c) => throw new NotSupportedException();
+        }
+
+        /// <summary>1.10 : grandes listes lues élément par élément ; guide limité à la fenêtre utile, résumés raccourcis.</summary>
+        public static void TestLargeListsStayLight()
+        {
+            // 200 000 films : le premier est lu sans attendre la fin de la réponse (rien n'est gardé en entier)
+            var input = new FilmsStream(200000);
+            long firstAt = -1;
+            int seen = 0;
+            var scan = Json.EachObject(input, o =>
+            {
+                if (firstAt < 0) firstAt = input.Delivered;
+                seen++;
+            });
+            Assert.Equal(200000, seen, "200 000 films");
+            Assert.True(scan.Complete, "liste complète");
+            Assert.True(firstAt >= 0 && firstAt < 4096, "premier film lu tout de suite (" + firstAt + " octets reçus)");
+            // Textes répétés partagés (extension, catégorie)
+            var movies = XtreamParse.VodStreams(new FilmsStream(2000), out _);
+            Assert.Equal(2000, movies.Count, "films");
+            Assert.True(ReferenceEquals(movies[0].Ext, movies[1].Ext) && ReferenceEquals(movies[0].CategoryId, movies[40].CategoryId), "textes partagés");
+
+            // Guide de 7 jours sur 20 chaînes, résumés de 1 000 caractères
+            var now = new DateTimeOffset(2026, 10, 22, 12, 0, 0, TimeSpan.Zero);
+            var desc = string.Join(" ", Enumerable.Repeat("résumé", 140));
+            var xml = new StringBuilder("<?xml version=\"1.0\" encoding=\"UTF-8\"?><tv>");
+            for (int c = 0; c < 20; c++)
+                for (int h = -72; h < 96; h++)
+                    xml.Append("<programme start=\"" + Stamp(now.AddHours(h)) + "\" stop=\"" + Stamp(now.AddHours(h + 1)) + "\" channel=\"ch" + c +
+                               "\"><title>Programme " + ((h + 100) % 5) + "</title><desc>" + desc + "</desc></programme>");
+            xml.Append("</tv>");
+            var map = XmlTv.Parse(Encoding.UTF8.GetBytes(xml.ToString()), new HashSet<string>(Enumerable.Range(0, 20).Select(i => "ch" + i)), now);
+            var (from, to) = XmlTv.Window(now);
+            Assert.True(from <= now.AddHours(-1) && to >= now.AddHours(12), "au moins −1 h / +12 h");
+            Assert.True(to - from <= TimeSpan.FromHours(37), "fenêtre bornée : " + (to - from));
+            var local = now.ToLocalTime();
+            Assert.True(from <= new DateTimeOffset(local.Date, local.Offset), "toute la journée en cours");
+            Assert.Equal(20, map.Count, "chaînes");
+            int most = (int)Math.Ceiling((to - from).TotalHours) + 2;
+            Assert.True(map.Values.All(l => l.Count <= most), "fenêtre utile seulement (" + map.Values.Max(l => l.Count) + " programmes)");
+            Assert.True(map.Values.SelectMany(l => l).All(p => p.Desc.Length <= XmlTv.DescriptionMax && p.Desc.EndsWith("…")), "résumés raccourcis");
+            Assert.True(ReferenceEquals(map["ch0"][0].Title, map["ch1"][0].Title), "titres répétés partagés");
+        }
+
+        /// <summary>1.7 : programmes sans « stop », guide en windows-1252, playlist en Latin-1.</summary>
+        public static void TestGuideWithoutStopAndLatin1()
+        {
+            var now = new DateTimeOffset(2026, 10, 22, 16, 30, 0, TimeSpan.Zero);
+            var xml = "<?xml version=\"1.0\" encoding=\"windows-1252\"?><tv>" +
+                      "<programme start=\"20261022160000 +0000\" channel=\"TF1.fr\"><title>Journal télévisé</title><desc>" + new string('é', 400) + "</desc></programme>" +
+                      "<programme start=\"20261022170000 +0000\" channel=\"TF1.fr\"><title>Météo</title></programme>" +
+                      "<programme start=\"20261022171000 +0000\" channel=\"TF1.fr\"><title>Série</title></programme></tv>";
+            var wanted = new HashSet<string> { "TF1.fr" };
+            var list = XmlTv.Parse(TextEncoding.Windows1252.GetBytes(xml), wanted, now)["tf1.fr"];
+            Assert.Seq(new[] { "Journal télévisé", "Météo", "Série" }, list.Select(p => p.Title), "guide windows-1252 sans « stop »");
+            Assert.Equal(XmlTv.Date("20261022170000 +0000"), list[0].Stop, "fin = début du suivant");
+            Assert.Equal(XmlTv.Date("20261022181000 +0000"), list[2].Stop, "dernier : une heure");
+            Assert.Equal("Journal télévisé", Programme.NowNext(list, now).Now?.Title, "programme en cours");
+            Assert.Equal(XmlTv.DescriptionMax, list[0].Desc.Length, "résumé raccourci");
+            // Annoncé en UTF-8 mais écrit en Latin-1 : relu quand même ; en gzip aussi
+            var lying = TextEncoding.Windows1252.GetBytes(xml.Replace("windows-1252", "UTF-8"));
+            Assert.Equal("Météo", XmlTv.Parse(lying, wanted, now)["tf1.fr"][1].Title, "UTF-8 annoncé, Latin-1 réel");
+            Assert.Equal("Série", XmlTv.Parse(Gzipped(lying), wanted, now)["tf1.fr"][2].Title, "gzip");
+            // Vrai UTF-8 : inchangé
+            Assert.Equal("Météo", XmlTv.Parse(Encoding.UTF8.GetBytes(xml.Replace("windows-1252", "UTF-8")), wanted, now)["tf1.fr"][1].Title, "UTF-8");
+
+            // Playlist en Latin-1, et réponses du serveur en Latin-1
+            var dir = TempDir();
+            try
+            {
+                var file = Path.Combine(dir, "latin1.m3u");
+                File.WriteAllBytes(file, TextEncoding.Windows1252.GetBytes("#EXTM3U\n#EXTINF:-1 group-title=\"Télé\",Télé Château\nhttp://cdn.example/1.m3u8\n"));
+                using (var reader = Gzip.OpenText(file))
+                {
+                    var cat = M3U.Catalog(reader);
+                    Assert.Equal("Télé Château", cat.Live.Single().Name, "nom");
+                    Assert.Equal("Télé", cat.LiveCategories.Single().Name, "groupe");
+                }
+            }
+            finally { Directory.Delete(dir, true); }
+            Assert.Equal("Télé", HttpLoader.Decode(TextEncoding.Windows1252.GetBytes("Télé")), "réponse en Latin-1");
+            Assert.Equal("Télé", HttpLoader.Decode(Encoding.UTF8.GetBytes("Télé")), "réponse en UTF-8");
+            Assert.True(TextEncoding.IsUtf8(new byte[] { 0x41, 0xC3 }, 0, 2, false), "caractère coupé en fin d'échantillon");
+            Assert.False(TextEncoding.IsUtf8(new byte[] { 0x41, 0xC3 }, 0, 2, true), "caractère coupé en fin de fichier");
+        }
+
+        /// <summary>1.1 : fichier tronqué, « .tmp » seul, fichier illisible mis de côté ; ancien format relu.</summary>
+        public static void TestLibraryFileSurvivesCrash()
+        {
+            var dir = TempDir();
+            try
+            {
+                var path = Path.Combine(dir, "library.json");
+                var file = new LibraryFile(path);
+                var one = new LibraryData();
+                one.ToggleFavorite(MovieRef);
+                file.Save(one);
+                var two = new LibraryData();
+                two.ToggleFavorite(MovieRef);
+                two.ToggleFavorite(LiveRef);
+                file.Save(two);
+                Assert.True(File.Exists(path + ".bak"), "copie précédente gardée");
+                Assert.False(File.Exists(path + ".tmp"), "pas de fichier temporaire après l'écriture");
+                Assert.Equal(2, file.Load().Favorites.Count, "relu");
+
+                // Fichier tronqué (app tuée, courant coupé) : la copie précédente sert, l'abîmé est mis de côté
+                var full = File.ReadAllText(path);
+                File.WriteAllText(path, full.Substring(0, full.Length / 2));
+                var back = file.Load();
+                Assert.Equal(1, back.Favorites.Count, "copie précédente");
+                Assert.True(File.Exists(path + ".corrupt"), "fichier abîmé gardé de côté");
+                Assert.Equal(full.Substring(0, full.Length / 2), File.ReadAllText(path + ".corrupt"), "jamais écrasé");
+
+                // Seul le « .tmp » existe (coupure entre l'écriture et le remplacement) : il est relu
+                File.Delete(path + ".bak");
+                File.WriteAllText(path + ".tmp", two.ToJson());
+                Assert.False(File.Exists(path), "plus de fichier principal");
+                Assert.Equal(2, file.Load().Favorites.Count, "« .tmp » relu");
+                // Fichier vide et rien d'autre : bibliothèque vide, mais le fichier n'est pas perdu
+                File.Delete(path + ".tmp");
+                File.WriteAllText(path, "");
+                Assert.Equal(0, file.Load().Favorites.Count, "vide");
+                Assert.True(File.Exists(path + ".corrupt"), "mis de côté");
+                // Nouvelle écriture après tout ça : normale
+                file.Save(two);
+                Assert.Equal(2, file.Load().Favorites.Count, "réécrit");
+            }
+            finally { Directory.Delete(dir, true); }
+
+            // Format de la 1.4 (sans « version » ni « upNext ») relu ; JSON tronqué : illisible, pas « vide »
+            var old = "{\"favorites\":[{\"id\":\"vod:1\",\"kind\":\"movie\",\"name\":\"Dune\"}],\"history\":[{\"id\":\"live:1\",\"kind\":\"live\",\"name\":\"TF1\"}]," +
+                      "\"positions\":{\"vod:1\":{\"position\":600,\"duration\":6000,\"updated\":1760000000}},\"watched\":[\"ep:1\"],\"lastLiveId\":\"live:1\"}";
+            var lib = LibraryData.FromJson(old);
+            Assert.True(lib.IsFavorite("vod:1") && lib.IsWatched("ep:1") && lib.Resume("vod:1") != null && lib.LastLiveId == "live:1", "ancien format relu");
+            Assert.True(lib.ToJson().StartsWith("{\"version\":1,"), "version écrite");
+            Assert.Null(LibraryData.TryFromJson("{\"favorites\":[{\"id\":"), "JSON tronqué");
+            Assert.Equal(0, LibraryData.FromJson("{\"favorites\":[{\"id\":").Favorites.Count, "FromJson reste tolérant");
+        }
+
+        /// <summary>1.5 : 60 zaps ne vident plus « Continuer à regarder » (plafonds séparés).</summary>
+        public static void TestZappingKeepsContinueWatching()
+        {
+            var lib = new LibraryData();
+            lib.AddHistory(MovieRef);
+            lib.SavePosition(MovieRef, 1200, 6000, DateTimeOffset.UtcNow);
+            for (int i = 0; i < 60; i++) lib.AddHistory(new ContentRef { Id = "live:" + i, Kind = ContentKind.Live, Name = "Chaîne " + i });
+            Assert.Seq(new[] { "vod:1" }, lib.ContinueWatching().Select(r => r.Id), "le film reste à reprendre après 60 zaps");
+            Assert.Equal(LibraryData.LiveHistoryMax, lib.History.Count(h => h.Kind == ContentKind.Live), "20 chaînes au plus");
+            Assert.Equal("live:59", lib.RecentLive()[0].Id, "dernière chaîne en tête");
+            for (int i = 0; i < 70; i++) lib.AddHistory(new ContentRef { Id = "vod:" + (100 + i), Kind = ContentKind.Movie, Name = "Film " + i });
+            Assert.Equal(LibraryData.HistoryMax, lib.History.Count(h => h.Kind != ContentKind.Live), "60 contenus au plus");
+            Assert.Equal(LibraryData.LiveHistoryMax, lib.History.Count(h => h.Kind == ContentKind.Live), "les chaînes restent");
+            // Favoris et « vus » : index tenus à jour
+            Assert.False(lib.IsFavorite("vod:1"), "pas favori");
+            lib.ToggleFavorite(MovieRef);
+            Assert.True(lib.IsFavorite("vod:1"), "favori");
+            lib.Favorites.Clear();
+            Assert.False(lib.IsFavorite("vod:1"), "liste vidée ailleurs");
+            lib.MarkWatched("ep:9");
+            Assert.True(lib.IsWatched("ep:9"), "vu");
+            lib.MarkUnwatched("ep:9");
+            Assert.False(lib.IsWatched("ep:9"), "plus vu");
+        }
+
+        static Episode Ep(int season, int number) =>
+            new Episode("ep:" + season + "0" + number, season + "0" + number, "E" + number, season, number, "mkv", null, null, null, null);
+
+        /// <summary>1.23 : saison 0 à la fin, vieille reprise ignorée, générique compté comme vu.</summary>
+        public static void TestNextEpisodeOrderAndCredits()
+        {
+            var d = new SeriesDetails();
+            d.Seasons[0] = new List<Episode> { Ep(0, 1) };
+            d.Seasons[1] = new List<Episode> { Ep(1, 1), Ep(1, 2) };
+            d.Seasons[2] = new List<Episode> { Ep(2, 1) };
+            Assert.Seq(new[] { 1, 2, 0 }, d.SeasonNumbers, "spéciaux à la fin");
+            Assert.Seq(new[] { "S01E01", "S01E02", "S02E01", "S00E01" }, d.AllEpisodes.Select(e => e.Label), "ordre de lecture");
+            var lib = new LibraryData();
+            Assert.Equal("S01E01", lib.NextEpisode(d.AllEpisodes)?.Episode.Label, "série neuve : S01E01, pas S00E01");
+            Assert.Equal("S01E01", lib.NextEpisode(d.Seasons.Values.SelectMany(e => e).ToList())?.Episode.Label, "même dans l'ordre brut des saisons");
+            // E1 arrêté à 92,6 %, puis E2 fini : la suite est proposée, pas « Reprendre S01E01 »
+            var t0 = DateTimeOffset.UtcNow;
+            var e1 = d.Seasons[1][0].Ref("9", "Série", null);
+            var e2 = d.Seasons[1][1].Ref("9", "Série", null);
+            Assert.False(lib.SavePosition(e1, 2500, 2700, t0), "92,6 % : pas fini");
+            Assert.True(lib.SavePosition(e2, 2690, 2700, t0.AddMinutes(50)), "E2 fini");
+            Assert.Equal("S02E01", lib.NextEpisode(d.AllEpisodes)?.Episode.Label, "vieille reprise ignorée");
+            Assert.Null(lib.NextEpisode(d.AllEpisodes)?.Resume, "sans reprise");
+            // Générique : vu s'il reste au plus min(180 s, 8 %)
+            var s2 = d.Seasons[2][0].Ref("9", "Série", null);
+            Assert.False(lib.SavePosition(s2, 2400, 2700, t0.AddMinutes(60)), "5 min avant la fin : pas fini");
+            Assert.True(lib.SavePosition(s2, 2530, 2700, t0.AddMinutes(100)), "93,7 % d'un épisode de 45 min : vu");
+            Assert.True(LibraryData.IsFinished(1250, 1320), "épisode de 22 min : 70 s avant la fin");
+            Assert.False(LibraryData.IsFinished(1200, 1320), "2 min avant la fin d'un épisode de 22 min");
+            Assert.True(LibraryData.IsFinished(6850, 7200), "film : 95 %");
+            Assert.False(LibraryData.IsFinished(100, 0), "durée inconnue");
+            Assert.Equal("S00E01", lib.NextEpisode(d.AllEpisodes)?.Episode.Label, "puis les spéciaux");
+            lib.MarkWatched(d.Seasons[0][0].Id);
+            lib.MarkWatched(e1.Id);
+            Assert.Null(lib.NextEpisode(d.AllEpisodes), "tout vu");
+            // Un épisode spécial vu seul ne fait pas sauter la saison 1
+            var fresh = new LibraryData();
+            fresh.MarkWatched(d.Seasons[0][0].Id);
+            Assert.Equal("S01E01", fresh.NextEpisode(d.AllEpisodes)?.Episode.Label, "spécial vu d'abord");
+        }
+
+        /// <summary>1.24 : « épisode suivant » dans « Continuer à regarder », comme l'appelle le lecteur.</summary>
+        public static void TestUpNextInContinueWatching()
+        {
+            var lib = new LibraryData();
+            var t0 = DateTimeOffset.UtcNow;
+            ContentRef E(int n) => new ContentRef { Id = "ep:" + n, Kind = ContentKind.Episode, Name = "S01E0" + n, SeriesId = "9", SeriesName = "Série", Season = 1, Episode = n };
+            var e1 = E(1);
+            var e2 = E(2);
+            // Épisode lancé sans reprise (le lecteur appelle AddHistory puis SetUpNext du même épisode), quitté avant 15 s
+            lib.AddHistory(e1);
+            lib.SetUpNext(e1);
+            Assert.Seq(new[] { "ep:1" }, lib.ContinueWatching().Select(r => r.Id), "série gardée, même quittée tout de suite");
+            Assert.True(lib.IsUpNext("ep:1"), "proposé");
+            // Position enregistrée : la vraie reprise passe avant, une seule carte pour la série
+            lib.SavePosition(e1, 600, 2700, t0);
+            Assert.Seq(new[] { "ep:1" }, lib.ContinueWatching().Select(r => r.Id), "une carte");
+            Assert.Equal(600.0, lib.Resume(lib.ContinueWatching()[0].Id)?.Position, "avec sa position");
+            // Fin de E1 (SavePosition renvoie vrai) puis SetUpNext(E2) : E2 à la place de E1, sans position
+            lib.AddHistory(MovieRef);
+            lib.SavePosition(MovieRef, 1200, 6000, t0);
+            Assert.True(lib.SavePosition(e1, 2650, 2700, t0.AddMinutes(45)), "E1 fini");
+            lib.SetUpNext(e2);
+            Assert.Seq(new[] { "vod:1", "ep:2" }, lib.ContinueWatching().Select(r => r.Id), "épisode suivant à la place de l'épisode fini");
+            Assert.Null(lib.Resume("ep:2"), "sans position");
+            Assert.True(lib.IsUpNext("ep:2") && !lib.IsUpNext("ep:1"), "E2 proposé, plus E1");
+            // Enregistré avec la bibliothèque
+            var back = LibraryData.FromJson(lib.ToJson());
+            Assert.Seq(new[] { "vod:1", "ep:2" }, back.ContinueWatching().Select(r => r.Id), "relu");
+            Assert.Equal(lib.ToJson(), back.ToJson(), "relu à l'identique");
+            // Un autre épisode de la série est relancé : l'entrée « suivant » disparaît
+            lib.AddHistory(e1);
+            Assert.False(lib.IsUpNext("ep:2"), "relance d'un autre épisode");
+            Assert.Seq(new[] { "vod:1" }, lib.ContinueWatching().Select(r => r.Id), "E1 déjà vu : plus de carte pour la série");
+            // Retrait depuis l'accueil : RemoveHistory retire aussi l'entrée « suivant » de la série
+            lib.SetUpNext(e2);
+            Assert.Seq(new[] { "ep:2", "vod:1" }, lib.ContinueWatching().Select(r => r.Id).OrderBy(x => x), "carte revenue");
+            lib.RemoveHistory("ep:2");
+            Assert.False(lib.IsUpNext("ep:2"), "retiré");
+            Assert.Seq(new[] { "vod:1" }, lib.ContinueWatching().Select(r => r.Id), "plus de carte pour la série");
+            // Épisode proposé puis marqué vu : la proposition tombe
+            lib.AddHistory(e2);
+            lib.SetUpNext(e2);
+            lib.MarkWatched("ep:2");
+            Assert.False(lib.IsUpNext("ep:2"), "vu");
+            // Rien d'autre qu'un épisode de série n'est accepté
+            lib.SetUpNext(MovieRef);
+            Assert.False(lib.IsUpNext("vod:1"), "film refusé");
+        }
+
+        /// <summary>1.8 : identifiants sans jeton, migration de la bibliothèque, adresse actuelle avant l'enregistrée.</summary>
+        public static void TestStableIdsAndCurrentUrls()
+        {
+            var a = Ids.FromUrl("http://cdn.example/hls/canal.m3u8?token=abc&x=1");
+            Assert.Equal(a, Ids.FromUrl("http://cdn.example/hls/canal.m3u8?token=def&x=1"), "jeton ignoré");
+            Assert.True(a != Ids.FromUrl("http://cdn.example/hls/autre.m3u8?token=abc&x=1"), "autre flux");
+            Assert.True(a != Ids.FromUrl("http://cdn.example/hls/canal.m3u8?token=abc&x=2"), "autre paramètre gardé");
+            Assert.Equal(Ids.LegacyFromUrl("http://cdn.example/x/y.m3u8?id=4"), Ids.FromUrl("http://cdn.example/x/y.m3u8?id=4"), "sans jeton : identifiant d'avant");
+            Assert.Equal(Ids.FromUrl("http://cdn.example/a.m3u8"), Ids.FromUrl("http://moi:secret@cdn.example/a.m3u8"), "identifiants dans l'adresse");
+            Assert.Equal("http://cdn.example/a.m3u8?b=2", Ids.StableUrl("http://cdn.example/a.m3u8?Token=1&b=2&expires=3"), "adresse stable");
+
+            // Deux rafraîchissements, deux jetons : mêmes identifiants
+            string Playlist(string token) => "#EXTM3U\n#EXTINF:-1,Une\nhttp://cdn.example/hls/une.m3u8?token=" + token +
+                                             "\n#EXTINF:-1,Dune\nhttp://cdn.example/films/dune.mp4?token=" + token + "\n";
+            var c1 = M3U.Catalog(Playlist("abc"));
+            var c2 = M3U.Catalog(Playlist("def"));
+            Assert.Seq(c1.Live.Select(c => c.Id), c2.Live.Select(c => c.Id), "chaînes");
+            Assert.Seq(c1.Movies.Select(c => c.Id), c2.Movies.Select(c => c.Id), "films");
+            // Jeton qui désigne le flux (même chemin pour toutes les chaînes) : jamais confondues
+            var same = M3U.Catalog("#EXTM3U\n#EXTINF:-1,A\nhttp://cdn.example/play?token=1\n#EXTINF:-1,B\nhttp://cdn.example/play?token=2\n");
+            Assert.Equal(2, same.Live.Select(c => c.Id).Distinct().Count(), "deux chaînes distinctes");
+            Assert.Equal(Ids.LegacyFromUrl("http://cdn.example/play?token=1"), same.Live[0].Id, "identifiant d'avant gardé");
+
+            // Bibliothèque de la 1.4 : identifiant avec jeton recalculé (favori, reprise)
+            var oldUrl = "http://cdn.example/films/dune.mp4?token=abc";
+            var oldId = Ids.LegacyFromUrl(oldUrl);
+            var json = "{\"favorites\":[{\"id\":\"" + oldId + "\",\"kind\":\"movie\",\"name\":\"Dune\",\"url\":\"" + oldUrl + "\"}],\"history\":[]," +
+                       "\"positions\":{\"" + oldId + "\":{\"position\":600,\"duration\":6000,\"updated\":1760000000}},\"watched\":[\"" + oldId + "x\"],\"lastLiveId\":null}";
+            var lib = LibraryData.FromJson(json);
+            var newId = c2.Movies.Single().Id;
+            Assert.True(lib.IsFavorite(newId), "favori retrouvé");
+            Assert.Equal(600.0, lib.Resume(newId)?.Position, "reprise retrouvée");
+
+            // Lecture : l'adresse actuelle de la playlist (jeton à jour) avant celle enregistrée
+            var source = Source.Playlist("http://listes.example/tv.m3u", null);
+            PlaybackResolver.Remember(source, c2);
+            Assert.Equal("http://cdn.example/films/dune.mp4?token=def", PlaybackResolver.Url(lib.Favorites[0], source), "jeton à jour");
+            // Deux fournisseurs, même identifiant : l'autre serveur n'est pas joué à la place
+            var foreign = new ContentRef { Id = newId, Kind = ContentKind.Movie, Name = "Dune", Url = "http://autre.example/films/dune.mp4" };
+            Assert.Equal("http://autre.example/films/dune.mp4", PlaybackResolver.Url(foreign, source), "autre serveur");
+            // Compte Xtream : ancienne adresse du même serveur (ancien mot de passe) refaite avec le compte courant
+            var xtream = Source.Xtream(new XtreamAccount("http://srv.example:8080", "u", "nouveau"));
+            var saved = new ContentRef { Id = "vod:5001", Kind = ContentKind.Movie, Name = "Dune", Ext = "mkv", Url = "http://srv.example:8080/movie/u/ancien/5001.mkv" };
+            Assert.Equal("http://srv.example:8080/movie/u/nouveau/5001.mkv", PlaybackResolver.Url(saved, xtream), "mot de passe à jour");
+            var elsewhere = new ContentRef { Id = "vod:5001", Kind = ContentKind.Movie, Name = "Dune", Url = "http://autre.example/movie/a/b/5001.mkv" };
+            Assert.Equal("http://autre.example/movie/a/b/5001.mkv", PlaybackResolver.Url(elsewhere, xtream), "deux fournisseurs : pas mélangés");
+            PlaybackResolver.Forget(source);
+            Assert.Equal(oldUrl, PlaybackResolver.Url(lib.Favorites[0], source), "playlist oubliée : adresse enregistrée");
+        }
+
+        /// <summary>1.18 : abonnement expiré, banni, désactivé : messages traduits, compte joint à l'erreur.</summary>
+        public static void TestAccountMessages()
+        {
+            var info = new AccountInfo { Authenticated = true, Status = "Expired", Expiry = new DateTimeOffset(2026, 11, 3, 12, 0, 0, TimeSpan.Zero) };
+            var e = new FluxException(FluxError.AccountInactive, info.Status, account: info);
+            Assert.Equal("Ton abonnement a expiré le 3 novembre 2026.", FluxException.MessageOf(e), "expiré");
+            Assert.True(ReferenceEquals(info, e.Account), "compte joint à l'erreur");
+            Assert.Equal("Ton abonnement a expiré.", FluxException.MessageOf(new FluxException(FluxError.AccountInactive, "Expired")), "sans date");
+            Assert.Equal("Ton compte a été banni par le fournisseur.", FluxException.MessageOf(new FluxException(FluxError.AccountInactive, "Banned")), "banni");
+            Assert.Equal("Ton compte a été désactivé par le fournisseur.", FluxException.MessageOf(new FluxException(FluxError.AccountInactive, "Disabled")), "désactivé");
+            Assert.True(FluxException.MessageOf(new FluxException(FluxError.AccountInactive, "Pending")).Contains("Pending"), "autre état");
+            Assert.False(FluxException.MessageOf(e).Contains("Expired"), "plus d'état brut en anglais");
+            Tr.English = true;
+            try
+            {
+                Assert.Equal("Your subscription expired on November 3, 2026.", FluxException.MessageOf(e), "en anglais, même créée en français");
+                Assert.Equal("Your account has been banned by the provider.", new FluxException(FluxError.AccountInactive, "Banned").Message, "banni");
+            }
+            finally { Tr.English = false; }
+        }
+
+        /// <summary>1.19 : champ « is_adult » de Xtream (1, "1", true).</summary>
+        public static void TestIsAdultFlag()
+        {
+            var live = XtreamParse.LiveStreams("[{\"stream_id\":1,\"name\":\"A\",\"is_adult\":1},{\"stream_id\":2,\"name\":\"B\",\"is_adult\":\"0\"}," +
+                                               "{\"stream_id\":3,\"name\":\"C\"},{\"stream_id\":4,\"name\":\"D\",\"is_adult\":true},{\"stream_id\":5,\"name\":\"E\",\"is_adult\":\"1\"}]");
+            Assert.Seq(new[] { true, false, false, true, true }, live.Select(c => c.IsAdult), "chaînes");
+            Assert.True(XtreamParse.VodStreams("[{\"stream_id\":1,\"is_adult\":\"1\"}]")[0].IsAdult, "film");
+            Assert.False(XtreamParse.VodStreams("[{\"stream_id\":1}]")[0].IsAdult, "film ordinaire");
+            Assert.True(XtreamParse.SeriesList("[{\"series_id\":1,\"name\":\"S\",\"is_adult\":1}]")[0].IsAdult, "série");
+            Assert.False(M3U.Catalog("#EXTM3U\n#EXTINF:-1,X\nhttp://h/1.ts\n").Live[0].IsAdult, "playlist : faux");
+            Assert.True(new Movie("vod:1", "1", "X", null, null, null, "mp4", "", isAdult: true).IsAdult, "paramètre facultatif");
+        }
+
+        /// <summary>1.21, 1.22 : page du téléphone sans validation du navigateur ; adresse du guide complétée.</summary>
+        public static void TestPhoneFormAcceptsBareAddresses()
+        {
+            var link = new PhoneLink("K7P2QX");
+            var page = BodyOf(Ask(link, "GET", "/K7P2QX"));
+            Assert.True(page.Contains(" novalidate>"), "pas de validation du navigateur");
+            Assert.False(page.Contains("type=\"url\""), "champs texte (« 192.168.1.10:8080 » accepté)");
+            Assert.True(page.Contains("name=\"server\" inputmode=\"url\""), "clavier d'adresse");
+            var sent = Ask(link, "POST", "/K7P2QX", "type=m3u&url=192.168.1.10%3A8080%2Ftv.m3u&epg=guide.example%2Fepg.xml");
+            Assert.Equal("http://192.168.1.10:8080/tv.m3u", sent.Source.PlaylistUrl, "playlist complétée");
+            Assert.Equal("http://guide.example/epg.xml", sent.Source.EpgUrl, "guide complété");
+            Assert.Equal("http://guide.example/epg.xml", Source.Playlist("http://x/l.m3u", " guide.example/epg.xml ").EpgUrl, "Source.Playlist");
+            Assert.Equal("https://g.example/e.xml", Source.Playlist("http://x/l.m3u", "https://g.example/e.xml").EpgUrl, "adresse complète inchangée");
+            Assert.Null(Source.Playlist("http://x/l.m3u", "  ").EpgUrl, "pas de guide");
+            // Mot de passe envoyé du téléphone : espaces internes gardées, celles des extrémités retirées (comme sur iPhone)
+            link.Report(PhoneLinkState.Failed, "x");
+            var spaced = Ask(link, "POST", "/K7P2QX", "type=xtream&server=h.example&user=moi&pass=+mot+de+passe+");
+            Assert.Equal("mot de passe", spaced.Source.Account.Password, "espaces des extrémités retirées");
+        }
+
+        /// <summary>1.36 : au plus 8 connexions à la fois.</summary>
+        public static async Task TestPhoneLinkLimitsConnections()
+        {
+            var link = new PhoneLink("K7P2QX");
+            var mute = Enumerable.Range(0, PhoneLink.MaxConnections)
+                                 .Select(_ => link.ServeAsync(new MuteStream(), Stream.Null, TimeSpan.FromSeconds(1))).ToList();
+            var output = new MemoryStream();
+            var started = DateTime.UtcNow;
+            Assert.Null(await link.ServeAsync(new MemoryStream(Bytes("GET /K7P2QX HTTP/1.1\r\nHost: x\r\n\r\n")), output, TimeSpan.FromSeconds(5)), "connexion de trop");
+            Assert.Equal(0L, output.Length, "coupée sans réponse");
+            Assert.True(DateTime.UtcNow - started < TimeSpan.FromSeconds(1), "aussitôt");
+            await Task.WhenAll(mute);
+            var again = new MemoryStream();
+            await link.ServeAsync(new MemoryStream(Bytes("GET /K7P2QX HTTP/1.1\r\nHost: x\r\n\r\n")), again, TimeSpan.FromSeconds(5), "192.168.1.20");
+            Assert.True(Encoding.ASCII.GetString(again.ToArray()).StartsWith("HTTP/1.1 200 "), "servie de nouveau");
+        }
+
+        /// <summary>Point 22 : base64 en clair, durées, recherche avec œ/æ/ß, mot de passe, erreurs réseau par code.</summary>
+        public static void TestTextAndNetworkDetails()
+        {
+            Assert.Equal("News", XtreamParse.Base64("News"), "titre en clair");
+            Assert.Equal("Info", XtreamParse.Base64("Info"), "titre en clair");
+            Assert.Equal("Le Journal", XtreamParse.Base64("Le Journal"), "titre en clair avec espace");
+            Assert.Equal("Journal de 20 h", XtreamParse.Base64(Convert.ToBase64String(Encoding.UTF8.GetBytes("Journal de 20 h"))), "base64");
+            Assert.Equal("Météo", XtreamParse.Base64(Convert.ToBase64String(Encoding.UTF8.GetBytes("Météo")).TrimEnd('=')), "base64 sans « = »");
+            Assert.Equal("", XtreamParse.Base64(null), "rien");
+
+            Assert.Equal(6720, XtreamParse.ParseDuration("01:52"), "01:52 = 1 h 52");
+            Assert.Equal(2730, XtreamParse.ParseDuration("45:30"), "45:30 = 45 min 30 s");
+            Assert.Equal(300, XtreamParse.ParseDuration("300"), "300 = 5 min, pas 5 h");
+            Assert.Equal(5700, XtreamParse.ParseDuration("95"), "95 = 95 min");
+            Assert.Equal(6720, XtreamParse.ParseDuration("1h52"), "1h52");
+            Assert.Equal(6720, XtreamParse.ParseDuration("1 h 52 min"), "1 h 52 min");
+            Assert.Equal(7200, XtreamParse.ParseDuration("2h"), "2h");
+            Assert.Null(XtreamParse.ParseDuration("aa:bb"), "illisible");
+            Assert.Null(XtreamParse.ParseDuration(" "), "vide");
+
+            Assert.True(TextTools.Matches("Le Cœur des hommes", TextTools.QueryWords("coeur")), "œ");
+            Assert.True(TextTools.Matches("Ægypte", TextTools.QueryWords("aegypte")), "æ");
+            Assert.True(TextTools.Matches("Die Straße", TextTools.QueryWords("strasse")), "ß");
+            Assert.Equal("oeuvre", TextTools.Fold("Œuvre"), "Fold");
+            // Les identifiants des séries de playlist ne changent pas pour autant
+            var show = M3U.Catalog("#EXTM3U\n#EXTINF:-1 group-title=\"Séries\",Sœurs S01 E01\nhttp://h/s/1.mkv\n").Series.Single();
+            Assert.Equal("m3us:" + Hash.Fnv1a64Hex("Séries\u001F" + "sœurs"), show.Id, "identifiant de série inchangé");
+
+            Assert.Equal("mot de passe", new XtreamAccount("h", "u", " mot de passe ").Password, "espaces des extrémités retirées, internes gardées");
+            Assert.Equal("abc", new XtreamAccount("h", "u", "abc\r\n").Password, "retour à la ligne retiré");
+            Assert.Equal("a b", Source.FromJson(Source.Xtream(new XtreamAccount("h", "u", "a b")).ToJson()).Account.Password, "relu tel quel");
+
+            var dns = new System.Net.Http.HttpRequestException("Erreur", new Exception("Le nom du serveur n’a pas pu être résolu") { HResult = unchecked((int)0x80072EE7) });
+            Assert.Equal("Connexion impossible : serveur introuvable.", HttpLoader.Map(dns, true).Message, "nom introuvable, reconnu par son code");
+            var refused = new System.Net.Http.HttpRequestException("Erreur", new System.Net.Sockets.SocketException((int)System.Net.Sockets.SocketError.ConnectionRefused));
+            Assert.Equal("Connexion impossible : le serveur refuse la connexion.", HttpLoader.Map(refused, true).Message, "connexion refusée");
+            Assert.Equal(FluxError.Timeout, HttpLoader.Map(new Exception("x") { HResult = unchecked((int)0x80072EE2) }, true).Kind, "délai dépassé");
+            Assert.True(HttpLoader.Map(new Exception("x", new System.Security.Authentication.AuthenticationException("y")), true).Message.Contains("http://"), "TLS");
+            Assert.Equal(FluxError.Offline, HttpLoader.Map(dns, false).Kind, "hors ligne");
+            Assert.Equal("Pas de connexion internet.", FluxException.MessageOf(new FluxException(FluxError.Offline)), "message hors ligne");
+        }
+
+        /// <summary>1.6 : délai d'inactivité, et non plus délai total.</summary>
+        public static async Task TestSlowButSteadyDownload()
+        {
+            var listener = new System.Net.Sockets.TcpListener(System.Net.IPAddress.Loopback, 0);
+            listener.Start();
+            int port = ((System.Net.IPEndPoint)listener.LocalEndpoint).Port;
+            int pauseMs = 150;
+            var serving = Task.Run(async () =>
+            {
+                while (true)
+                {
+                    System.Net.Sockets.TcpClient client;
+                    try { client = await listener.AcceptTcpClientAsync(); }
+                    catch (Exception) { return; }
+                    _ = Task.Run(async () =>
+                    {
+                        using (client)
+                        {
+                            try
+                            {
+                                var stream = client.GetStream();
+                                var request = new byte[4096];
+                                await stream.ReadAsync(request, 0, request.Length);
+                                var head = Bytes("HTTP/1.1 200 OK\r\nContent-Length: 12000\r\nConnection: close\r\n\r\n");
+                                await stream.WriteAsync(head, 0, head.Length);
+                                var chunk = Bytes(new string('x', 1000));
+                                for (int i = 0; i < 12; i++)
+                                {
+                                    await Task.Delay(pauseMs);
+                                    await stream.WriteAsync(chunk, 0, chunk.Length);
+                                    await stream.FlushAsync();
+                                }
+                            }
+                            catch (Exception) { }
+                        }
+                    });
+                }
+            });
+            var dir = TempDir();
+            try
+            {
+                var url = "http://127.0.0.1:" + port + "/lent";
+                // 12 blocs espacés de 150 ms (1,8 s en tout) avec un délai d'une seconde : le transfert avance, il n'est plus coupé
+                Assert.Equal(12000, (await HttpLoader.BytesAsync(url, TimeSpan.FromSeconds(1))).Length, "lent mais continu");
+                var file = Path.Combine(dir, "lent.bin");
+                await HttpLoader.DownloadAsync(url, file, TimeSpan.FromSeconds(1));
+                Assert.Equal(12000L, new FileInfo(file).Length, "vers un fichier aussi");
+                // Serveur muet plus longtemps que le délai : coupé
+                pauseMs = 1500;
+                try
+                {
+                    await HttpLoader.BytesAsync(url, TimeSpan.FromSeconds(1));
+                    throw new Exception("un délai dépassé était attendu");
+                }
+                catch (FluxException e) { Assert.Equal(FluxError.Timeout, e.Kind, "silence trop long"); }
+                Assert.Equal(0, Directory.GetFiles(dir, "*.part").Length, "pas de fichier partiel");
+            }
+            finally
+            {
+                listener.Stop();
+                await Task.WhenAny(serving, Task.Delay(2000));
+                Directory.Delete(dir, true);
+            }
+        }
+
+        /// <summary>
+        /// 1.2, 1.9, 1.11, 1.18 avec un vrai serveur Xtream local : page d'erreur et JSON coupé sans effet sur
+        /// la liste, élément cassé sauté, « Actualiser », un seul téléchargement pour deux demandes, fiche de
+        /// série vide jamais gardée, compte expiré.
+        /// </summary>
+        public static async Task TestXtreamErrorPagesKeepLists()
+        {
+            string account = "{\"user_info\":{\"auth\":1,\"status\":\"Active\"}}";
+            string cats = "[{\"category_id\":\"1\",\"category_name\":\"Générales\"}]";
+            string streams = "[{\"stream_id\":1,\"name\":\"Une\",\"category_id\":\"1\"},{\"stream_id\":2,\"name\":\"Deux\",\"category_id\":\"1\"}]";
+            string series = "{\"episodes\":{\"1\":[{\"id\":\"801\",\"title\":\"Un\"}]}}";
+            int liveCalls = 0, vodCalls = 0;
+            using (var server = LocalServer.Start(async ctx =>
+            {
+                switch (ctx.Request.QueryString["action"])
+                {
+                    case null: await LocalServer.Send(ctx, account); break;
+                    case "get_live_categories": await LocalServer.Send(ctx, cats); break;
+                    case "get_live_streams": Interlocked.Increment(ref liveCalls); await LocalServer.Send(ctx, streams); break;
+                    case "get_series_info": await LocalServer.Send(ctx, series); break;
+                    case "get_vod_streams":
+                        Interlocked.Increment(ref vodCalls);
+                        await Task.Delay(300);
+                        await LocalServer.Send(ctx, "[{\"stream_id\":7,\"name\":\"Film\"}]");
+                        break;
+                    default: await LocalServer.Send(ctx, "[]"); break;
+                }
+            }))
+            {
+                if (server == null) return;
+                var dir = TempDir();
+                try
+                {
+                    var source = Source.Xtream(new XtreamAccount(server.Prefix, "u", "p"));
+                    async Task<int> Count(Repository r, bool force = false) => (await r.LiveAsync(force)).Channels.Count;
+                    Assert.Equal(2, await Count(new Repository(source, dir)), "liste initiale");
+                    var file = Directory.GetFiles(dir, "live_streams.json", SearchOption.AllDirectories).Single();
+
+                    // Page d'erreur HTML (code 200) : la liste qui marche reste, maintenant et au lancement suivant
+                    streams = "<html><body>Maintenance</body></html>";
+                    Assert.Equal(2, await Count(new Repository(source, dir), true), "page d'erreur");
+                    Assert.Equal(2, await Count(new Repository(source, dir)), "au lancement suivant");
+                    Assert.True(File.ReadAllText(file).StartsWith("["), "cache intact");
+                    Assert.True(DateTime.UtcNow - File.GetLastWriteTimeUtc(file) > TimeSpan.FromHours(11), "nouvel essai dans une demi-heure");
+                    // JSON coupé : idem
+                    streams = "[{\"stream_id\":1,\"name\":\"Une\"},{\"stream_id\":2,";
+                    Assert.Equal(2, await Count(new Repository(source, dir), true), "JSON coupé");
+                    // Élément cassé au milieu : sauté, les autres gardés (liste complète : elle remplace l'ancienne)
+                    streams = "[{\"stream_id\":1,\"name\":\"Une\"},{\"stream_id\":2,\"name\":NaN},{\"stream_id\":3,\"name\":\"Trois\"}]";
+                    var live = await new Repository(source, dir).LiveAsync(true);
+                    Assert.Seq(new[] { "live:1", "live:3" }, live.Channels.Select(c => c.Id), "élément cassé sauté");
+                    // Cache tronqué sur le disque (app tuée pendant une écriture) : jugé incomplet, retéléchargé
+                    File.WriteAllText(file, "[{\"stream_id\":1,\"name\":\"Une\"},{\"stream_");
+                    int before = liveCalls;
+                    Assert.Equal(2, await Count(new Repository(source, dir)), "cache tronqué retéléchargé");
+                    Assert.Equal(before + 1, liveCalls, "un téléchargement");
+
+                    // « Actualiser » : retéléchargé même si le cache est frais, sans rien effacer d'abord
+                    var repo = new Repository(source, dir);
+                    Assert.Equal(2, await Count(repo), "chargé");
+                    before = liveCalls;
+                    Assert.Equal(2, await Count(repo), "en mémoire");
+                    Assert.Equal(before, liveCalls, "pas retéléchargé");
+                    repo.RequestRefresh();
+                    streams = "[{\"stream_id\":1,\"name\":\"Une\"},{\"stream_id\":2,\"name\":\"Deux\"},{\"stream_id\":4,\"name\":\"Quatre\"}]";
+                    Assert.Equal(3, await Count(repo), "actualisé");
+                    Assert.Equal(before + 1, liveCalls, "retéléchargé une fois");
+                    Assert.Equal(3, await Count(repo), "puis en mémoire");
+                    repo.RequestRefresh();
+                    streams = "<html>Panne</html>";
+                    Assert.Equal(3, await Count(repo), "serveur en panne : la liste reste");
+
+                    // Deux demandes en même temps (recherche tapée vite) : un seul téléchargement
+                    var first = repo.AllMoviesAsync();
+                    var second = repo.AllMoviesAsync();
+                    await Task.WhenAll(first, second);
+                    Assert.Equal(1, vodCalls, "un seul téléchargement");
+                    Assert.True(ReferenceEquals(first.Result, second.Result), "même liste");
+
+                    // Fiche de série : une réponse sans épisode n'est jamais gardée ; l'ancienne sert
+                    var show = new Series("42", "Série", null, null, null, null, "1", null);
+                    Assert.Equal(1, (await repo.SeriesDetailsAsync(show)).AllEpisodes.Count, "fiche");
+                    repo.RequestRefresh();
+                    series = "{\"episodes\":[]}";
+                    Assert.Equal(1, (await repo.SeriesDetailsAsync(show)).AllEpisodes.Count, "fiche vide reçue : l'ancienne sert");
+                    var otherDir = TempDir();
+                    try
+                    {
+                        var other = new Repository(Source.Xtream(new XtreamAccount(server.Prefix, "v", "p")), otherDir);
+                        Assert.Equal(0, (await other.SeriesDetailsAsync(show)).AllEpisodes.Count, "fiche vide");
+                        Assert.Equal(0, Directory.GetFiles(otherDir, "seriesinfo_*", SearchOption.AllDirectories).Length, "jamais gardée");
+                        // Aucune liste connue et une page d'erreur : message clair
+                        try
+                        {
+                            await other.LiveAsync();
+                            throw new Exception("une erreur était attendue");
+                        }
+                        catch (FluxException e) { Assert.Equal(FluxError.UnexpectedResponse, e.Kind, "page d'erreur sans liste connue"); }
+                    }
+                    finally { Directory.Delete(otherDir, true); }
+
+                    // Compte expiré : erreur avec le compte, message traduit, Account gardé
+                    account = "{\"user_info\":{\"auth\":1,\"status\":\"Expired\",\"exp_date\":\"1793707200\"}}";
+                    var checking = new Repository(source, dir);
+                    try
+                    {
+                        await checking.CheckAccountAsync();
+                        throw new Exception("compte expiré attendu");
+                    }
+                    catch (FluxException e)
+                    {
+                        Assert.Equal(FluxError.AccountInactive, e.Kind, "compte inactif");
+                        Assert.Equal("Ton abonnement a expiré le 3 novembre 2026.", FluxException.MessageOf(e), "message");
+                        Assert.True(e.Account != null && checking.Account != null, "compte gardé");
+                    }
+                    // Panel qui refuse la connexion d'un compte expiré (auth = 0) : expliqué quand même
+                    account = "{\"user_info\":{\"auth\":0,\"status\":\"Expired\"}}";
+                    try { await checking.CheckAccountAsync(); throw new Exception("erreur attendue"); }
+                    catch (FluxException e) { Assert.Equal(FluxError.AccountInactive, e.Kind, "refusé car expiré"); }
+                    account = "{\"user_info\":{\"auth\":0}}";
+                    try { await checking.CheckAccountAsync(); throw new Exception("erreur attendue"); }
+                    catch (FluxException e) { Assert.Equal(FluxError.AuthRefused, e.Kind, "identifiants refusés"); }
+                    Assert.Null(checking.LastGuideError, "pas de guide XMLTV pour un compte Xtream");
+                }
+                finally { try { Directory.Delete(dir, true); } catch (IOException) { } }
+            }
+        }
+
+        /// <summary>1.4, 1.22 : le guide revient après « Actualiser » ou un échec, et sa dernière erreur est connue.</summary>
+        public static async Task TestGuideReloadsAndReportsErrors()
+        {
+            var now = DateTimeOffset.UtcNow;
+            string guide = GuideXml(now, "TF1.fr", "En cours");
+            int guideStatus = 200, playlistCalls = 0;
+            using (var server = LocalServer.Start(async ctx =>
+            {
+                var path = ctx.Request.Url.AbsolutePath;
+                if (path == "/liste.m3u")
+                {
+                    Interlocked.Increment(ref playlistCalls);
+                    await LocalServer.Send(ctx, "#EXTM3U\n#EXTINF:-1 tvg-id=\"TF1.fr\",TF1\nhttp://cdn.example/1.m3u8\n");
+                }
+                else if (path == "/guide.xml") await LocalServer.Send(ctx, guide, guideStatus);
+                else await LocalServer.Send(ctx, "", 404);
+            }))
+            {
+                if (server == null) return;
+                var dirs = new List<string>();
+                string Dir() { var d = TempDir(); dirs.Add(d); return d; }
+                async Task<string> TitleOf(Repository r)
+                {
+                    var ch = (await r.LiveAsync()).Channels[0];
+                    return (await r.ProgrammesAsync(ch)).SingleOrDefault()?.Title;
+                }
+                try
+                {
+                    // Adresse du guide sans « http:// » : complétée, le guide marche
+                    var source = Source.Playlist(server.Prefix + "liste.m3u", server.Prefix.Substring("http://".Length) + "guide.xml");
+                    var repo = new Repository(source, Dir());
+                    Assert.Equal("En cours", await TitleOf(repo), "guide chargé");
+                    Assert.Null(repo.LastGuideError, "pas d'erreur");
+
+                    // « Actualiser » : le guide est retéléchargé (avant, il disparaissait jusqu'au redémarrage)
+                    guide = GuideXml(now, "TF1.fr", "Nouveau");
+                    repo.RequestRefresh();
+                    Assert.Equal("Nouveau", await TitleOf(repo), "guide après « Actualiser »");
+                    // Cache effacé (déconnexion) puis nouvelle demande : le guide revient aussi
+                    repo.ClearCache();
+                    Assert.Equal("Nouveau", await TitleOf(repo), "guide après ClearCache");
+
+                    // Serveur du guide en panne à l'actualisation : l'ancien guide reste, l'erreur est connue
+                    guideStatus = 503;
+                    repo.RequestRefresh();
+                    Assert.Equal("Nouveau", await TitleOf(repo), "ancien guide gardé");
+                    Assert.True(repo.LastGuideError?.Contains("503") == true, "erreur du guide : " + repo.LastGuideError);
+
+                    // Premier chargement raté, sans copie : rien de figé, nouvel essai une demi-heure plus tard
+                    var first = new Repository(source, Dir());
+                    Assert.Null(await TitleOf(first), "pas de guide");
+                    Assert.True(first.LastGuideError != null, "erreur signalée");
+                    guideStatus = 200;
+                    typeof(Repository).GetField("xmltvNext", BindingFlags.NonPublic | BindingFlags.Instance).SetValue(first, default(DateTimeOffset));
+                    string title = null;
+                    for (int i = 0; i < 100 && title == null; i++)
+                    {
+                        title = await TitleOf(first);
+                        if (title == null) await Task.Delay(50);
+                    }
+                    Assert.Equal("Nouveau", title, "guide revenu au nouvel essai");
+                    Assert.Null(first.LastGuideError, "erreur effacée");
+
+                    // Guide sans aucun programme pour les chaînes de la playlist
+                    guide = GuideXml(now, "Autre.fr", "Ailleurs");
+                    var empty = new Repository(source, Dir());
+                    Assert.Null(await TitleOf(empty), "rien pour TF1");
+                    Assert.True(empty.LastGuideError?.Contains("aucun programme") == true, "erreur : " + empty.LastGuideError);
+                    // Adresse du guide invalide
+                    var bad = new Repository(Source.Playlist(server.Prefix + "liste.m3u", "ftp://guide.example/epg.xml"), Dir());
+                    Assert.Null(await TitleOf(bad), "pas de guide");
+                    Assert.True(bad.LastGuideError?.Contains("adresse du guide") == true, "erreur : " + bad.LastGuideError);
+
+                    // Chargement forcé (« Actualiser ») pendant qu'une page charge : un seul téléchargement
+                    var busy = new Repository(source, Dir());
+                    int before = playlistCalls;
+                    var page = busy.VodCategoriesAsync();
+                    var forced = busy.LiveAsync(true);
+                    await Task.WhenAll(page, forced);
+                    Assert.Equal(before + 1, playlistCalls, "un seul téléchargement de la playlist");
+                    Assert.Equal(1, forced.Result.Channels.Count, "chaînes");
+                }
+                finally
+                {
+                    foreach (var d in dirs)
+                        try { Directory.Delete(d, true); } catch (IOException) { }
+                }
+            }
+        }
+    }
+
+    /// <summary>Petit serveur HTTP local pour les essais (une tâche par requête).</summary>
+    sealed class LocalServer : IDisposable
+    {
+        readonly System.Net.HttpListener listener;
+        readonly Task serving;
+        public string Prefix { get; }
+
+        LocalServer(System.Net.HttpListener listener, string prefix, Func<System.Net.HttpListenerContext, Task> handle)
+        {
+            this.listener = listener;
+            Prefix = prefix;
+            serving = Task.Run(async () =>
+            {
+                while (true)
+                {
+                    System.Net.HttpListenerContext ctx;
+                    try { ctx = await listener.GetContextAsync(); }
+                    catch (Exception) { return; }
+                    _ = Task.Run(async () =>
+                    {
+                        try { await handle(ctx); }
+                        catch (Exception) { }
+                        finally
+                        {
+                            try { ctx.Response.Close(); }
+                            catch (Exception) { }
+                        }
+                    });
+                }
+            });
+        }
+
+        /// <summary>Serveur démarré, ou null si l'environnement ne le permet pas (essai ignoré).</summary>
+        public static LocalServer Start(Func<System.Net.HttpListenerContext, Task> handle)
+        {
+            var probe = new System.Net.Sockets.TcpListener(System.Net.IPAddress.Loopback, 0);
+            probe.Start();
+            int port = ((System.Net.IPEndPoint)probe.LocalEndpoint).Port;
+            probe.Stop();
+            var prefix = "http://127.0.0.1:" + port + "/";
+            var listener = new System.Net.HttpListener();
+            listener.Prefixes.Add(prefix);
+            try { listener.Start(); }
+            catch (System.Net.HttpListenerException e)
+            {
+                Console.WriteLine("  (serveur local indisponible ici, essai ignoré : " + e.Message + ")");
+                return null;
+            }
+            return new LocalServer(listener, prefix, handle);
+        }
+
+        public static async Task Send(System.Net.HttpListenerContext ctx, string body, int status = 200)
+        {
+            var bytes = Encoding.UTF8.GetBytes(body ?? "");
+            ctx.Response.StatusCode = status;
+            ctx.Response.ContentLength64 = bytes.Length;
+            await ctx.Response.OutputStream.WriteAsync(bytes, 0, bytes.Length);
+        }
+
+        public void Dispose()
+        {
+            try
+            {
+                listener.Stop();
+                listener.Close();
+            }
+            catch (Exception) { }
+            try { serving.Wait(2000); }
+            catch (Exception) { }
         }
     }
 }

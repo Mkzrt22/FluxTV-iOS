@@ -1,14 +1,18 @@
 using System;
 using System.Text.RegularExpressions;
+using System.Threading.Tasks;
 using FluxTV.Core;
 using FluxTV.Services;
 using FluxTV.UI;
 using FluxTV.Views;
 using Windows.ApplicationModel;
 using Windows.ApplicationModel.Activation;
+using Windows.ApplicationModel.Core;
+using Windows.UI.Core;
 using Windows.UI.ViewManagement;
 using Windows.UI.Xaml;
 using Windows.UI.Xaml.Controls;
+using Windows.UI.Xaml.Input;
 using Windows.UI.Xaml.Media;
 
 namespace FluxTV
@@ -21,8 +25,9 @@ namespace FluxTV
         {
             InitializeComponent();
             Suspending += OnSuspending;
-            Resuming += (s, e) => ShellPage.Current?.OnResuming();
+            Resuming += OnResuming;
             UnhandledException += OnUnhandledException;
+            TaskScheduler.UnobservedTaskException += OnUnobservedTaskException;
         }
 
         protected override void OnLaunched(LaunchActivatedEventArgs e)
@@ -32,6 +37,8 @@ namespace FluxTV
                 started = true;
                 // Tout l'écran de la télé : les marges de sécurité sont gérées par les pages
                 ApplicationView.GetForCurrentView().SetDesiredBoundsMode(ApplicationViewBoundsMode.UseCoreWindow);
+                // Focus perdu (élément retiré de l'écran) : il revient à la première touche
+                Window.Current.CoreWindow.KeyDown += OnCoreKeyDown;
                 // Pack Soutien : thème Or dès le premier écran, puis à chaque changement
                 Accent.Apply(Support.GoldActive);
                 Support.Changed += () => Accent.Apply(Support.GoldActive);
@@ -101,6 +108,37 @@ namespace FluxTV
             NewShell().Resume("settings", "language");
         }
 
+        /// <summary>
+        /// Retour de veille : l'évènement n'arrive pas sur le fil de l'interface, le lecteur est relancé depuis
+        /// celui-ci.
+        /// </summary>
+        void OnResuming(object sender, object e)
+        {
+            try
+            {
+                var dispatcher = CoreApplication.MainView?.CoreWindow?.Dispatcher;
+                if (dispatcher == null) return;
+                _ = dispatcher.RunAsync(CoreDispatcherPriority.Normal, () =>
+                {
+                    try { ShellPage.Current?.OnResuming(); }
+                    catch (Exception ex) { Journal.Write("Reprise : " + Clean(ex.ToString())); }
+                });
+            }
+            catch (Exception ex)
+            {
+                Journal.Write("Reprise : " + Clean(ex.ToString()));
+            }
+        }
+
+        void OnCoreKeyDown(CoreWindow sender, KeyEventArgs args)
+        {
+            try
+            {
+                if (FocusManager.GetFocusedElement() == null) ShellPage.Current?.RecoverFocus();
+            }
+            catch (Exception) { }
+        }
+
         void OnSuspending(object sender, SuspendingEventArgs e)
         {
             var deferral = e.SuspendingOperation.GetDeferral();
@@ -119,9 +157,27 @@ namespace FluxTV
         void OnUnhandledException(object sender, Windows.UI.Xaml.UnhandledExceptionEventArgs e)
         {
             e.Handled = true;
-            var text = Regex.Replace(e.Exception?.ToString() ?? e.Message ?? "", @"\w+://\S+", "<adresse>");
-            Journal.Write("Erreur imprévue : " + text);
-            AppState.Current.Toast(Tr.T("Une erreur est survenue", "Something went wrong"));
+            // Le filet lui-même ne doit pas lever d'erreur (elle fermerait l'app)
+            try
+            {
+                Journal.Write("Erreur imprévue : " + Clean(e.Exception?.ToString() ?? e.Message ?? ""));
+                AppState.Current.Toast(Tr.T("Une erreur est survenue", "Something went wrong"));
+            }
+            catch (Exception) { }
         }
+
+        /// <summary>Erreur d'une tâche en arrière-plan que personne n'a attendue : notée, sans fermer l'app.</summary>
+        static void OnUnobservedTaskException(object sender, UnobservedTaskExceptionEventArgs e)
+        {
+            try
+            {
+                e.SetObserved();
+                Journal.Write("Tâche en erreur : " + Clean(e.Exception?.ToString() ?? ""));
+            }
+            catch (Exception) { }
+        }
+
+        /// <summary>Texte d'erreur sans adresse (elle peut contenir des identifiants).</summary>
+        static string Clean(string text) => Regex.Replace(text ?? "", @"\w+://\S+", "<adresse>");
     }
 }

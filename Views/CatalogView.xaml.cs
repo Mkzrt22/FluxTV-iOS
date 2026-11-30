@@ -11,7 +11,10 @@ using Windows.UI.Xaml.Input;
 
 namespace FluxTV.Views
 {
-    /// <summary>Catalogue de films ou de séries : catégories à gauche, affiches à droite, tri.</summary>
+    /// <summary>
+    /// Catalogue de films ou de séries : catégories à gauche, affiches à droite, tri. Ⓨ : favori (la catégorie
+    /// « Favoris » suit tout de suite).
+    /// </summary>
     public sealed partial class CatalogView : UserControl
     {
         const string FavoritesId = "\u0001fav";
@@ -30,6 +33,8 @@ namespace FluxTV.Views
         int loadToken;
         bool shown;
         bool wantFocus;
+        /// <summary>Dernière affiche choisie : le focus y revient en revenant sur l'onglet.</summary>
+        string lastCardId;
 
         /// <summary>Séries (sinon films).</summary>
         public bool IsSeries { get; set; }
@@ -49,6 +54,10 @@ namespace FluxTV.Views
                 if (shown) _ = LoadAsync();
             };
             app.Library.Changed += OnLibraryChanged;
+            PosterGrid.GotFocus += (s, e) =>
+            {
+                if (Tv.ItemOf(PosterGrid, e.OriginalSource) is CardItem card) lastCardId = card.Id;
+            };
             Loaded += (s, e) =>
             {
                 shown = true;
@@ -64,7 +73,7 @@ namespace FluxTV.Views
         {
             if (cards.Count > 0)
             {
-                if (!Tv.IsInside(FocusManager.GetFocusedElement() as DependencyObject, PosterGrid)) Tv.FocusIndex(PosterGrid, 0);
+                if (!Tv.IsInside(FocusManager.GetFocusedElement() as DependencyObject, PosterGrid)) FocusCard(lastCardId);
             }
             else if (categories.Count > 0)
             {
@@ -78,6 +87,13 @@ namespace FluxTV.Views
             {
                 wantFocus = true;
             }
+        }
+
+        /// <summary>Affiche choisie en dernier si elle est encore dans la grille, sinon la première.</summary>
+        bool FocusCard(string id)
+        {
+            var i = id == null ? -1 : cards.FindIndex(c => c.Id == id);
+            return Tv.FocusIndex(PosterGrid, Math.Max(0, i));
         }
 
         // ───────────────────────────── Chargement ─────────────────────────────
@@ -124,15 +140,20 @@ namespace FluxTV.Views
             }
         }
 
+        ContentKind Kind => IsSeries ? ContentKind.Series : ContentKind.Movie;
+
         List<CategoryItem> MakeCategories(List<Category> visible)
         {
             var list = new List<CategoryItem>();
-            var favorites = app.Library.Data.FavoritesOf(IsSeries ? ContentKind.Series : ContentKind.Movie).Count;
-            if (favorites > 0) list.Add(new CategoryItem { Id = FavoritesId, Name = Tr.T("Favoris", "Favorites"), Count = favorites.ToString() });
+            var favorites = app.Favorites(Kind).Count;
+            if (favorites > 0) list.Add(FavoritesItem(favorites));
             list.Add(new CategoryItem { Id = AllId, Name = IsSeries ? Tr.T("Toutes les séries", "All series") : Tr.T("Tous les films", "All movies") });
             list.AddRange(visible.Select(c => new CategoryItem { Id = c.Id, Name = c.Name }));
             return list;
         }
+
+        static CategoryItem FavoritesItem(int count) =>
+            new CategoryItem { Id = FavoritesId, Name = Tr.T("Favoris", "Favorites"), Count = count.ToString() };
 
         async Task ShowCategoryAsync(CategoryItem c)
         {
@@ -147,26 +168,27 @@ namespace FluxTV.Views
             try
             {
                 List<CardItem> list;
+                // Contenus pour adultes masqués aussi un par un (marqués par le fournisseur dans une catégorie ordinaire)
                 if (IsSeries)
                 {
                     List<Series> series;
                     if (c.Id == FavoritesId)
-                        series = app.Library.Data.FavoritesOf(ContentKind.Series).Select(Series.FromRef).ToList();
+                        series = app.Favorites(ContentKind.Series).Select(Series.FromRef).ToList();
                     else if (c.Id == AllId)
-                        series = (await repo.AllSeriesAsync()).Where(s => !hiddenCategories.Contains(s.CategoryId)).ToList();
+                        series = (await repo.AllSeriesAsync()).Where(s => !hiddenCategories.Contains(s.CategoryId) && !app.IsHidden(s)).ToList();
                     else
-                        series = await repo.SeriesAsync(c.Id);
+                        series = (await repo.SeriesAsync(c.Id)).Where(s => !app.IsHidden(s)).ToList();
                     list = series.Select(s => SeriesCard(s, c)).ToList();
                 }
                 else
                 {
                     List<Movie> movies;
                     if (c.Id == FavoritesId)
-                        movies = app.Library.Data.FavoritesOf(ContentKind.Movie).Select(Movie.FromRef).ToList();
+                        movies = app.Favorites(ContentKind.Movie).Select(Movie.FromRef).ToList();
                     else if (c.Id == AllId)
-                        movies = (await repo.AllMoviesAsync()).Where(m => !hiddenCategories.Contains(m.CategoryId)).ToList();
+                        movies = (await repo.AllMoviesAsync()).Where(m => !hiddenCategories.Contains(m.CategoryId) && !app.IsHidden(m)).ToList();
                     else
-                        movies = await repo.MoviesAsync(c.Id);
+                        movies = (await repo.MoviesAsync(c.Id)).Where(m => !app.IsHidden(m)).ToList();
                     list = movies.Select(m => MovieCard(m, c)).ToList();
                 }
                 if (token != loadToken || !ReferenceEquals(repo, app.Repo)) return;
@@ -174,7 +196,7 @@ namespace FluxTV.Views
                 PosterGrid.ItemsSource = cards;
                 if (c.Count == null) c.Count = cards.Count.ToString();
                 CountText.Text = c.Name + " · " + Count(cards.Count);
-                if (cards.Count == 0) ShowMessage(Tr.T("Rien ici", "Nothing here"), Tr.T("Cette catégorie est vide.", "This category is empty."), false);
+                if (cards.Count == 0) ShowEmpty(c);
                 else HideState();
                 if (wantFocus || keepFocus)
                 {
@@ -249,12 +271,14 @@ namespace FluxTV.Views
 
         void OnLibraryChanged()
         {
-            if (IsSeries) return;
-            foreach (var c in cards)
-            {
-                c.Progress = app.Library.Resume(c.Id)?.Fraction ?? 0;
-                c.Watched = app.Library.IsWatched(c.Id);
-            }
+            if (!IsSeries)
+                foreach (var c in cards)
+                {
+                    c.Progress = app.Library.Resume(c.Id)?.Fraction ?? 0;
+                    c.Watched = app.Library.IsWatched(c.Id);
+                }
+            // Favoris ajoutés ou retirés (ici, sur une fiche, sur l'accueil) : catégorie et grille à jour
+            if (categories.Count > 0) RefreshFavoritesCategory();
         }
 
         // ───────────────────────────── États ─────────────────────────────
@@ -267,6 +291,14 @@ namespace FluxTV.Views
             StateTitle.Text = text;
             StateText.Text = "";
             RetryButton.Visibility = Visibility.Collapsed;
+        }
+
+        void ShowEmpty(CategoryItem c)
+        {
+            if (c.Id == FavoritesId)
+                ShowMessage(Tr.T("Aucun favori", "No favorites"), Tr.T("Appuie sur Ⓨ sur une affiche pour l’ajouter ici.", "Press Ⓨ on a poster to add it here."), false);
+            else
+                ShowMessage(Tr.T("Rien ici", "Nothing here"), Tr.T("Cette catégorie est vide.", "This category is empty."), false);
         }
 
         void ShowMessage(string title, string text, bool retry)
@@ -321,9 +353,23 @@ namespace FluxTV.Views
         void OnCardClick(object sender, ItemClickEventArgs e)
         {
             if (!(e.ClickedItem is CardItem card)) return;
-            var group = current?.Id == FavoritesId || current?.Id == AllId ? null : current?.Name;
+            var group = GroupOf(card);
             if (card.Payload is Movie m) ShellPage.Current?.OpenMovie(m, group);
             else if (card.Payload is Series s) ShellPage.Current?.OpenSeries(s, group);
+        }
+
+        /// <summary>
+        /// Nom de la catégorie d'une affiche, enregistré avec ses favoris et reprises (il sert aussi à masquer
+        /// les contenus pour adultes) : celui de la catégorie affichée, sinon celui de sa propre catégorie.
+        /// </summary>
+        string GroupOf(CardItem card)
+        {
+            if (current == null) return null;
+            if (current.Id == FavoritesId)
+                return app.Library.Data.FavoritesOf(Kind).FirstOrDefault(f => f.Id == card.Id)?.Group;
+            if (current.Id != AllId) return current.Name;
+            var id = card.Payload is Movie m ? m.CategoryId : card.Payload is Series s ? s.CategoryId : null;
+            return categories.FirstOrDefault(c => c.Id == id && c.Id != FavoritesId && c.Id != AllId)?.Name;
         }
 
         void OnGridKeyDown(object sender, KeyRoutedEventArgs e)
@@ -331,34 +377,64 @@ namespace FluxTV.Views
             if (!Keys.IsFavorite(e.Key) && !Keys.IsMenu(e.Key)) return;
             if (!(Tv.ItemOf(PosterGrid, e.OriginalSource) is CardItem card)) return;
             e.Handled = true;
-            var group = current?.Id == FavoritesId || current?.Id == AllId ? null : current?.Name;
+            // Touche maintenue : une seule action, pas une rafale
+            if (e.KeyStatus.WasKeyDown) return;
+            var group = GroupOf(card);
+            // La catégorie « Favoris » suit d'elle-même (bibliothèque modifiée)
             if (card.Payload is Movie m) app.ToggleFavorite(m.Ref(group));
             else if (card.Payload is Series s) app.ToggleFavorite(s.Ref(group));
-            RefreshFavoritesCategory();
         }
 
+        /// <summary>
+        /// Catégorie « Favoris » : ajoutée, retirée (sauf si elle est affichée) ou recomptée ; affichée, sa
+        /// grille est refaite (affiche retirée, liste vide) et le focus reste à la même place.
+        /// </summary>
         void RefreshFavoritesCategory()
         {
-            var favorites = app.Library.Data.FavoritesOf(IsSeries ? ContentKind.Series : ContentKind.Movie).Count;
+            var favorites = app.Favorites(Kind);
             var favItem = categories.FirstOrDefault(c => c.Id == FavoritesId);
-            if (favItem != null && favorites > 0)
+            var showing = current != null && current.Id == FavoritesId;
+            if (favItem == null && favorites.Count > 0)
             {
-                favItem.Count = favorites.ToString();
-                return;
+                favItem = FavoritesItem(favorites.Count);
+                SetCategories(new[] { favItem }.Concat(categories).ToList());
             }
-            if ((favItem != null) == (favorites > 0)) return;
-            var keep = current;
-            var visible = categories.Where(c => c.Id != FavoritesId && c.Id != AllId)
-                .Select(c => new Category(c.Id, c.Name)).ToList();
-            categories = MakeCategories(visible);
-            foreach (var c in categories)
-                if (keep != null && c.Id == keep.Id)
-                {
-                    c.Count = keep.Count;
-                    c.IsCurrent = true;
-                    current = c;
-                }
+            else if (favItem != null && favorites.Count == 0 && !showing)
+            {
+                SetCategories(categories.Where(c => c.Id != FavoritesId).ToList());
+                favItem = null;
+            }
+            if (favItem != null) favItem.Count = favorites.Count.ToString();
+            if (showing) ShowFavorites(favorites);
+        }
+
+        /// <summary>Nouvelle liste de catégories (mêmes éléments) : le focus reste sur la catégorie où il était.</summary>
+        void SetCategories(List<CategoryItem> list)
+        {
+            var focused = Tv.FocusedItem(Categories) as CategoryItem;
+            categories = list;
             Categories.ItemsSource = categories;
+            if (focused != null && categories.Contains(focused)) _ = Tv.FocusItemAsync(Categories, focused);
+        }
+
+        void ShowFavorites(List<ContentRef> favorites)
+        {
+            var ids = favorites.Select(f => f.Id).ToList();
+            if (ids.SequenceEqual(cards.Select(c => c.Id))) return;
+            ++loadToken;
+            var focused = Tv.FocusedItem(PosterGrid) as CardItem;
+            var index = focused == null ? -1 : cards.IndexOf(focused);
+            cards = IsSeries
+                ? favorites.Select(Series.FromRef).Select(x => SeriesCard(x, current)).ToList()
+                : favorites.Select(Movie.FromRef).Select(x => MovieCard(x, current)).ToList();
+            PosterGrid.ItemsSource = cards;
+            CountText.Text = current.Name + " · " + Count(cards.Count);
+            if (cards.Count == 0) ShowEmpty(current);
+            else HideState();
+            if (index < 0) return;
+            // Affiche retirée sous le focus : sa voisine le prend, ou la catégorie si la grille est vide
+            if (cards.Count > 0) Tv.Later(() => Tv.FocusIndex(PosterGrid, Math.Min(index, cards.Count - 1)));
+            else _ = Tv.FocusItemAsync(Categories, current);
         }
     }
 }

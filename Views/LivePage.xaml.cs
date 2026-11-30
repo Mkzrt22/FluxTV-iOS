@@ -249,6 +249,8 @@ namespace FluxTV.Views
             if (!Keys.IsFavorite(e.Key) && !Keys.IsMenu(e.Key)) return;
             if (!(Tv.ItemOf(Channels, e.OriginalSource) is ChannelItem item)) return;
             e.Handled = true;
+            // Touche maintenue : une seule action, pas une rafale
+            if (e.KeyStatus.WasKeyDown) return;
             app.ToggleFavorite(item.Channel.Ref(app.CategoryName(item.Channel.CategoryId)));
         }
 

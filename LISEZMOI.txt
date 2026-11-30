@@ -46,8 +46,11 @@ menu « … » de FluxTV Player, « Uninstall ».
 3. La manette
 -------------
   Partout
-    Ⓐ  ouvrir, regarder          Ⓑ  revenir (puis le menu à gauche)
+    Ⓐ  ouvrir, regarder          Ⓑ  revenir (puis le menu à gauche ;
+                                     sur l'accueil, deux fois pour quitter)
     Ⓨ  ajouter ou retirer des favoris (chaînes, films, séries)
+    ☰  sur « Continuer à regarder » : retirer (appuyer deux fois)
+    Ⓐ ou Ⓑ pendant l'animation de lancement : la passer
   Direct
     ⬆ ⬇ ou LB / RB  chaîne précédente / suivante
     Ⓧ  liste des chaînes          Ⓐ  commandes et programme en cours

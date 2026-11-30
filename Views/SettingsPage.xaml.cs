@@ -16,10 +16,11 @@ namespace FluxTV.Views
 
         readonly AppState app = AppState.Current;
         bool loading;
-        bool confirmChange;
+        bool confirmRemove;
         bool focusLanguage;
         bool buying;
         bool rating;
+        bool refreshing;
 
         public SettingsPage()
         {
@@ -33,16 +34,16 @@ namespace FluxTV.Views
             app.SourceChanged += () => { if (IsLoaded) Fill(); };
             Loaded += (s, e) =>
             {
-                confirmChange = false;
+                confirmRemove = false;
                 ConfirmText.Visibility = Visibility.Collapsed;
                 Fill();
                 Support.Changed += FillSupport;
                 FillSupport();
             };
             Unloaded += (s, e) => Support.Changed -= FillSupport;
-            ChangeButton.LostFocus += (s, e) =>
+            RemoveButton.LostFocus += (s, e) =>
             {
-                confirmChange = false;
+                confirmRemove = false;
                 ConfirmText.Visibility = Visibility.Collapsed;
             };
         }
@@ -169,11 +170,13 @@ namespace FluxTV.Views
         {
             loading = true;
             var s = app.Source;
+            var guideError = app.Repo?.LastGuideError;
             if (s == null)
             {
                 SourceTitle.Text = Tr.T("Aucune source", "No source");
                 SourceDetail.Text = "";
                 AccountDetail.Text = "";
+                guideError = null;
             }
             else
             {
@@ -187,7 +190,8 @@ namespace FluxTV.Views
                     case SourceKind.Playlist:
                         SourceGlyph.Text = "";
                         SourceTitle.Text = Tr.T("Playlist M3U", "M3U playlist");
-                        SourceDetail.Text = Tr.T("Adresse : ", "Address: ") + s.DisplayName + (s.EpgUrl != null ? Tr.T(" · guide TV ajouté", " · TV guide added") : "");
+                        SourceDetail.Text = Tr.T("Adresse : ", "Address: ") + s.DisplayName
+                            + (s.EpgUrl == null ? "" : guideError == null ? Tr.T(" · guide TV ajouté", " · TV guide added") : Tr.T(" · guide TV indisponible", " · TV guide unavailable"));
                         break;
                     default:
                         SourceGlyph.Text = "";
@@ -198,7 +202,14 @@ namespace FluxTV.Views
                 AccountDetail.Text = AccountLine();
                 AccountDetail.Visibility = AccountDetail.Text.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
             }
+            GuideDetail.Text = guideError == null ? "" : Tr.T("Guide TV\u00A0: ", "TV guide: ") + guideError;
+            GuideDetail.Visibility = guideError == null ? Visibility.Collapsed : Visibility.Visible;
+            // Abonnement expiré ou refusé : expliqué ici, « Changer de source » juste en dessous
+            var problem = s == null ? null : app.AccountProblem;
+            ProblemText.Text = problem ?? "";
+            ProblemPanel.Visibility = problem == null ? Visibility.Collapsed : Visibility.Visible;
             EmbeddedButton.Visibility = app.Embedded != null && !app.Embedded.Equals(s) ? Visibility.Visible : Visibility.Collapsed;
+            RemoveButton.Visibility = s == null ? Visibility.Collapsed : Visibility.Visible;
 
             AutoplaySwitch.IsOn = app.Settings.AutoplayNext;
             RefreshRateSwitch.IsOn = app.Settings.MatchFrameRate;
@@ -261,11 +272,18 @@ namespace FluxTV.Views
             app.Settings.AutoplayNext = AutoplaySwitch.IsOn;
             app.Settings.MatchFrameRate = RefreshRateSwitch.IsOn;
             app.Settings.HideAdult = AdultSwitch.IsOn;
-            // Listes refaites sans (ou avec) les catégories pour adultes
-            if (hideAdultChanged) _ = app.RefreshAllAsync();
+            // Listes refaites sans (ou avec) les contenus pour adultes, à partir de celles déjà chargées
+            if (hideAdultChanged) app.NotifyFilterChanged();
         }
 
-        void OnRefresh(object sender, RoutedEventArgs e) => _ = app.RefreshAllAsync();
+        async void OnRefresh(object sender, RoutedEventArgs e)
+        {
+            // Un seul rechargement à la fois (rien n'est effacé : les listes en place restent en cas d'échec)
+            if (refreshing) return;
+            refreshing = true;
+            try { await app.RefreshAllAsync(); }
+            finally { refreshing = false; }
+        }
 
         async void OnUseEmbedded(object sender, RoutedEventArgs e)
         {
@@ -284,16 +302,22 @@ namespace FluxTV.Views
             Fill();
         }
 
+        /// <summary>
+        /// Choix d'une nouvelle source, annulable (Ⓑ revient ici) : elle ne remplace celle en place que si elle
+        /// fonctionne.
+        /// </summary>
+        void OnChangeSource(object sender, RoutedEventArgs e) => ShellPage.Current?.ShowAddSource();
+
         /// <summary>Deux appuis : la source enregistrée est oubliée, retour à l'écran de bienvenue.</summary>
-        void OnChangeSource(object sender, RoutedEventArgs e)
+        void OnRemoveSource(object sender, RoutedEventArgs e)
         {
-            if (!confirmChange)
+            if (!confirmRemove)
             {
-                confirmChange = true;
+                confirmRemove = true;
                 ConfirmText.Visibility = Visibility.Visible;
                 return;
             }
-            confirmChange = false;
+            confirmRemove = false;
             ConfirmText.Visibility = Visibility.Collapsed;
             app.SignOut();
         }
