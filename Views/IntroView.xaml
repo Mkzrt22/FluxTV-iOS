@@ -143,7 +143,7 @@
                        Foreground="{StaticResource TextFaintBrush}" IsTextScaleFactorEnabled="False" />
         </StackPanel>
 
-        <TextBlock x:Name="Credit" Text="MADE BY KEVIN G" HorizontalAlignment="Center" VerticalAlignment="Bottom" Margin="0,0,0,24"
+        <TextBlock x:Name="Credit" Text="MADE BY KEVIN G" HorizontalAlignment="Center" VerticalAlignment="Bottom" Margin="0,0,0,32"
                    Opacity="0" FontFamily="{StaticResource FontBold}" FontWeight="Bold" FontSize="11" CharacterSpacing="200"
                    Foreground="{StaticResource TextFaintBrush}" IsTextScaleFactorEnabled="False" />
 

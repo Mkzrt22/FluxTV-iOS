@@ -10,8 +10,12 @@
         <Style x:Key="ChoiceTitle" TargetType="TextBlock" BasedOn="{StaticResource StrongText}">
             <Setter Property="FontSize" Value="16" />
         </Style>
+        <!-- Description d'un choix : 2 lignes au plus dans la carte de 400 (318 epx de texte ; 22 + 3 + 36 = 61 sur 70) -->
         <Style x:Key="ChoiceText" TargetType="TextBlock" BasedOn="{StaticResource CardSubText}">
             <Setter Property="Margin" Value="0,3,0,0" />
+            <Setter Property="MaxWidth" Value="318" />
+            <Setter Property="TextWrapping" Value="WrapWholeWords" />
+            <Setter Property="MaxLines" Value="2" />
         </Style>
         <Style x:Key="FieldLabel" TargetType="TextBlock" BasedOn="{StaticResource LabelText}">
             <Setter Property="FontSize" Value="13" />
@@ -30,7 +34,8 @@
         <!-- Présentation -->
         <StackPanel x:Name="Presentation" VerticalAlignment="Center">
             <Image Source="ms-appx:///Assets/BrandMark.png" Width="64" Height="64" HorizontalAlignment="Left" />
-            <TextBlock x:Name="WelcomeTitle" Text="{ui:T Fr='Bienvenue sur FluxTV Player', En='Welcome to FluxTV Player'}" Style="{StaticResource DisplayText}" Margin="0,20,0,0" />
+            <!-- « FluxTV Player » jamais coupé : pas de mot seul sur la deuxième ligne -->
+            <TextBlock x:Name="WelcomeTitle" Text="{ui:T Fr='Bienvenue sur FluxTV&#160;Player', En='Welcome to FluxTV&#160;Player'}" Style="{StaticResource DisplayText}" Margin="0,20,0,0" />
             <TextBlock x:Name="WelcomeText" Style="{StaticResource BodyText}" Margin="0,12,0,0" FontSize="16" LineHeight="24"
                        Text="{ui:T Fr='La TV en direct, le guide des programmes, les films et les séries de ton abonnement IPTV, sur ta Xbox.', En='Live TV, the TV guide, movies and series from your IPTV subscription, on your Xbox.'}" />
             <StackPanel Orientation="Horizontal" Margin="0,22,0,0">
@@ -62,7 +67,7 @@
                         <TextBlock Text="&#xE8EA;" Style="{StaticResource IconText}" FontSize="20" Width="30" Foreground="{StaticResource AccentBrightBrush}" />
                         <StackPanel Margin="14,0,0,0">
                             <TextBlock Text="{ui:T Fr='Depuis mon téléphone', En='From my phone'}" Style="{StaticResource ChoiceTitle}" />
-                            <TextBlock Text="{ui:T Fr='Scanne un QR code et remplis tout sur ton téléphone.', En='Scan a QR code, then paste your details on your phone.'}" Style="{StaticResource ChoiceText}" />
+                            <TextBlock Text="{ui:T Fr='Scanne un QR code et remplis tout sur&#160;ton&#160;téléphone.', En='Scan a QR code, then paste your details on&#160;your&#160;phone.'}" Style="{StaticResource ChoiceText}" />
                         </StackPanel>
                     </StackPanel>
                 </Grid>
@@ -98,7 +103,7 @@
                         <TextBlock Text="&#xE768;" Style="{StaticResource IconText}" FontSize="18" Width="30" Foreground="{StaticResource TextDimBrush}" />
                         <StackPanel Margin="14,0,0,0">
                             <TextBlock Text="{ui:T Fr='Essayer la démonstration', En='Try the demo'}" Style="{StaticResource ChoiceTitle}" />
-                            <TextBlock Text="{ui:T Fr='Chaînes et films libres de droits, sans abonnement.', En='Free-licensed channels and movies, no subscription.'}" Style="{StaticResource ChoiceText}" />
+                            <TextBlock Text="{ui:T Fr='Chaînes et films libres de droits, sans abonnement.', En='Free-licensed channels and movies, no&#160;subscription.'}" Style="{StaticResource ChoiceText}" />
                         </StackPanel>
                     </StackPanel>
                 </Grid>
@@ -151,7 +156,7 @@
             </Grid.ColumnDefinitions>
             <StackPanel VerticalAlignment="Center">
                 <TextBlock Text="{ui:T Fr='DEPUIS MON TÉLÉPHONE', En='FROM MY PHONE'}" Style="{StaticResource EyebrowText}" />
-                <TextBlock Text="{ui:T Fr='Scanne ce QR code avec ton téléphone', En='Scan this QR code with your phone'}" Style="{StaticResource DisplayText}"
+                <TextBlock Text="{ui:T Fr='Scanne ce QR code avec&#160;ton&#160;téléphone', En='Scan this QR code with&#160;your&#160;phone'}" Style="{StaticResource DisplayText}"
                            FontSize="28" LineHeight="34" Margin="0,10,0,0" />
                 <Grid Margin="0,18,0,0" RowSpacing="10" ColumnSpacing="12">
                     <Grid.ColumnDefinitions>
@@ -201,7 +206,7 @@
                 </StackPanel>
             </StackPanel>
             <!-- QR code : noir sur blanc, net, assez grand pour être lu depuis le canapé -->
-            <Border x:Name="QrCard" Grid.Column="2" Width="300" Height="300" VerticalAlignment="Center" Background="White" CornerRadius="22" Padding="14">
+            <Border x:Name="QrCard" Grid.Column="2" Width="300" Height="300" VerticalAlignment="Center" Background="White" CornerRadius="24" Padding="14">
                 <Image x:Name="QrImage" Stretch="Fill" HorizontalAlignment="Center" VerticalAlignment="Center" />
             </Border>
         </Grid>

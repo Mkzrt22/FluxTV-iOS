@@ -4,7 +4,10 @@ using Windows.UI.Xaml.Media;
 
 namespace FluxTV.UI
 {
-    /// <summary>Aide de manette : pastille du bouton (Ⓐ vert, Ⓑ rouge, Ⓧ bleu, Ⓨ jaune) et action.</summary>
+    /// <summary>
+    /// Aide de manette : pastille du bouton (Ⓐ vert, Ⓑ rouge, Ⓧ bleu, Ⓨ jaune) et action, lisibles à 3 m
+    /// (pastille de 22 epx, lettre de 12, libellé de 14).
+    /// </summary>
     public sealed class Hint : StackPanel
     {
         readonly Border badge;
@@ -14,12 +17,12 @@ namespace FluxTV.UI
         public Hint()
         {
             Orientation = Orientation.Horizontal;
-            Margin = new Thickness(0, 0, 18, 0);
+            Margin = new Thickness(0, 0, 20, 0);
             keyText = new TextBlock
             {
                 FontFamily = (FontFamily)Application.Current.Resources["FontBold"],
                 FontWeight = Windows.UI.Text.FontWeights.Bold,
-                FontSize = 11,
+                FontSize = 12,
                 Foreground = Tv.Brush(0xFF04040D),
                 HorizontalAlignment = HorizontalAlignment.Center,
                 VerticalAlignment = VerticalAlignment.Center,
@@ -27,10 +30,10 @@ namespace FluxTV.UI
             };
             badge = new Border
             {
-                MinWidth = 20,
-                Height = 20,
-                CornerRadius = new CornerRadius(10),
-                Padding = new Thickness(5, 0, 5, 0),
+                MinWidth = 22,
+                Height = 22,
+                CornerRadius = new CornerRadius(11),
+                Padding = new Thickness(6, 0, 6, 0),
                 VerticalAlignment = VerticalAlignment.Center,
                 Child = keyText,
             };
@@ -38,9 +41,9 @@ namespace FluxTV.UI
             {
                 FontFamily = (FontFamily)Application.Current.Resources["FontSemi"],
                 FontWeight = Windows.UI.Text.FontWeights.SemiBold,
-                FontSize = 12,
+                FontSize = 14,
                 Foreground = Palette.TextDim,
-                Margin = new Thickness(7, 0, 0, 0),
+                Margin = new Thickness(8, 0, 0, 0),
                 VerticalAlignment = VerticalAlignment.Center,
                 IsTextScaleFactorEnabled = false,
             };

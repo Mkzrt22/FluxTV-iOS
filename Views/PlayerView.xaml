@@ -21,11 +21,12 @@
                 <LinearDoubleKeyFrame KeyTime="0:0:1.2" Value="0" />
             </DoubleAnimationUsingKeyFrames>
         </Storyboard>
+        <!-- Texte à 15 comme les autres boutons de l'app (lisible à 3 m) -->
         <Style x:Key="PlayerButton" TargetType="Button" BasedOn="{StaticResource FluxButton}">
             <Setter Property="Height" Value="40" />
             <Setter Property="Padding" Value="16,0" />
             <Setter Property="CornerRadius" Value="20" />
-            <Setter Property="FontSize" Value="14" />
+            <Setter Property="FontSize" Value="15" />
             <Setter Property="Margin" Value="0,0,12,0" />
         </Style>
         <Style x:Key="BareButton" TargetType="Button">
@@ -61,17 +62,18 @@
 
         <!-- Commandes et informations -->
         <Grid x:Name="Controls" Visibility="Collapsed" Opacity="0">
-            <!-- Voiles : titre et commandes lisibles même sur une image claire -->
-            <Rectangle VerticalAlignment="Top" Height="180" IsHitTestVisible="False">
+            <!-- Voiles : titre et commandes lisibles même sur une image claire (ciel, mire) -->
+            <Rectangle VerticalAlignment="Top" Height="230" IsHitTestVisible="False">
                 <Rectangle.Fill>
                     <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
-                        <GradientStop Color="#E604040D" Offset="0" />
-                        <GradientStop Color="#8C04040D" Offset="0.55" />
+                        <GradientStop Color="#EB04040D" Offset="0" />
+                        <GradientStop Color="#B304040D" Offset="0.5" />
                         <GradientStop Color="#0004040D" Offset="1" />
                     </LinearGradientBrush>
                 </Rectangle.Fill>
             </Rectangle>
-            <Rectangle VerticalAlignment="Bottom" Height="300" IsHitTestVisible="False">
+            <!-- Hauteur : 300 pour un film ou une série, 340 pour le bloc plus haut du direct (Load) -->
+            <Rectangle x:Name="BottomShade" VerticalAlignment="Bottom" Height="300" IsHitTestVisible="False">
                 <Rectangle.Fill>
                     <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
                         <GradientStop Color="#0004040D" Offset="0" />
@@ -81,15 +83,22 @@
                 </Rectangle.Fill>
             </Rectangle>
 
+            <!-- Titre à gauche, heure à droite : un titre long s'arrête avant l'heure (« 11:25 PM » compris) -->
             <Grid VerticalAlignment="Top" Margin="48,27,48,0">
-                <StackPanel Margin="0,0,90,0">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <StackPanel Margin="0,0,24,0">
                     <TextBlock x:Name="TitleText" Style="{StaticResource TitleText}" FontSize="24" />
-                    <TextBlock x:Name="SubtitleText" Style="{StaticResource DimText}" Margin="0,4,0,0" />
+                    <TextBlock x:Name="SubtitleText" Style="{StaticResource DimText}" Foreground="{StaticResource TextBrush}" Opacity="0.85"
+                               Margin="0,4,0,0" />
                 </StackPanel>
-                <TextBlock x:Name="ClockText" Style="{StaticResource TitleText}" FontSize="22" HorizontalAlignment="Right" VerticalAlignment="Top" />
+                <TextBlock x:Name="ClockText" Grid.Column="1" Style="{StaticResource TitleText}" FontSize="22" HorizontalAlignment="Right"
+                           VerticalAlignment="Top" />
             </Grid>
 
-            <StackPanel VerticalAlignment="Bottom" Margin="48,0,48,27">
+            <StackPanel VerticalAlignment="Bottom" Margin="48,0,48,32">
                 <!-- Direct : programme en cours et suivant -->
                 <Grid x:Name="LiveInfo" Visibility="Collapsed" Margin="0,0,0,16">
                     <Grid.ColumnDefinitions>
@@ -100,18 +109,20 @@
                         <Border CornerRadius="10" Background="{StaticResource GlassStrongBrush}" />
                         <ui:RemoteImage x:Name="LiveLogo" ImageStretch="Uniform" ImagePadding="10,8,10,8" DecodeWidth="96" Glyph="&#xE7F4;" />
                     </Grid>
+                    <!-- Pastille, numéro, horaires et « À suivre » en 12 à 15 (lisibles à 3 m), programme en 18 -->
                     <StackPanel Grid.Column="1">
                         <StackPanel Orientation="Horizontal">
-                            <Border Background="{StaticResource OnAirBrush}" CornerRadius="5" Padding="7,2">
-                                <TextBlock Text="{ui:T Fr='EN DIRECT', En='LIVE'}" Style="{StaticResource EyebrowText}" FontSize="10" CharacterSpacing="80" Foreground="{StaticResource WhiteBrush}" />
+                            <Border Background="{StaticResource OnAirBrush}" CornerRadius="6" Padding="8,3" VerticalAlignment="Center">
+                                <TextBlock Text="{ui:T Fr='EN DIRECT', En='LIVE'}" Style="{StaticResource EyebrowText}" FontSize="12" CharacterSpacing="80" Foreground="{StaticResource WhiteBrush}" />
                             </Border>
-                            <TextBlock x:Name="LiveNumber" Style="{StaticResource FaintText}" Margin="10,0,0,0" VerticalAlignment="Center" />
+                            <TextBlock x:Name="LiveNumber" Style="{StaticResource LabelText}" Foreground="{StaticResource TextDimBrush}" Margin="12,0,0,0"
+                                       VerticalAlignment="Center" />
                         </StackPanel>
-                        <TextBlock x:Name="LiveNow" Style="{StaticResource StrongText}" FontSize="17" Margin="0,6,0,0" />
+                        <TextBlock x:Name="LiveNow" Style="{StaticResource StrongText}" FontSize="18" Margin="0,7,0,0" />
                         <ProgressBar x:Name="LiveProgress" Style="{StaticResource ThinProgress}" Foreground="{StaticResource OnAirBrush}"
                                      Width="340" HorizontalAlignment="Left" Margin="0,8,0,0" />
-                        <TextBlock x:Name="LiveTimes" Style="{StaticResource FaintText}" Margin="0,6,0,0" />
-                        <TextBlock x:Name="LiveNext" Style="{StaticResource CardSubText}" Margin="0,2,0,0" />
+                        <TextBlock x:Name="LiveTimes" Style="{StaticResource LabelText}" Foreground="{StaticResource TextDimBrush}" Margin="0,7,0,0" />
+                        <TextBlock x:Name="LiveNext" Style="{StaticResource DimText}" Margin="0,3,0,0" />
                     </StackPanel>
                 </Grid>
 
@@ -137,7 +148,8 @@
                                Margin="16,0,0,0" MinWidth="130" TextAlignment="Right" />
                 </Grid>
 
-                <StackPanel x:Name="Buttons" Orientation="Horizontal">
+                <!-- Décalés de 2 : le premier bouton, agrandi par le focus (× 1,08), reste dans la zone sûre de la télé -->
+                <StackPanel x:Name="Buttons" Orientation="Horizontal" Margin="2,0,0,0">
                     <Button x:Name="PlayPauseButton" Style="{StaticResource IconButton}" Width="40" Height="40" Margin="0,0,12,0" Click="OnPlayPause">
                         <TextBlock x:Name="PlayPauseGlyph" Text="&#xE769;" Style="{StaticResource IconText}" />
                     </Button>
@@ -145,19 +157,19 @@
                     <Button x:Name="Forward30Button" Style="{StaticResource PlayerButton}" Content="+30 s" Click="OnForward30" />
                     <Button x:Name="ChannelsButton" Style="{StaticResource PlayerButton}" Click="OnChannels">
                         <StackPanel Orientation="Horizontal">
-                            <TextBlock Text="&#xE8FD;" Style="{StaticResource IconText}" FontSize="14" />
+                            <TextBlock Text="&#xE8FD;" Style="{StaticResource IconText}" FontSize="15" />
                             <TextBlock Text="{ui:T Fr='Chaînes', En='Channels'}" Margin="8,0,0,0" VerticalAlignment="Center" />
                         </StackPanel>
                     </Button>
                     <Button x:Name="TracksButton" Style="{StaticResource PlayerButton}" Click="OnTracks">
                         <StackPanel Orientation="Horizontal">
-                            <TextBlock Text="&#xE190;" Style="{StaticResource IconText}" FontSize="14" />
+                            <TextBlock Text="&#xE190;" Style="{StaticResource IconText}" FontSize="15" />
                             <TextBlock Text="{ui:T Fr='Audio, sous-titres', En='Audio, subtitles'}" Margin="8,0,0,0" VerticalAlignment="Center" />
                         </StackPanel>
                     </Button>
                     <Button x:Name="NextButton" Style="{StaticResource PlayerButton}" Click="OnNextEpisode">
                         <StackPanel Orientation="Horizontal">
-                            <TextBlock Text="&#xE101;" Style="{StaticResource IconText}" FontSize="14" />
+                            <TextBlock Text="&#xE101;" Style="{StaticResource IconText}" FontSize="15" />
                             <TextBlock Text="{ui:T Fr='Épisode suivant', En='Next episode'}" Margin="8,0,0,0" VerticalAlignment="Center" />
                         </StackPanel>
                     </Button>
@@ -174,10 +186,11 @@
             <TextBlock x:Name="FlashText" Style="{StaticResource TitleText}" FontSize="22" />
         </Border>
 
-        <!-- Panneau latéral : chaînes, ou audio / sous-titres / image -->
+        <!-- Panneau latéral : chaînes, ou audio / sous-titres / image (marges de la zone sûre : 48 à droite, 32 en bas).
+             Largeur 380 : avec les logos agrandis des lignes de chaînes, le nom et le programme gardent ~190 epx. -->
         <Grid x:Name="SidePanel" Visibility="Collapsed">
-            <Rectangle Width="480" HorizontalAlignment="Right" Fill="{StaticResource PanelShade}" />
-            <Grid Width="356" HorizontalAlignment="Right" Margin="0,27,44,27">
+            <Rectangle Width="512" HorizontalAlignment="Right" Fill="{StaticResource PanelShade}" />
+            <Grid Width="380" HorizontalAlignment="Right" Margin="0,27,48,32">
                 <Grid.RowDefinitions>
                     <RowDefinition Height="Auto" />
                     <RowDefinition Height="*" />
@@ -205,20 +218,23 @@
                                   ScrollViewer.VerticalScrollMode="Disabled" />
                     </StackPanel>
                 </ScrollViewer>
+                <!-- Aides en bas à gauche, comme sur les autres écrans. Chaînes : « Ⓐ Regarder · Ⓨ Favori · Ⓑ Fermer »
+                     (comme le Direct) ; options : « Ⓐ Choisir · Ⓑ Fermer » (textes posés à l'ouverture du panneau) -->
                 <StackPanel Grid.Row="2" Orientation="Horizontal" Margin="12,12,0,0">
-                    <ui:Hint Key="A" Text="{ui:T Fr='Choisir', En='Select'}" />
+                    <ui:Hint x:Name="PanelAcceptHint" Key="A" Text="{ui:T Fr='Choisir', En='Select'}" />
+                    <ui:Hint x:Name="PanelFavoriteHint" Key="Y" Text="{ui:T Fr='Favori', En='Favorite'}" Visibility="Collapsed" />
                     <ui:Hint Key="B" Text="{ui:T Fr='Fermer', En='Close'}" />
                 </StackPanel>
             </Grid>
         </Grid>
 
-        <!-- Épisode suivant -->
-        <Border x:Name="UpNext" Visibility="Collapsed" HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="0,0,48,40"
-                Width="390" CornerRadius="18" Background="#F2101030" BorderBrush="{StaticResource StrokeBrush}" BorderThickness="1" Padding="20,18">
+        <!-- Épisode suivant (carte au rayon 16 des cartes et panneaux, compte à rebours en 15) -->
+        <Border x:Name="UpNext" Visibility="Collapsed" HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="0,0,48,32"
+                Width="390" CornerRadius="16" Background="#F2101030" BorderBrush="{StaticResource StrokeBrush}" BorderThickness="1" Padding="20,18">
             <StackPanel>
                 <TextBlock Text="{ui:T Fr='ÉPISODE SUIVANT', En='NEXT EPISODE'}" Style="{StaticResource EyebrowText}" />
                 <TextBlock x:Name="UpNextTitle" Style="{StaticResource StrongText}" FontSize="17" Margin="0,6,0,0" TextWrapping="WrapWholeWords" MaxLines="2" />
-                <TextBlock x:Name="UpNextCountdown" Style="{StaticResource FaintText}" Margin="0,4,0,0" />
+                <TextBlock x:Name="UpNextCountdown" Style="{StaticResource DimText}" Margin="0,5,0,0" />
                 <StackPanel Orientation="Horizontal" Margin="0,14,0,0">
                     <Button x:Name="UpNextPlay" Style="{StaticResource PrimaryButton}" Content="{ui:T Fr='Lire maintenant', En='Play now'}" Click="OnUpNextPlay" />
                     <Button x:Name="UpNextCancel" Style="{StaticResource FluxButton}" Content="{ui:T Fr='Annuler', En='Cancel'}" Margin="12,0,0,0" Click="OnUpNextCancel" />

@@ -8,6 +8,7 @@ using Windows.UI.Core;
 using Windows.UI.Xaml;
 using Windows.UI.Xaml.Controls;
 using Windows.UI.Xaml.Input;
+using Windows.UI.Xaml.Media;
 
 namespace FluxTV.Views
 {
@@ -67,6 +68,12 @@ namespace FluxTV.Views
             FocusManager.GettingFocus += OnGlobalGettingFocus;
             SystemNavigationManager.GetForCurrentView().BackRequested += OnBackRequested;
             Support.Changed += UpdateBadge;
+            // Barre de la page en cours : cachée sous la pastille blanche du focus, remise quand il part
+            foreach (var (button, _) in NavItems)
+            {
+                button.GotFocus += (s, e) => UpdateRail();
+                button.LostFocus += (s, e) => UpdateRail();
+            }
             UpdateRail();
             UpdateBadge();
         }
@@ -283,6 +290,13 @@ namespace FluxTV.Views
 
         IEnumerable<Button> NavButtons => new[] { NavHome, NavLive, NavMovies, NavSeries, NavSearch, NavSettings };
 
+        /// <summary>Boutons du menu et barre d'accent qui signale la page en cours.</summary>
+        IEnumerable<(Button Button, Border Mark)> NavItems => new[]
+        {
+            (NavHome, MarkHome), (NavLive, MarkLive), (NavMovies, MarkMovies),
+            (NavSeries, MarkSeries), (NavSearch, MarkSearch), (NavSettings, MarkSettings),
+        };
+
         Button CurrentNavButton
         {
             get
@@ -299,10 +313,20 @@ namespace FluxTV.Views
             }
         }
 
+        /// <summary>
+        /// Page en cours bien visible à 3 m : icône (et libellé) en blanc, les autres en gris, et barre d'accent à
+        /// gauche de l'icône, sauf sous le focus (pastille blanche).
+        /// </summary>
         void UpdateRail()
         {
             var current = CurrentNavButton;
-            foreach (var b in NavButtons) b.Foreground = ReferenceEquals(b, current) ? Palette.AccentBright : Palette.TextDim;
+            var white = (Brush)Application.Current.Resources["WhiteBrush"];
+            foreach (var (button, mark) in NavItems)
+            {
+                var isCurrent = ReferenceEquals(button, current);
+                button.Foreground = isCurrent ? white : Palette.TextDim;
+                mark.Visibility = isCurrent && button.FocusState == FocusState.Unfocused ? Visibility.Visible : Visibility.Collapsed;
+            }
         }
 
         public void FocusRail()

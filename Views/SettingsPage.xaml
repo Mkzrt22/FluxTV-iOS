@@ -26,7 +26,8 @@
 
     <ScrollViewer x:Name="Scroller" Margin="-20,0,0,0" VerticalScrollBarVisibility="Hidden" HorizontalScrollMode="Disabled"
                   HorizontalScrollBarVisibility="Disabled" IsVerticalRailEnabled="False" ZoomMode="Disabled" IsTabStop="False">
-        <StackPanel Padding="20,27,48,40" MaxWidth="680" HorizontalAlignment="Left">
+        <!-- Largeur fixe : les cartes ne changent pas de taille d'une langue à l'autre -->
+        <StackPanel Padding="20,27,48,40" Width="680" HorizontalAlignment="Left">
             <TextBlock Text="{ui:T Fr='Réglages', En='Settings'}" Style="{StaticResource TitleText}" />
 
             <!-- Source -->
@@ -52,7 +53,7 @@
                         </StackPanel>
                     </Grid>
                     <!-- Abonnement expiré, suspendu ou identifiants refusés -->
-                    <Border x:Name="ProblemPanel" Visibility="Collapsed" Margin="0,16,0,0" Padding="14,10" CornerRadius="12"
+                    <Border x:Name="ProblemPanel" Visibility="Collapsed" Margin="0,16,0,0" Padding="14,10" CornerRadius="10"
                             Background="{StaticResource GoldSoftBrush}">
                         <Grid>
                             <Grid.ColumnDefinitions>
@@ -132,7 +133,7 @@
                     <TextBlock Style="{StaticResource SettingText}" Text="{ui:T Fr='À la fin d’un épisode, le suivant démarre tout seul après un court compte à rebours.', En='When an episode ends, the next one starts by itself after a short countdown.'}" />
                     <ToggleSwitch x:Name="RefreshRateSwitch" Header="{ui:T Fr='Adapter la fréquence de la télé', En='Match TV refresh rate'}" OnContent="{ui:T Fr='Oui', En='On'}" OffContent="{ui:T Fr='Non', En='Off'}"
                                   Toggled="OnToggled" Margin="0,16,0,0" />
-                    <TextBlock Style="{StaticResource SettingText}" Text="{ui:T Fr='La télé passe en 24, 50 ou 60 Hz selon la vidéo : images plus fluides, sans saccades. Active aussi « Autoriser 24 Hz » et « Autoriser 50 Hz » dans les réglages vidéo de la Xbox.', En='The TV switches to 24, 50 or 60 Hz to match the video: smoother motion, no judder. Also turn on “Allow 24 Hz” and “Allow 50 Hz” in the Xbox video settings.'}" />
+                    <TextBlock Style="{StaticResource SettingText}" Text="{ui:T Fr='La télé passe en 24, 50 ou 60&#160;Hz selon la vidéo&#160;: images plus fluides, sans saccades. Active aussi «&#160;Autoriser 24&#160;Hz&#160;» et «&#160;Autoriser 50&#160;Hz&#160;» dans les réglages vidéo de la Xbox.', En='The TV switches to 24, 50 or 60&#160;Hz to match the video: smoother motion, no judder. Also turn on “Allow 24&#160;Hz” and “Allow 50&#160;Hz” in the Xbox video settings.'}" />
                     <Grid Margin="0,18,0,0">
                         <StackPanel>
                             <TextBlock Text="{ui:T Fr='Format du direct', En='Live format'}" Style="{StaticResource SettingTitle}" />
@@ -166,11 +167,21 @@
                         <ui:Hint Key="Y" Text="{ui:T Fr='Audio et sous-titres', En='Audio and subtitles'}" />
                     </StackPanel>
                     <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
-                        <ui:Hint Key="LB" Text="{ui:T Fr='Chaîne précédente / −30 s', En='Previous channel / −30 s'}" />
-                        <ui:Hint Key="RB" Text="{ui:T Fr='Chaîne suivante / +30 s', En='Next channel / +30 s'}" />
+                        <ui:Hint Key="LB" Text="{ui:T Fr='Chaîne précédente / −30&#160;s', En='Previous channel / −30&#160;s'}" />
+                        <ui:Hint Key="RB" Text="{ui:T Fr='Chaîne suivante / +30&#160;s', En='Next channel / +30&#160;s'}" />
                     </StackPanel>
-                    <TextBlock Style="{StaticResource SettingText}" Margin="0,10,0,0"
-                               Text="{ui:T Fr='Direct : ⬆ ⬇ pour zapper. Films et séries : ⬅ ➡ pour avancer ou reculer de 10 secondes.', En='Live: ⬆ ⬇ to switch channels. Movies and series: ⬅ ➡ to skip forward or back 10 seconds.'}" />
+                    <!-- Films et séries : touches en plus, sur leur propre ligne (les aides plus grandes ne tiennent pas sur
+                         une seule, et UWP n'a pas de WrapPanel) -->
+                    <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
+                        <TextBlock Style="{StaticResource SettingText}" Margin="0,0,14,0" VerticalAlignment="Center"
+                                   Text="{ui:T Fr='Films et séries&#160;:', En='Movies and series:'}" />
+                        <ui:Hint Key="A" Text="{ui:T Fr='Pause', En='Pause'}" />
+                        <ui:Hint Key="LT" Text="−5&#160;min" />
+                        <ui:Hint Key="RT" Text="+5&#160;min" />
+                    </StackPanel>
+                    <!-- Flèches du texte (pas d'émoji) : celles de la police Manrope -->
+                    <TextBlock Style="{StaticResource SettingText}" Margin="0,12,0,0"
+                               Text="{ui:T Fr='Direct&#160;: ↑ ↓ pour zapper. Films et séries&#160;: ← → pour reculer ou avancer de 10&#160;secondes.', En='Live: ↑ ↓ to switch channels. Movies and series: ← → to skip back or forward 10&#160;seconds.'}" />
                 </StackPanel>
             </Border>
 
@@ -223,17 +234,17 @@
                         </StackPanel>
                     </StackPanel>
                     <TextBlock Style="{StaticResource SettingText}" Margin="0,12,0,0"
-                               Text="{ui:T Fr='FluxTV Player est un lecteur : il ne fournit aucune chaîne ni aucun contenu. Il lit uniquement les sources que tu ajoutes.', En='FluxTV Player is a player: it provides no channels or content. It only plays the sources you add.'}" />
+                               Text="{ui:T Fr='FluxTV Player est un lecteur&#160;: il ne fournit aucune chaîne ni aucun contenu. Il lit uniquement les sources que tu&#160;ajoutes.', En='FluxTV Player is a player: it provides no channels or content. It only plays the sources you&#160;add.'}" />
                     <Button x:Name="CreditsButton" Style="{StaticResource ChipButton}" Margin="0,12,0,0" Click="OnCredits" GotFocus="OnBottomFocus">
                         <TextBlock x:Name="CreditsLabel" Text="{ui:T Fr='Crédits et licences', En='Credits and licenses'}" />
                     </Button>
                     <StackPanel x:Name="Credits" Visibility="Collapsed" Margin="0,8,0,0">
                         <TextBlock Style="{StaticResource SettingText}"
-                                   Text="{ui:T Fr='Films de démonstration : Big Buck Bunny (2008) et Tears of Steel (2012), © Blender Foundation, blender.org, sous licence Creative Commons Attribution 3.0.', En='Demo movies: Big Buck Bunny (2008) and Tears of Steel (2012), © Blender Foundation, blender.org, licensed under Creative Commons Attribution 3.0.'}" />
+                                   Text="{ui:T Fr='Films de démonstration&#160;: Big Buck Bunny (2008) et Tears of Steel (2012), © Blender Foundation, blender.org, sous licence Creative Commons Attribution&#160;3.0.', En='Demo movies: Big Buck Bunny (2008) and Tears of Steel (2012), © Blender Foundation, blender.org, licensed under Creative Commons Attribution&#160;3.0.'}" />
                         <TextBlock Style="{StaticResource SettingText}"
-                                   Text="{ui:T Fr='Mire en direct : flux de démonstration public d’Unified Streaming. Flux de test hébergés par Mux et Unified Streaming.', En='Live test pattern: Unified Streaming’s public demo stream. Test streams hosted by Mux and Unified Streaming.'}" />
+                                   Text="{ui:T Fr='Mire en direct&#160;: flux de démonstration public d’Unified Streaming. Flux de test hébergés par Mux et Unified&#160;Streaming.', En='Live test pattern: Unified Streaming’s public demo stream. Test streams hosted by Mux and Unified&#160;Streaming.'}" />
                         <TextBlock Style="{StaticResource SettingText}"
-                                   Text="{ui:T Fr='Polices Sora et Manrope : SIL Open Font License 1.1. Animation de lancement dessinée avec Win2D (licence MIT).', En='Sora and Manrope fonts: SIL Open Font License 1.1. Launch animation drawn with Win2D (MIT license).'}" />
+                                   Text="{ui:T Fr='Polices Sora et Manrope&#160;: SIL Open Font License 1.1. Animation de lancement dessinée avec Win2D&#160;(licence&#160;MIT).', En='Sora and Manrope fonts: SIL Open Font License 1.1. Launch animation drawn with Win2D&#160;(MIT&#160;license).'}" />
                     </StackPanel>
                 </StackPanel>
             </Border>

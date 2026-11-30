@@ -6,18 +6,21 @@
     xmlns:ui="using:FluxTV.UI"
     Background="Transparent">
 
-    <Grid Margin="0,27,48,22">
+    <!-- Marges de sécurité de la télé : 48 à droite, 32 en bas (aides manette) -->
+    <Grid Margin="0,27,48,32">
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto" />
             <RowDefinition Height="*" />
             <RowDefinition Height="Auto" />
         </Grid.RowDefinitions>
+        <!-- Catégories (noms sur 2 lignes au plus), chaînes (au moins ~180 epx pour le nom et le programme à côté du
+             logo), détails de la chaîne sous le focus -->
         <Grid.ColumnDefinitions>
-            <ColumnDefinition Width="186" />
+            <ColumnDefinition Width="210" />
             <ColumnDefinition Width="14" />
             <ColumnDefinition Width="*" />
-            <ColumnDefinition Width="20" />
-            <ColumnDefinition Width="230" />
+            <ColumnDefinition Width="16" />
+            <ColumnDefinition Width="190" />
         </Grid.ColumnDefinitions>
 
         <StackPanel Grid.ColumnSpan="5" Orientation="Horizontal" Margin="0,0,0,14">
@@ -50,18 +53,20 @@
 
         <!-- Chaîne sous le focus : programme en cours et suivant -->
         <StackPanel x:Name="Details" Grid.Row="1" Grid.Column="4" Visibility="Collapsed">
-            <Grid Height="128">
-                <Border CornerRadius="14" Background="{StaticResource GlassBrush}" BorderBrush="{StaticResource StrokeBrush}" BorderThickness="1" />
-                <ui:RemoteImage x:Name="DetailLogo" ImageStretch="Uniform" ImagePadding="34,24,34,24" DecodeWidth="230" Glyph="&#xE7F4;" />
+            <Grid Height="112">
+                <Border CornerRadius="16" Background="{StaticResource GlassBrush}" BorderBrush="{StaticResource StrokeBrush}" BorderThickness="1" />
+                <ui:RemoteImage x:Name="DetailLogo" ImageStretch="Uniform" ImagePadding="28,20,28,20" DecodeWidth="190" Glyph="&#xE7F4;" />
             </Grid>
-            <TextBlock x:Name="DetailName" Style="{StaticResource TitleText}" FontSize="18" Margin="0,12,0,0" />
+            <!-- Nom entier sur 2 lignes au plus (la liste, elle, le coupe à côté du logo) -->
+            <TextBlock x:Name="DetailName" Style="{StaticResource TitleText}" FontSize="18" Margin="0,12,0,0"
+                       TextWrapping="WrapWholeWords" MaxLines="2" />
             <TextBlock x:Name="DetailCategory" Style="{StaticResource FaintText}" Margin="0,2,0,0" />
             <StackPanel x:Name="NowPanel" Margin="0,16,0,0">
                 <TextBlock Text="{ui:T Fr='EN CE MOMENT', En='ON NOW'}" Style="{StaticResource EyebrowText}" Foreground="{StaticResource OnAirBrush}" />
                 <TextBlock x:Name="NowTitle" Style="{StaticResource StrongText}" TextWrapping="WrapWholeWords" MaxLines="2" Margin="0,5,0,0" />
                 <TextBlock x:Name="NowTime" Style="{StaticResource FaintText}" Margin="0,3,0,0" />
                 <ProgressBar x:Name="NowProgress" Style="{StaticResource ThinProgress}" Foreground="{StaticResource OnAirBrush}" Margin="0,8,0,0" />
-                <TextBlock x:Name="NowDesc" Style="{StaticResource BodyText}" FontSize="13" LineHeight="19" MaxLines="5" Margin="0,8,0,0" />
+                <TextBlock x:Name="NowDesc" Style="{StaticResource BodyText}" FontSize="13" LineHeight="19" MaxLines="4" Margin="0,8,0,0" />
             </StackPanel>
             <StackPanel x:Name="NextPanel" Margin="0,14,0,0">
                 <TextBlock Text="{ui:T Fr='À SUIVRE', En='UP NEXT'}" Style="{StaticResource EyebrowText}" />
@@ -70,9 +75,10 @@
             </StackPanel>
         </StackPanel>
 
-        <StackPanel Grid.Row="2" Grid.ColumnSpan="5" Orientation="Horizontal" Margin="0,10,0,0">
-            <ui:Hint Key="A" Text="{ui:T Fr='Regarder', En='Watch'}" />
-            <ui:Hint Key="Y" Text="{ui:T Fr='Favori', En='Favorite'}" />
+        <!-- Aides manette, en bas à gauche comme partout : Ⓨ seulement sur une chaîne -->
+        <StackPanel Grid.Row="2" Grid.ColumnSpan="5" Orientation="Horizontal" Margin="0,10,0,0" IsHitTestVisible="False">
+            <ui:Hint x:Name="OpenHint" Key="A" Text="{ui:T Fr='Regarder', En='Watch'}" />
+            <ui:Hint x:Name="FavoriteHint" Key="Y" Text="{ui:T Fr='Favori', En='Favorite'}" />
             <ui:Hint Key="B" Text="Menu" />
         </StackPanel>
     </Grid>

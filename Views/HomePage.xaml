@@ -6,101 +6,157 @@
     xmlns:ui="using:FluxTV.UI"
     Background="Transparent">
 
-    <ScrollViewer x:Name="Scroller" Margin="-20,0,0,0" VerticalScrollBarVisibility="Hidden" HorizontalScrollMode="Disabled"
-                  HorizontalScrollBarVisibility="Disabled" IsVerticalRailEnabled="False" ZoomMode="Disabled" IsTabStop="False">
-        <StackPanel Padding="20,27,0,40">
-            <!-- En-tête : salutation, abonnement, heure -->
-            <Grid Height="34" Margin="0,0,48,0">
-                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                    <TextBlock x:Name="Greeting" Style="{StaticResource TitleText}" FontSize="20" />
-                    <TextBlock x:Name="SourceName" Style="{StaticResource DimText}" Margin="12,3,0,0" />
-                </StackPanel>
-                <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
-                    <Border x:Name="SubscriptionChip" Visibility="Collapsed" CornerRadius="13" Padding="12,4" Margin="0,0,14,0"
-                            Background="{StaticResource GlassBrush}" VerticalAlignment="Center">
-                        <TextBlock x:Name="SubscriptionText" Style="{StaticResource LabelText}" FontSize="12" />
-                    </Border>
-                    <TextBlock x:Name="Clock" Style="{StaticResource TitleText}" FontSize="20" />
-                </StackPanel>
-            </Grid>
-
-            <!-- Abonnement expiré, suspendu ou identifiants refusés : expliqué, avec de quoi changer de source -->
-            <Border x:Name="ProblemBanner" Visibility="Collapsed" Margin="0,16,48,0" Padding="20,14,16,14" CornerRadius="16"
-                    Background="{StaticResource GoldSoftBrush}" BorderBrush="{StaticResource StrokeBrush}" BorderThickness="1">
-                <Grid>
-                    <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="Auto" />
-                        <ColumnDefinition Width="*" />
-                        <ColumnDefinition Width="Auto" />
-                    </Grid.ColumnDefinitions>
-                    <TextBlock Text="&#xE7BA;" Style="{StaticResource IconText}" FontSize="20" Foreground="{StaticResource GoldBrush}" />
-                    <StackPanel Grid.Column="1" Margin="16,0,16,0" VerticalAlignment="Center">
-                        <TextBlock Text="{ui:T Fr='Ton abonnement ne fonctionne plus', En='Your subscription isn’t working'}" Style="{StaticResource LabelText}" />
-                        <TextBlock x:Name="ProblemText" Style="{StaticResource CardSubText}" TextWrapping="WrapWholeWords" MaxLines="2" Margin="0,3,0,0" />
+    <Grid>
+        <!-- Le défilement s'arrête 32 epx au-dessus du bas : la carte focalisée (et son anneau) reste toujours au-dessus des
+             aides manette -->
+        <ScrollViewer x:Name="Scroller" Margin="-20,0,0,32" VerticalScrollBarVisibility="Hidden" HorizontalScrollMode="Disabled"
+                      HorizontalScrollBarVisibility="Disabled" IsVerticalRailEnabled="False" ZoomMode="Disabled" IsTabStop="False">
+            <StackPanel Padding="20,27,0,40">
+                <!-- En-tête : salutation, abonnement, heure -->
+                <Grid Height="30" Margin="0,0,48,0">
+                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                        <TextBlock x:Name="Greeting" Style="{StaticResource TitleText}" FontSize="20" />
+                        <TextBlock x:Name="SourceName" Style="{StaticResource DimText}" Margin="12,3,0,0" />
                     </StackPanel>
-                    <Button x:Name="ProblemButton" Grid.Column="2" Style="{StaticResource ChipButton}" Click="OnProblemChangeSource"
-                            GotFocus="OnHeroFocus">
-                        <StackPanel Orientation="Horizontal">
-                            <TextBlock Text="&#xE8AB;" Style="{StaticResource IconText}" FontSize="13" />
-                            <TextBlock Text="{ui:T Fr='Changer de source', En='Change source'}" Margin="8,0,0,0" VerticalAlignment="Center" />
-                        </StackPanel>
-                    </Button>
-                </Grid>
-            </Border>
-
-            <!-- Mise en avant : reprise, chaîne favorite ou film à découvrir -->
-            <Button x:Name="Hero" Style="{StaticResource CardButton}" Height="212" Margin="0,16,48,4" Click="OnHeroClick"
-                    GotFocus="OnHeroFocus" Visibility="Collapsed">
-                <Grid>
-                    <Border CornerRadius="18" Background="{StaticResource Surface2Brush}" />
-                    <ui:RemoteImage x:Name="HeroImage" Radius="18" DecodeWidth="800" Glyph="&#xE714;" />
-                    <Border CornerRadius="18" Background="{StaticResource ShadeLeft}" />
-                    <!-- Affiche verticale : montrée entière à droite, sur un fond atténué -->
-                    <Grid x:Name="HeroPosterBox" Width="120" Height="180" HorizontalAlignment="Right" VerticalAlignment="Center"
-                          Margin="0,0,36,0" Visibility="Collapsed">
-                        <ui:RemoteImage x:Name="HeroPoster" Radius="12" DecodeWidth="120" Glyph="&#xE8B2;" />
-                        <Border CornerRadius="12" BorderBrush="{StaticResource StrokeBrush}" BorderThickness="1" />
-                    </Grid>
-                    <StackPanel VerticalAlignment="Bottom" HorizontalAlignment="Left" Margin="28,0,28,24" MaxWidth="470">
-                        <TextBlock x:Name="HeroEyebrow" Style="{StaticResource EyebrowText}" />
-                        <TextBlock x:Name="HeroTitle" Style="{StaticResource DisplayText}" FontSize="30" LineHeight="36" Margin="0,6,0,0" />
-                        <TextBlock x:Name="HeroSubtitle" Style="{StaticResource DimText}" Margin="0,4,0,0" />
-                        <ProgressBar x:Name="HeroProgress" Style="{StaticResource ThinProgress}" Width="240" HorizontalAlignment="Left" Margin="0,12,0,0" />
-                        <Border Background="{StaticResource AccentGradient}" CornerRadius="17" Height="34" Padding="16,0" HorizontalAlignment="Left" Margin="0,16,0,0">
-                            <StackPanel Orientation="Horizontal">
-                                <TextBlock Text="&#xE768;" Style="{StaticResource IconText}" FontSize="13" Foreground="{StaticResource WhiteBrush}" />
-                                <TextBlock x:Name="HeroAction" Style="{StaticResource StrongText}" FontSize="14" Foreground="{StaticResource WhiteBrush}"
-                                           Margin="8,0,0,0" VerticalAlignment="Center" />
-                            </StackPanel>
+                    <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
+                        <Border x:Name="SubscriptionChip" Visibility="Collapsed" CornerRadius="13" Padding="12,4" Margin="0,0,14,0"
+                                Background="{StaticResource GlassBrush}" VerticalAlignment="Center">
+                            <TextBlock x:Name="SubscriptionText" Style="{StaticResource LabelText}" FontSize="12" />
                         </Border>
+                        <TextBlock x:Name="Clock" Style="{StaticResource TitleText}" FontSize="20" />
                     </StackPanel>
                 </Grid>
-            </Button>
 
-            <ui:CardRow x:Name="ResumeRow" Title="{ui:T Fr='Continuer à regarder', En='Continue watching'}" CardTemplate="{StaticResource WideTemplate}" />
-            <ui:CardRow x:Name="FavChannelsRow" Title="{ui:T Fr='Mes chaînes', En='My channels'}" CardTemplate="{StaticResource WideTemplate}" />
-            <ui:CardRow x:Name="RecentChannelsRow" Title="{ui:T Fr='Dernières chaînes', En='Recent channels'}" CardTemplate="{StaticResource WideTemplate}" />
-            <ui:CardRow x:Name="DiscoverRow" Title="{ui:T Fr='Chaînes en direct', En='Live channels'}" CardTemplate="{StaticResource WideTemplate}" />
-            <ui:CardRow x:Name="MoviesRow" Title="{ui:T Fr='Films', En='Movies'}" CardTemplate="{StaticResource PosterTemplate}" />
-            <ui:CardRow x:Name="SeriesRow" Title="{ui:T Fr='Séries', En='Series'}" CardTemplate="{StaticResource PosterTemplate}" />
-            <ui:CardRow x:Name="FavMoviesRow" Title="{ui:T Fr='Films favoris', En='Favorite movies'}" CardTemplate="{StaticResource PosterTemplate}" />
-            <ui:CardRow x:Name="FavSeriesRow" Title="{ui:T Fr='Séries favorites', En='Favorite series'}" CardTemplate="{StaticResource PosterTemplate}" />
+                <!-- Abonnement expiré, suspendu ou identifiants refusés : expliqué, avec de quoi changer de source -->
+                <Border x:Name="ProblemBanner" Visibility="Collapsed" Margin="0,12,48,0" Padding="20,14,16,14" CornerRadius="16"
+                        Background="{StaticResource GoldSoftBrush}" BorderBrush="{StaticResource StrokeBrush}" BorderThickness="1">
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <TextBlock Text="&#xE7BA;" Style="{StaticResource IconText}" FontSize="20" Foreground="{StaticResource GoldBrush}" />
+                        <StackPanel Grid.Column="1" Margin="16,0,16,0" VerticalAlignment="Center">
+                            <TextBlock Text="{ui:T Fr='Ton abonnement ne fonctionne plus', En='Your subscription isn’t working'}" Style="{StaticResource LabelText}" />
+                            <TextBlock x:Name="ProblemText" Style="{StaticResource CardSubText}" TextWrapping="WrapWholeWords" MaxLines="2" Margin="0,3,0,0" />
+                        </StackPanel>
+                        <Button x:Name="ProblemButton" Grid.Column="2" Style="{StaticResource ChipButton}" Click="OnProblemChangeSource"
+                                GotFocus="OnHeroFocus">
+                            <StackPanel Orientation="Horizontal">
+                                <TextBlock Text="&#xE8AB;" Style="{StaticResource IconText}" FontSize="13" />
+                                <TextBlock Text="{ui:T Fr='Changer de source', En='Change source'}" Margin="8,0,0,0" VerticalAlignment="Center" />
+                            </StackPanel>
+                        </Button>
+                    </Grid>
+                </Border>
 
-            <!-- Chargement ou erreur des chaînes -->
-            <StackPanel x:Name="LiveState" Visibility="Collapsed" Margin="0,40,48,0" HorizontalAlignment="Center" MaxWidth="460">
-                <ProgressRing x:Name="LiveRing" Width="36" Height="36" IsActive="False" Foreground="{StaticResource AccentBrightBrush}" />
-                <TextBlock x:Name="LiveStateTitle" Style="{StaticResource TitleText}" FontSize="18" TextAlignment="Center"
-                           HorizontalAlignment="Center" Margin="0,14,0,0" TextWrapping="WrapWholeWords" />
-                <TextBlock x:Name="LiveStateText" Style="{StaticResource BodyText}" TextAlignment="Center" HorizontalAlignment="Center"
-                           Margin="0,6,0,0" MaxLines="4" />
-                <Button x:Name="RetryButton" Style="{StaticResource PrimaryButton}" HorizontalAlignment="Center" Margin="0,16,0,0"
-                        Click="OnRetry" Visibility="Collapsed">
-                    <StackPanel Orientation="Horizontal">
-                        <TextBlock Text="&#xE72C;" Style="{StaticResource IconText}" FontSize="14" Foreground="{StaticResource WhiteBrush}" />
-                        <TextBlock Text="{ui:T Fr='Réessayer', En='Retry'}" Margin="8,0,0,0" VerticalAlignment="Center" />
-                    </StackPanel>
+                <!-- Chaînes en cours de chargement, ou impossibles à charger : juste sous l'en-tête (jamais hors de l'écran,
+                     même avec des rangées affichées), avec de quoi réessayer ou changer de source -->
+                <Border x:Name="LiveState" Visibility="Collapsed" Margin="0,12,48,0" Padding="20,16" CornerRadius="16"
+                        Background="{StaticResource GlassBrush}" BorderBrush="{StaticResource StrokeBrush}" BorderThickness="1">
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+                        <Grid Width="44" Height="44" VerticalAlignment="Top">
+                            <ProgressRing x:Name="LiveRing" Width="28" Height="28" IsActive="False" Foreground="{StaticResource AccentBrightBrush}" />
+                            <Border x:Name="LiveErrorIcon" CornerRadius="22" Background="#26FB7185" Visibility="Collapsed">
+                                <TextBlock Text="&#xE7BA;" Style="{StaticResource IconText}" FontSize="20" Foreground="{StaticResource ErrorBrush}" />
+                            </Border>
+                        </Grid>
+                        <StackPanel Grid.Column="1" Margin="16,0,0,0" VerticalAlignment="Center">
+                            <TextBlock x:Name="LiveStateTitle" Style="{StaticResource SectionText}" TextWrapping="WrapWholeWords" MaxLines="2" />
+                            <TextBlock x:Name="LiveStateText" Style="{StaticResource BodyText}" Margin="0,4,0,0" MaxLines="3" Visibility="Collapsed" />
+                            <StackPanel x:Name="LiveActions" Orientation="Horizontal" Margin="0,14,0,0" Visibility="Collapsed">
+                                <Button x:Name="RetryButton" Style="{StaticResource PrimaryButton}" Click="OnRetry" GotFocus="OnHeroFocus">
+                                    <StackPanel Orientation="Horizontal">
+                                        <TextBlock Text="&#xE72C;" Style="{StaticResource IconText}" FontSize="14" Foreground="{StaticResource WhiteBrush}" />
+                                        <TextBlock Text="{ui:T Fr='Réessayer', En='Retry'}" Margin="8,0,0,0" VerticalAlignment="Center" />
+                                    </StackPanel>
+                                </Button>
+                                <Button x:Name="ChangeSourceButton" Style="{StaticResource FluxButton}" Margin="12,0,0,0" Click="OnProblemChangeSource"
+                                        GotFocus="OnHeroFocus">
+                                    <StackPanel Orientation="Horizontal">
+                                        <TextBlock Text="&#xE8AB;" Style="{StaticResource IconText}" FontSize="14" />
+                                        <TextBlock Text="{ui:T Fr='Changer de source', En='Change source'}" Margin="8,0,0,0" VerticalAlignment="Center" />
+                                    </StackPanel>
+                                </Button>
+                            </StackPanel>
+                        </StackPanel>
+                    </Grid>
+                </Border>
+
+                <!-- Mise en avant : reprise, chaîne favorite ou film à découvrir -->
+                <Button x:Name="Hero" Style="{StaticResource CardButton}" Height="200" Margin="0,12,48,0" Click="OnHeroClick"
+                        GotFocus="OnHeroFocus" Visibility="Collapsed">
+                    <Grid>
+                        <Border CornerRadius="16" Background="{StaticResource Surface2Brush}" />
+                        <!-- Léger halo aux couleurs de l'accent, sous l'image : il se voit quand il n'y a pas d'image de fond
+                             (affiche verticale, chaîne en direct) -->
+                        <Border CornerRadius="16" Background="{StaticResource AccentGradient}" Opacity="0.15" />
+                        <!-- Image de fond large (backdrop, image d'épisode) : une affiche verticale n'y est jamais étirée -->
+                        <ui:RemoteImage x:Name="HeroImage" Radius="16" DecodeWidth="800" Opacity="0" />
+                        <Border CornerRadius="16" Background="{StaticResource ShadeLeft}" />
+                        <!-- Logo de la chaîne en direct : au-dessus du voile, sur une plaque de verre -->
+                        <Grid x:Name="HeroLogoBox" Width="232" Height="130" HorizontalAlignment="Right" VerticalAlignment="Center"
+                              Margin="0,0,36,0" Visibility="Collapsed">
+                            <Border CornerRadius="16" Background="{StaticResource GlassBrush}" BorderBrush="{StaticResource StrokeBrush}" BorderThickness="1" />
+                            <ui:RemoteImage x:Name="HeroLogo" ImageStretch="Uniform" ImagePadding="24,16,24,16" DecodeWidth="232" Glyph="&#xE7F4;" />
+                        </Grid>
+                        <!-- Affiche : entière, à droite -->
+                        <Grid x:Name="HeroPosterBox" Width="116" Height="174" HorizontalAlignment="Right" VerticalAlignment="Center"
+                              Margin="0,0,36,0" Visibility="Collapsed">
+                            <ui:RemoteImage x:Name="HeroPoster" Radius="10" DecodeWidth="116" Glyph="&#xE8B2;" />
+                            <Border CornerRadius="10" BorderBrush="{StaticResource StrokeBrush}" BorderThickness="1" />
+                        </Grid>
+                        <StackPanel VerticalAlignment="Bottom" HorizontalAlignment="Left" Margin="28,0,28,20" MaxWidth="470">
+                            <TextBlock x:Name="HeroEyebrow" Style="{StaticResource EyebrowText}" />
+                            <TextBlock x:Name="HeroTitle" Style="{StaticResource DisplayText}" FontSize="30" LineHeight="36"
+                                       LineStackingStrategy="BlockLineHeight" Margin="0,6,0,0" />
+                            <TextBlock x:Name="HeroSubtitle" Style="{StaticResource DimText}" Margin="0,4,0,0" />
+                            <ProgressBar x:Name="HeroProgress" Style="{StaticResource ThinProgress}" Width="240" HorizontalAlignment="Left" Margin="0,10,0,0" />
+                            <Border Background="{StaticResource AccentGradient}" CornerRadius="17" Height="34" Padding="16,0" HorizontalAlignment="Left" Margin="0,12,0,0">
+                                <StackPanel Orientation="Horizontal">
+                                    <!-- Lecture (Regarder, Reprendre) ou Info (Voir la fiche) -->
+                                    <TextBlock x:Name="HeroActionIcon" Text="&#xE768;" Style="{StaticResource IconText}" FontSize="13" Foreground="{StaticResource WhiteBrush}" />
+                                    <TextBlock x:Name="HeroAction" Style="{StaticResource StrongText}" FontSize="14" Foreground="{StaticResource WhiteBrush}"
+                                               Margin="8,0,0,0" VerticalAlignment="Center" />
+                                </StackPanel>
+                            </Border>
+                        </StackPanel>
+                    </Grid>
                 </Button>
+
+                <ui:CardRow x:Name="ResumeRow" Title="{ui:T Fr='Continuer à regarder', En='Continue watching'}" CardTemplate="{StaticResource WideTemplate}" />
+                <ui:CardRow x:Name="FavChannelsRow" Title="{ui:T Fr='Mes chaînes', En='My channels'}" CardTemplate="{StaticResource WideTemplate}" />
+                <ui:CardRow x:Name="RecentChannelsRow" Title="{ui:T Fr='Dernières chaînes', En='Recent channels'}" CardTemplate="{StaticResource WideTemplate}" />
+                <ui:CardRow x:Name="DiscoverRow" Title="{ui:T Fr='Chaînes en direct', En='Live channels'}" CardTemplate="{StaticResource WideTemplate}" />
+                <ui:CardRow x:Name="MoviesRow" Title="{ui:T Fr='Films', En='Movies'}" CardTemplate="{StaticResource PosterTemplate}" />
+                <ui:CardRow x:Name="SeriesRow" Title="{ui:T Fr='Séries', En='Series'}" CardTemplate="{StaticResource PosterTemplate}" />
+                <ui:CardRow x:Name="FavMoviesRow" Title="{ui:T Fr='Films favoris', En='Favorite movies'}" CardTemplate="{StaticResource PosterTemplate}" />
+                <ui:CardRow x:Name="FavSeriesRow" Title="{ui:T Fr='Séries favorites', En='Favorite series'}" CardTemplate="{StaticResource PosterTemplate}" />
             </StackPanel>
+        </ScrollViewer>
+
+        <!-- Aides manette, en bas à gauche comme sur les autres écrans. Le bas de l'écran s'assombrit : elles restent
+             lisibles quand les rangées défilent dessous, et le bord du défilement ne se voit pas. -->
+        <Rectangle Height="60" VerticalAlignment="Bottom" Margin="-20,0,0,0" IsHitTestVisible="False">
+            <Rectangle.Fill>
+                <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
+                    <GradientStop Color="#0004040D" Offset="0" />
+                    <GradientStop Color="#D904040D" Offset="0.2" />
+                    <GradientStop Color="#F804040D" Offset="0.47" />
+                    <GradientStop Color="#F804040D" Offset="1" />
+                </LinearGradientBrush>
+            </Rectangle.Fill>
+        </Rectangle>
+        <StackPanel Orientation="Horizontal" HorizontalAlignment="Left" VerticalAlignment="Bottom" Margin="0,0,0,32" IsHitTestVisible="False">
+            <ui:Hint x:Name="OpenHint" Key="A" Text="{ui:T Fr='Ouvrir', En='Open'}" />
+            <ui:Hint x:Name="FavoriteHint" Key="Y" Text="{ui:T Fr='Favori', En='Favorite'}" Visibility="Collapsed" />
+            <ui:Hint x:Name="RemoveHint" Key="Menu" Text="{ui:T Fr='Retirer', En='Remove'}" Visibility="Collapsed" />
+            <ui:Hint Key="B" Text="Menu" />
         </StackPanel>
-    </ScrollViewer>
+    </Grid>
 </local:TvPage>

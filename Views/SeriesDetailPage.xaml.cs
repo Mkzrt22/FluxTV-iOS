@@ -34,7 +34,8 @@ namespace FluxTV.Views
         public SeriesDetailPage()
         {
             InitializeComponent();
-            Backdrop.Opened += (img, w, h) => Backdrop.Opacity = h > w * 1.15 ? 0.45 : 0.9;
+            // Pas d'image de fond large : l'affiche verticale n'est pas étirée en fond (tache floue), elle reste à droite
+            Backdrop.Opened += (img, w, h) => Backdrop.Opacity = h > w * 1.15 ? 0 : 0.9;
             seasonTimer.Tick += (s, e) =>
             {
                 seasonTimer.Stop();
@@ -46,6 +47,28 @@ namespace FluxTV.Views
                 Refresh();
             };
             Unloaded += (s, e) => app.Library.Changed -= Refresh;
+            GotFocus += (s, e) => UpdateHints();
+        }
+
+        /// <summary>
+        /// Aides manette du bas selon le focus : Ⓐ dit ce que fait l'élément (le bouton Favori n'a qu'une icône),
+        /// Ⓨ (vu / non vu) sur un épisode.
+        /// </summary>
+        void UpdateHints()
+        {
+            var focused = FocusManager.GetFocusedElement() as DependencyObject;
+            var onEpisode = Tv.IsInside(focused, Episodes) && Tv.ItemOf(Episodes, focused) is EpisodeItem;
+            if (onEpisode)
+                OpenHint.Text = Tr.T("Lecture", "Play");
+            else if (Tv.IsInside(focused, Seasons) && Tv.ItemOf(Seasons, focused) is CategoryItem)
+                OpenHint.Text = Tr.T("Voir la saison", "Show season");
+            else if (ReferenceEquals(focused, FavoriteButton))
+                OpenHint.Text = series != null && app.Library.IsFavorite(series.Id) ? Tr.T("Retirer des favoris", "Remove from favorites") : Tr.T("Ajouter aux favoris", "Add to favorites");
+            else if (ReferenceEquals(focused, RetryButton))
+                OpenHint.Text = Tr.T("Réessayer", "Retry");
+            else
+                OpenHint.Text = PlayText.Text;
+            WatchedHint.Visibility = onEpisode ? Visibility.Visible : Visibility.Collapsed;
         }
 
         protected override void OnNavigatedTo(NavigationEventArgs e)
@@ -153,8 +176,8 @@ namespace FluxTV.Views
             PlotText.Text = plot ?? "";
             PlotText.Visibility = string.IsNullOrWhiteSpace(plot) ? Visibility.Collapsed : Visibility.Visible;
             var credits = new List<string>();
-            if (!string.IsNullOrWhiteSpace(details?.Director)) credits.Add(Tr.T("Création : ", "Created by: ") + details.Director);
-            if (!string.IsNullOrWhiteSpace(details?.Cast)) credits.Add(Tr.T("Avec : ", "Starring: ") + details.Cast);
+            if (!string.IsNullOrWhiteSpace(details?.Director)) credits.Add(Tr.T("Création\u00A0: ", "Created by: ") + details.Director);
+            if (!string.IsNullOrWhiteSpace(details?.Cast)) credits.Add(Tr.T("Avec\u00A0: ", "Starring: ") + details.Cast);
             CreditsText.Text = string.Join("\n", credits);
             CreditsText.Visibility = credits.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
             Poster.Url = Cover;
@@ -206,6 +229,8 @@ namespace FluxTV.Views
             var fav = app.Library.IsFavorite(series.Id);
             FavoriteGlyph.Text = fav ? "" : "";
             FavoriteGlyph.Foreground = fav ? Palette.Gold : Palette.Text;
+            // Favori ajouté ou retiré, épisode à reprendre : l'aide Ⓐ suit
+            UpdateHints();
         }
 
         // ───────────────────────────── Manette ─────────────────────────────
@@ -252,7 +277,7 @@ namespace FluxTV.Views
             if (e.KeyStatus.WasKeyDown) return;
             var watched = !app.Library.IsWatched(item.Episode.Id);
             app.Library.SetWatched(item.Episode.Id, watched);
-            app.Toast((watched ? Tr.T("Vu : ", "Watched: ") : Tr.T("Non vu : ", "Unwatched: ")) + item.Label);
+            app.Toast((watched ? Tr.T("Vu\u00A0: ", "Watched: ") : Tr.T("Non vu\u00A0: ", "Unwatched: ")) + item.Label);
         }
     }
 }

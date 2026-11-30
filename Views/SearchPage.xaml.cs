@@ -57,6 +57,25 @@ namespace FluxTV.Views
                 Query.Text = "";
                 ShowRows(new List<CardItem>(), new List<CardItem>(), new List<CardItem>());
             };
+            GotFocus += OnPageFocus;
+        }
+
+        /// <summary>Aides manette du bas selon le focus : Ⓐ écrit dans le champ, ouvre ou lance un résultat ; Ⓨ favori sur un résultat.</summary>
+        void OnPageFocus(object sender, RoutedEventArgs e)
+        {
+            var focused = e.OriginalSource as DependencyObject;
+            CardItem card = null;
+            foreach (var row in new[] { ChannelsRow, MoviesRow, SeriesRow })
+                if (Tv.IsInside(focused, row))
+                {
+                    card = Tv.ItemOf(row.ListView, focused) as CardItem;
+                    break;
+                }
+            if (card != null)
+                OpenHint.Text = card.Kind == CardKind.Channel ? Tr.T("Regarder", "Watch") : Tr.T("Ouvrir", "Open");
+            else
+                OpenHint.Text = ReferenceEquals(focused, Query) ? Tr.T("Écrire", "Type") : Tr.T("Choisir", "Select");
+            FavoriteHint.Visibility = card != null ? Visibility.Visible : Visibility.Collapsed;
         }
 
         protected override void OnNavigatedTo(NavigationEventArgs e)
@@ -158,7 +177,7 @@ namespace FluxTV.Views
                 SeriesRow.SetItems(foundSeries.Select(SeriesCard).ToList());
 
                 var total = foundChannels.Count + foundMovies.Count + foundSeries.Count;
-                SetState(false, total == 0 ? Tr.T("Aucun résultat pour « " + text.Trim() + " ».", "No results for “" + text.Trim() + "”.") : "");
+                SetState(false, total == 0 ? Tr.T("Aucun résultat pour «\u00A0" + text.Trim() + "\u00A0».", "No results for “" + text.Trim() + "”.") : "");
             }
             catch (Exception e)
             {

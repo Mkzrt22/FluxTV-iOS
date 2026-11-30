@@ -23,8 +23,29 @@
             <Setter Property="Visibility" Value="Collapsed" />
             <Setter Property="IsTextScaleFactorEnabled" Value="False" />
         </Style>
+        <!-- Page en cours : petite barre d'accent à gauche de son icône (l'icône est aussi en blanc) ; cachée quand le
+             bouton a le focus (la pastille blanche suffit) -->
+        <Style x:Key="RailMark" TargetType="Border">
+            <Setter Property="Width" Value="4" />
+            <Setter Property="Height" Value="22" />
+            <Setter Property="CornerRadius" Value="2" />
+            <Setter Property="Background" Value="{StaticResource AccentBrightBrush}" />
+            <Setter Property="HorizontalAlignment" Value="Left" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+            <Setter Property="Margin" Value="4,0,0,0" />
+            <Setter Property="Visibility" Value="Collapsed" />
+            <Setter Property="IsHitTestVisible" Value="False" />
+        </Style>
+        <!-- Menu ouvert : voile large et presque opaque, les libellés se lisent sur n'importe quel contenu -->
+        <LinearGradientBrush x:Key="RailShadeOpen" StartPoint="0,0" EndPoint="1,0">
+            <GradientStop Color="#F504040D" Offset="0" />
+            <GradientStop Color="#EB04040D" Offset="0.7" />
+            <GradientStop Color="#0004040D" Offset="1" />
+        </LinearGradientBrush>
+        <!-- Ouverture du menu : la page s'estompe (30 %) derrière le voile -->
         <Storyboard x:Name="RailOpenAnim">
             <DoubleAnimation Storyboard.TargetName="RailShade" Storyboard.TargetProperty="Opacity" To="1" Duration="0:0:0.2" />
+            <DoubleAnimation Storyboard.TargetName="ContentFrame" Storyboard.TargetProperty="Opacity" To="0.3" Duration="0:0:0.2" />
             <DoubleAnimation Storyboard.TargetName="RailItems" Storyboard.TargetProperty="(UIElement.RenderTransform).(TranslateTransform.X)"
                              From="-6" To="0" Duration="0:0:0.2">
                 <DoubleAnimation.EasingFunction>
@@ -34,6 +55,7 @@
         </Storyboard>
         <Storyboard x:Name="RailCloseAnim">
             <DoubleAnimation Storyboard.TargetName="RailShade" Storyboard.TargetProperty="Opacity" To="0" Duration="0:0:0.18" />
+            <DoubleAnimation Storyboard.TargetName="ContentFrame" Storyboard.TargetProperty="Opacity" To="1" Duration="0:0:0.18" />
         </Storyboard>
         <Storyboard x:Name="ToastShow">
             <DoubleAnimation Storyboard.TargetName="Toast" Storyboard.TargetProperty="Opacity" To="1" Duration="0:0:0.2" />
@@ -102,7 +124,7 @@
                         </LinearGradientBrush>
                     </Rectangle.Fill>
                 </Rectangle>
-                <Rectangle x:Name="RailShade" Width="340" HorizontalAlignment="Left" Fill="{StaticResource RailShade}" Opacity="0" IsHitTestVisible="False" />
+                <Rectangle x:Name="RailShade" Width="460" HorizontalAlignment="Left" Fill="{StaticResource RailShadeOpen}" Opacity="0" IsHitTestVisible="False" />
                 <Grid Width="30" Height="30" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="49,27,0,0">
                     <Image Source="ms-appx:///Assets/BrandMark.png" />
                     <!-- Badge Soutien (Pack Soutien) : petit cœur doré au coin du logo -->
@@ -119,37 +141,55 @@
                     </StackPanel.RenderTransform>
                     <Button x:Name="NavHome" Tag="home" Style="{StaticResource RailButton}" Click="OnNavClick" Margin="0,0,0,6">
                         <StackPanel Orientation="Horizontal">
-                            <TextBlock Text="&#xE80F;" Style="{StaticResource RailIcon}" />
+                            <Grid>
+                                <Border x:Name="MarkHome" Style="{StaticResource RailMark}" />
+                                <TextBlock Text="&#xE80F;" Style="{StaticResource RailIcon}" />
+                            </Grid>
                             <TextBlock Text="{ui:T Fr='Accueil', En='Home'}" Style="{StaticResource RailLabel}" />
                         </StackPanel>
                     </Button>
                     <Button x:Name="NavLive" Tag="live" Style="{StaticResource RailButton}" Click="OnNavClick" Margin="0,0,0,6">
                         <StackPanel Orientation="Horizontal">
-                            <TextBlock Text="&#xE7F4;" Style="{StaticResource RailIcon}" />
+                            <Grid>
+                                <Border x:Name="MarkLive" Style="{StaticResource RailMark}" />
+                                <TextBlock Text="&#xE7F4;" Style="{StaticResource RailIcon}" />
+                            </Grid>
                             <TextBlock Text="{ui:T Fr='TV en direct', En='Live TV'}" Style="{StaticResource RailLabel}" />
                         </StackPanel>
                     </Button>
                     <Button x:Name="NavMovies" Tag="movies" Style="{StaticResource RailButton}" Click="OnNavClick" Margin="0,0,0,6">
                         <StackPanel Orientation="Horizontal">
-                            <TextBlock Text="&#xE8B2;" Style="{StaticResource RailIcon}" />
+                            <Grid>
+                                <Border x:Name="MarkMovies" Style="{StaticResource RailMark}" />
+                                <TextBlock Text="&#xE8B2;" Style="{StaticResource RailIcon}" />
+                            </Grid>
                             <TextBlock Text="{ui:T Fr='Films', En='Movies'}" Style="{StaticResource RailLabel}" />
                         </StackPanel>
                     </Button>
                     <Button x:Name="NavSeries" Tag="series" Style="{StaticResource RailButton}" Click="OnNavClick" Margin="0,0,0,6">
                         <StackPanel Orientation="Horizontal">
-                            <TextBlock Text="&#xE8F1;" Style="{StaticResource RailIcon}" />
+                            <Grid>
+                                <Border x:Name="MarkSeries" Style="{StaticResource RailMark}" />
+                                <TextBlock Text="&#xE8F1;" Style="{StaticResource RailIcon}" />
+                            </Grid>
                             <TextBlock Text="{ui:T Fr='Séries', En='Series'}" Style="{StaticResource RailLabel}" />
                         </StackPanel>
                     </Button>
                     <Button x:Name="NavSearch" Tag="search" Style="{StaticResource RailButton}" Click="OnNavClick" Margin="0,0,0,6">
                         <StackPanel Orientation="Horizontal">
-                            <TextBlock Text="&#xE721;" Style="{StaticResource RailIcon}" />
+                            <Grid>
+                                <Border x:Name="MarkSearch" Style="{StaticResource RailMark}" />
+                                <TextBlock Text="&#xE721;" Style="{StaticResource RailIcon}" />
+                            </Grid>
                             <TextBlock Text="{ui:T Fr='Rechercher', En='Search'}" Style="{StaticResource RailLabel}" />
                         </StackPanel>
                     </Button>
                     <Button x:Name="NavSettings" Tag="settings" Style="{StaticResource RailButton}" Click="OnNavClick">
                         <StackPanel Orientation="Horizontal">
-                            <TextBlock Text="&#xE713;" Style="{StaticResource RailIcon}" />
+                            <Grid>
+                                <Border x:Name="MarkSettings" Style="{StaticResource RailMark}" />
+                                <TextBlock Text="&#xE713;" Style="{StaticResource RailIcon}" />
+                            </Grid>
                             <TextBlock Text="{ui:T Fr='Réglages', En='Settings'}" Style="{StaticResource RailLabel}" />
                         </StackPanel>
                     </Button>
@@ -174,7 +214,7 @@
                     <Border Width="56" Height="56" CornerRadius="28" Background="{StaticResource GoldSoftBrush}" HorizontalAlignment="Left">
                         <TextBlock Text="&#xE735;" Style="{StaticResource IconText}" FontSize="24" Foreground="{StaticResource GoldBrush}" />
                     </Border>
-                    <TextBlock Text="{ui:T Fr='FluxTV te plaît ?', En='Enjoying FluxTV?'}" Style="{StaticResource TitleText}" Margin="0,18,0,0" />
+                    <TextBlock Text="{ui:T Fr='FluxTV te plaît&#160;?', En='Enjoying FluxTV?'}" Style="{StaticResource TitleText}" Margin="0,18,0,0" />
                     <TextBlock Style="{StaticResource BodyText}" Margin="0,10,0,0"
                                Text="{ui:T Fr='Si oui, une note sur le Microsoft Store aide beaucoup ce projet indépendant à se faire connaître. Ça ne prend que quelques secondes.', En='If so, a rating on the Microsoft Store really helps this independent project get discovered. It only takes a few seconds.'}" />
                     <StackPanel Orientation="Horizontal" Margin="0,24,0,0">

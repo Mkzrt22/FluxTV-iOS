@@ -58,6 +58,13 @@ namespace FluxTV.Views
                 shown = false;
                 tick.Stop();
             };
+            // Aides du bas : Ⓐ Regarder et Ⓨ Favori sur une chaîne, Ⓐ Choisir ailleurs (catégories, Réessayer)
+            GotFocus += (s, e) =>
+            {
+                var onChannel = Tv.IsInside(e.OriginalSource as DependencyObject, Channels);
+                OpenHint.Text = onChannel ? Tr.T("Regarder", "Watch") : Tr.T("Choisir", "Select");
+                FavoriteHint.Visibility = onChannel ? Visibility.Visible : Visibility.Collapsed;
+            };
         }
 
         public override void FocusDefault()
@@ -140,7 +147,7 @@ namespace FluxTV.Views
             {
                 StateRing.IsActive = false;
                 StateRing.Visibility = Visibility.Collapsed;
-                StateTitle.Text = Tr.T("Impossible de charger tes chaînes", "Couldn't load your channels");
+                StateTitle.Text = Tr.T("Impossible de charger tes chaînes", "Couldn’t load your channels");
                 StateText.Text = app.LiveError;
                 RetryButton.Visibility = Visibility.Visible;
             }
@@ -288,7 +295,7 @@ namespace FluxTV.Views
             DetailLogo.Url = ch.Logo;
             DetailName.Text = ch.Name;
             var badges = ch.Badges.Count > 0 ? " · " + string.Join(" ", ch.Badges) : "";
-            DetailCategory.Text = (ch.Num > 0 ? Tr.T("N° ", "Ch. ") + ch.Num + " · " : "") + (app.CategoryName(ch.CategoryId) ?? "") + badges;
+            DetailCategory.Text = (ch.Num > 0 ? Tr.T("N°\u00A0", "Ch. ") + ch.Num + " · " : "") + (app.CategoryName(ch.CategoryId) ?? "") + badges;
             var (now, next) = app.NowNext(ch);
             if (now != null)
             {

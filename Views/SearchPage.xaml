@@ -6,26 +6,46 @@
     xmlns:ui="using:FluxTV.UI"
     Background="Transparent">
 
-    <ScrollViewer x:Name="Scroller" Margin="-20,0,0,0" VerticalScrollBarVisibility="Hidden" HorizontalScrollMode="Disabled"
-                  HorizontalScrollBarVisibility="Disabled" IsVerticalRailEnabled="False" ZoomMode="Disabled" IsTabStop="False">
-        <StackPanel Padding="20,27,0,40">
-            <TextBlock Text="{ui:T Fr='Rechercher', En='Search'}" Style="{StaticResource TitleText}" />
-            <Grid Margin="0,14,48,0" HorizontalAlignment="Left" Width="540">
-                <TextBox x:Name="Query" Style="{StaticResource FieldBox}" PlaceholderText="{ui:T Fr='Chaîne, film, série…', En='Channel, movie, series…'}" InputScope="Search"
-                         TextChanged="OnQueryChanged" KeyDown="OnQueryKeyDown" GotFocus="OnQueryFocus" Padding="40,9,8,0" />
-                <TextBlock Text="&#xE721;" Style="{StaticResource IconText}" FontSize="15" Foreground="{StaticResource TextFaintBrush}"
-                           HorizontalAlignment="Left" Margin="14,0,0,0" IsHitTestVisible="False" />
-            </Grid>
+    <Grid>
+        <!-- Le défilement s'arrête 32 epx au-dessus du bas : la carte focalisée reste au-dessus des aides manette -->
+        <ScrollViewer x:Name="Scroller" Margin="-20,0,0,32" VerticalScrollBarVisibility="Hidden" HorizontalScrollMode="Disabled"
+                      HorizontalScrollBarVisibility="Disabled" IsVerticalRailEnabled="False" ZoomMode="Disabled" IsTabStop="False">
+            <StackPanel Padding="20,27,0,40">
+                <TextBlock Text="{ui:T Fr='Rechercher', En='Search'}" Style="{StaticResource TitleText}" />
+                <Grid Margin="0,14,48,0" HorizontalAlignment="Left" Width="540">
+                    <TextBox x:Name="Query" Style="{StaticResource FieldBox}" PlaceholderText="{ui:T Fr='Chaîne, film, série…', En='Channel, movie, series…'}" InputScope="Search"
+                             TextChanged="OnQueryChanged" KeyDown="OnQueryKeyDown" GotFocus="OnQueryFocus" Padding="40,9,8,0" />
+                    <TextBlock Text="&#xE721;" Style="{StaticResource IconText}" FontSize="15" Foreground="{StaticResource TextFaintBrush}"
+                               HorizontalAlignment="Left" Margin="14,0,0,0" IsHitTestVisible="False" />
+                </Grid>
 
-            <StackPanel x:Name="StatePanel" Orientation="Horizontal" Margin="0,18,0,0">
-                <ProgressRing x:Name="StateRing" Width="20" Height="20" Foreground="{StaticResource AccentBrightBrush}" Margin="0,0,12,0" />
-                <TextBlock x:Name="StateText" Style="{StaticResource DimText}" VerticalAlignment="Center"
-                           Text="{ui:T Fr='Appuie sur Ⓐ pour écrire avec le clavier de la console.', En='Press Ⓐ to type with the console keyboard.'}" />
+                <StackPanel x:Name="StatePanel" Orientation="Horizontal" Margin="0,18,0,0">
+                    <ProgressRing x:Name="StateRing" Width="20" Height="20" Foreground="{StaticResource AccentBrightBrush}" Margin="0,0,12,0" />
+                    <TextBlock x:Name="StateText" Style="{StaticResource DimText}" VerticalAlignment="Center"
+                               Text="{ui:T Fr='Appuie sur Ⓐ pour écrire avec le clavier de la console.', En='Press Ⓐ to type with the console keyboard.'}" />
+                </StackPanel>
+
+                <ui:CardRow x:Name="ChannelsRow" Title="{ui:T Fr='Chaînes', En='Channels'}" CardTemplate="{StaticResource WideTemplate}" ShowCount="True" />
+                <ui:CardRow x:Name="MoviesRow" Title="{ui:T Fr='Films', En='Movies'}" CardTemplate="{StaticResource PosterTemplate}" ShowCount="True" />
+                <ui:CardRow x:Name="SeriesRow" Title="{ui:T Fr='Séries', En='Series'}" CardTemplate="{StaticResource PosterTemplate}" ShowCount="True" />
             </StackPanel>
+        </ScrollViewer>
 
-            <ui:CardRow x:Name="ChannelsRow" Title="{ui:T Fr='Chaînes', En='Channels'}" CardTemplate="{StaticResource WideTemplate}" ShowCount="True" />
-            <ui:CardRow x:Name="MoviesRow" Title="{ui:T Fr='Films', En='Movies'}" CardTemplate="{StaticResource PosterTemplate}" ShowCount="True" />
-            <ui:CardRow x:Name="SeriesRow" Title="{ui:T Fr='Séries', En='Series'}" CardTemplate="{StaticResource PosterTemplate}" ShowCount="True" />
+        <!-- Aides manette, en bas à gauche comme partout ; le bas de l'écran s'assombrit sous elles -->
+        <Rectangle Height="60" VerticalAlignment="Bottom" Margin="-20,0,0,0" IsHitTestVisible="False">
+            <Rectangle.Fill>
+                <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
+                    <GradientStop Color="#0004040D" Offset="0" />
+                    <GradientStop Color="#D904040D" Offset="0.2" />
+                    <GradientStop Color="#F804040D" Offset="0.47" />
+                    <GradientStop Color="#F804040D" Offset="1" />
+                </LinearGradientBrush>
+            </Rectangle.Fill>
+        </Rectangle>
+        <StackPanel Orientation="Horizontal" HorizontalAlignment="Left" VerticalAlignment="Bottom" Margin="0,0,0,32" IsHitTestVisible="False">
+            <ui:Hint x:Name="OpenHint" Key="A" Text="{ui:T Fr='Écrire', En='Type'}" />
+            <ui:Hint x:Name="FavoriteHint" Key="Y" Text="{ui:T Fr='Favori', En='Favorite'}" Visibility="Collapsed" />
+            <ui:Hint Key="B" Text="Menu" />
         </StackPanel>
-    </ScrollViewer>
+    </Grid>
 </local:TvPage>

@@ -5,7 +5,9 @@
     xmlns:ui="using:FluxTV.UI">
 
     <!-- Charte FluxTV : nuit profonde, indigo et violet, Sora (titres) et Manrope (texte).
-         La Xbox affiche l'interface en 960 × 540 pixels effectifs ; marges de sécurité de la télé : 48 × 27. -->
+         La Xbox affiche l'interface en 960 × 540 pixels effectifs ; marges de sécurité de la télé : 48 × 27.
+         Rayons des coins : 10 vignettes et lignes, 16 cartes et panneaux, 24 dialogues ; pilules et pastilles = demi-hauteur.
+         Focus : toujours un liseré blanc. -->
 
     <!-- ───────────────────────────── Couleurs ───────────────────────────── -->
     <Color x:Key="SystemAccentColor">#5B5CF0</Color>
@@ -82,7 +84,8 @@
     <SolidColorBrush x:Key="TextControlForegroundFocused" Color="#FFFFFF" />
     <SolidColorBrush x:Key="TextControlBorderBrush" Color="#2EFFFFFF" />
     <SolidColorBrush x:Key="TextControlBorderBrushPointerOver" Color="#45FFFFFF" />
-    <SolidColorBrush x:Key="TextControlBorderBrushFocused" Color="#8E97FF" />
+    <!-- Champ focalisé : liseré blanc comme tout le reste de l'app, dans les deux thèmes -->
+    <SolidColorBrush x:Key="TextControlBorderBrushFocused" Color="#FFFFFF" />
     <SolidColorBrush x:Key="TextControlPlaceholderForeground" Color="#7D83B3" />
     <SolidColorBrush x:Key="TextControlPlaceholderForegroundPointerOver" Color="#7D83B3" />
     <SolidColorBrush x:Key="TextControlPlaceholderForegroundFocused" Color="#A6ABD2" />
@@ -108,6 +111,7 @@
     <FontFamily x:Key="FontIcons">Segoe MDL2 Assets</FontFamily>
 
     <!-- ───────────────────────────── Textes ───────────────────────────── -->
+    <!-- Lus à 3 m : rien sous 12 epx (24 px sur la télé) ; textes secondaires à 13-15 epx. -->
     <Style x:Key="BaseText" TargetType="TextBlock">
         <Setter Property="FontFamily" Value="{StaticResource FontMedium}" />
         <Setter Property="FontWeight" Value="Medium" />
@@ -135,6 +139,7 @@
         <Setter Property="FontWeight" Value="SemiBold" />
         <Setter Property="FontSize" Value="17" />
     </Style>
+    <!-- Texte courant (résumés, messages) : suit la taille du texte choisie dans les réglages de la Xbox -->
     <Style x:Key="BodyText" TargetType="TextBlock" BasedOn="{StaticResource BaseText}">
         <Setter Property="FontFamily" Value="{StaticResource FontRegular}" />
         <Setter Property="FontWeight" Value="Normal" />
@@ -142,21 +147,22 @@
         <Setter Property="Foreground" Value="{StaticResource TextDimBrush}" />
         <Setter Property="TextWrapping" Value="WrapWholeWords" />
         <Setter Property="LineHeight" Value="22" />
+        <Setter Property="IsTextScaleFactorEnabled" Value="True" />
     </Style>
     <Style x:Key="DimText" TargetType="TextBlock" BasedOn="{StaticResource BaseText}">
-        <Setter Property="FontSize" Value="14" />
+        <Setter Property="FontSize" Value="15" />
         <Setter Property="Foreground" Value="{StaticResource TextDimBrush}" />
     </Style>
     <Style x:Key="FaintText" TargetType="TextBlock" BasedOn="{StaticResource BaseText}">
         <Setter Property="FontFamily" Value="{StaticResource FontSemi}" />
         <Setter Property="FontWeight" Value="SemiBold" />
-        <Setter Property="FontSize" Value="12" />
+        <Setter Property="FontSize" Value="13" />
         <Setter Property="Foreground" Value="{StaticResource TextFaintBrush}" />
     </Style>
     <Style x:Key="LabelText" TargetType="TextBlock" BasedOn="{StaticResource BaseText}">
         <Setter Property="FontFamily" Value="{StaticResource FontSemi}" />
         <Setter Property="FontWeight" Value="SemiBold" />
-        <Setter Property="FontSize" Value="14" />
+        <Setter Property="FontSize" Value="15" />
     </Style>
     <Style x:Key="StrongText" TargetType="TextBlock" BasedOn="{StaticResource BaseText}">
         <Setter Property="FontFamily" Value="{StaticResource FontBold}" />
@@ -166,18 +172,18 @@
     <Style x:Key="EyebrowText" TargetType="TextBlock" BasedOn="{StaticResource BaseText}">
         <Setter Property="FontFamily" Value="{StaticResource FontBold}" />
         <Setter Property="FontWeight" Value="Bold" />
-        <Setter Property="FontSize" Value="11" />
-        <Setter Property="CharacterSpacing" Value="160" />
+        <Setter Property="FontSize" Value="12" />
+        <Setter Property="CharacterSpacing" Value="120" />
         <Setter Property="Foreground" Value="{StaticResource AccentBrightBrush}" />
     </Style>
     <Style x:Key="CardTitleText" TargetType="TextBlock" BasedOn="{StaticResource BaseText}">
         <Setter Property="FontFamily" Value="{StaticResource FontSemi}" />
         <Setter Property="FontWeight" Value="SemiBold" />
-        <Setter Property="FontSize" Value="13" />
+        <Setter Property="FontSize" Value="15" />
         <Setter Property="TextWrapping" Value="NoWrap" />
     </Style>
     <Style x:Key="CardSubText" TargetType="TextBlock" BasedOn="{StaticResource BaseText}">
-        <Setter Property="FontSize" Value="12" />
+        <Setter Property="FontSize" Value="13" />
         <Setter Property="Foreground" Value="{StaticResource TextDimBrush}" />
         <Setter Property="TextWrapping" Value="NoWrap" />
     </Style>
@@ -322,7 +328,8 @@
         <Setter Property="Background" Value="{StaticResource GlassBrush}" />
     </Style>
 
-    <!-- Grande carte cliquable (mise en avant de l'accueil) : agrandissement discret -->
+    <!-- Grande carte cliquable (mise en avant de l'accueil, choix de la source et de la langue) : agrandissement discret.
+         CornerRadius = rayon de l'anneau de focus, tracé 5 epx autour de la carte (carte de rayon 16 → anneau de 21). -->
     <Style x:Key="CardButton" TargetType="Button">
         <Setter Property="Background" Value="Transparent" />
         <Setter Property="Padding" Value="0" />
@@ -330,7 +337,7 @@
         <Setter Property="VerticalAlignment" Value="Stretch" />
         <Setter Property="HorizontalContentAlignment" Value="Stretch" />
         <Setter Property="VerticalContentAlignment" Value="Stretch" />
-        <Setter Property="CornerRadius" Value="18" />
+        <Setter Property="CornerRadius" Value="21" />
         <Setter Property="UseSystemFocusVisuals" Value="False" />
         <Setter Property="Template">
             <Setter.Value>
@@ -378,7 +385,7 @@
                                           HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"
                                           VerticalAlignment="{TemplateBinding VerticalContentAlignment}" />
                         <Border x:Name="Ring" Margin="-5" BorderBrush="{StaticResource WhiteBrush}" BorderThickness="3"
-                                CornerRadius="22" Opacity="0" IsHitTestVisible="False" />
+                                CornerRadius="{TemplateBinding CornerRadius}" Opacity="0" IsHitTestVisible="False" />
                     </Grid>
                 </ControlTemplate>
             </Setter.Value>
@@ -490,10 +497,12 @@
         <Setter Property="ScrollViewer.IsVerticalRailEnabled" Value="False" />
     </Style>
 
-    <!-- Carte dans une rangée ou une grille : agrandie et cerclée de blanc sous le focus -->
+    <!-- Carte dans une rangée ou une grille : agrandie (× 1,06) et cerclée de blanc sous le focus.
+         Marge de 22 : ~10 epx entre l'anneau et la carte voisine ; l'anneau dépasse la carte d'au plus 12 epx en haut
+         et en bas (affiche : 14), d'où les marges intérieures des rangées (CardRow, épisodes, grille). -->
     <Style x:Key="CardItemStyle" TargetType="ListViewItem">
         <Setter Property="Padding" Value="0" />
-        <Setter Property="Margin" Value="0,0,14,0" />
+        <Setter Property="Margin" Value="0,0,22,0" />
         <Setter Property="MinWidth" Value="0" />
         <Setter Property="MinHeight" Value="0" />
         <Setter Property="UseSystemFocusVisuals" Value="False" />
@@ -518,8 +527,8 @@
                                 </VisualStateGroup.Transitions>
                                 <VisualState x:Name="Focused">
                                     <Storyboard>
-                                        <DoubleAnimation Storyboard.TargetName="FocusScale" Storyboard.TargetProperty="ScaleX" To="1.07" Duration="0" />
-                                        <DoubleAnimation Storyboard.TargetName="FocusScale" Storyboard.TargetProperty="ScaleY" To="1.07" Duration="0" />
+                                        <DoubleAnimation Storyboard.TargetName="FocusScale" Storyboard.TargetProperty="ScaleX" To="1.06" Duration="0" />
+                                        <DoubleAnimation Storyboard.TargetName="FocusScale" Storyboard.TargetProperty="ScaleY" To="1.06" Duration="0" />
                                         <DoubleAnimation Storyboard.TargetName="Ring" Storyboard.TargetProperty="Opacity" To="1" Duration="0" />
                                     </Storyboard>
                                 </VisualState>
@@ -527,7 +536,7 @@
                                 <VisualState x:Name="PointerFocused" />
                             </VisualStateGroup>
                         </VisualStateManager.VisualStateGroups>
-                        <Border x:Name="Ring" Margin="-6" CornerRadius="14" Background="{StaticResource GlassBrush}"
+                        <Border x:Name="Ring" Margin="-6" CornerRadius="16" Background="{StaticResource GlassBrush}"
                                 BorderBrush="{StaticResource WhiteBrush}" BorderThickness="2" Opacity="0" />
                         <ContentPresenter Content="{TemplateBinding Content}"
                                           ContentTemplate="{TemplateBinding ContentTemplate}"
@@ -543,7 +552,7 @@
 
     <Style x:Key="CardGridItemStyle" TargetType="GridViewItem">
         <Setter Property="Padding" Value="0" />
-        <Setter Property="Margin" Value="0,0,14,16" />
+        <Setter Property="Margin" Value="0,0,22,22" />
         <Setter Property="MinWidth" Value="0" />
         <Setter Property="MinHeight" Value="0" />
         <Setter Property="UseSystemFocusVisuals" Value="False" />
@@ -568,8 +577,8 @@
                                 </VisualStateGroup.Transitions>
                                 <VisualState x:Name="Focused">
                                     <Storyboard>
-                                        <DoubleAnimation Storyboard.TargetName="FocusScale" Storyboard.TargetProperty="ScaleX" To="1.07" Duration="0" />
-                                        <DoubleAnimation Storyboard.TargetName="FocusScale" Storyboard.TargetProperty="ScaleY" To="1.07" Duration="0" />
+                                        <DoubleAnimation Storyboard.TargetName="FocusScale" Storyboard.TargetProperty="ScaleX" To="1.06" Duration="0" />
+                                        <DoubleAnimation Storyboard.TargetName="FocusScale" Storyboard.TargetProperty="ScaleY" To="1.06" Duration="0" />
                                         <DoubleAnimation Storyboard.TargetName="Ring" Storyboard.TargetProperty="Opacity" To="1" Duration="0" />
                                     </Storyboard>
                                 </VisualState>
@@ -577,7 +586,7 @@
                                 <VisualState x:Name="PointerFocused" />
                             </VisualStateGroup>
                         </VisualStateManager.VisualStateGroups>
-                        <Border x:Name="Ring" Margin="-6" CornerRadius="14" Background="{StaticResource GlassBrush}"
+                        <Border x:Name="Ring" Margin="-6" CornerRadius="16" Background="{StaticResource GlassBrush}"
                                 BorderBrush="{StaticResource WhiteBrush}" BorderThickness="2" Opacity="0" />
                         <ContentPresenter Content="{TemplateBinding Content}"
                                           ContentTemplate="{TemplateBinding ContentTemplate}"
@@ -591,12 +600,13 @@
         </Setter>
     </Style>
 
-    <!-- Ligne d'une liste verticale : fond de verre et liseré blanc sous le focus -->
+    <!-- Ligne d'une liste verticale : fond de verre et liseré blanc sous le focus (CornerRadius = rayon du liseré) -->
     <Style x:Key="RowItemStyle" TargetType="ListViewItem">
         <Setter Property="Padding" Value="12,0" />
         <Setter Property="Margin" Value="0,0,0,4" />
         <Setter Property="MinWidth" Value="0" />
         <Setter Property="MinHeight" Value="0" />
+        <Setter Property="CornerRadius" Value="10" />
         <Setter Property="UseSystemFocusVisuals" Value="False" />
         <Setter Property="IsHoldingEnabled" Value="False" />
         <Setter Property="HorizontalContentAlignment" Value="Stretch" />
@@ -624,7 +634,7 @@
                                 <VisualState x:Name="PointerFocused" />
                             </VisualStateGroup>
                         </VisualStateManager.VisualStateGroups>
-                        <Border x:Name="Ring" CornerRadius="10" Background="{StaticResource GlassStrongBrush}"
+                        <Border x:Name="Ring" CornerRadius="{TemplateBinding CornerRadius}" Background="{StaticResource GlassStrongBrush}"
                                 BorderBrush="{StaticResource WhiteBrush}" BorderThickness="2" Opacity="0" />
                         <ContentPresenter Content="{TemplateBinding Content}"
                                           ContentTemplate="{TemplateBinding ContentTemplate}"
@@ -638,19 +648,23 @@
         </Setter>
     </Style>
 
-    <!-- Pastille dans une rangée horizontale (saisons) -->
+    <!-- Pastille dans une rangée horizontale (saisons) : liseré de focus arrondi comme la pastille (34 de haut) -->
     <Style x:Key="ChipItemStyle" TargetType="ListViewItem" BasedOn="{StaticResource RowItemStyle}">
         <Setter Property="Padding" Value="0" />
         <Setter Property="Margin" Value="0,0,10,0" />
+        <Setter Property="CornerRadius" Value="17" />
     </Style>
 
+    <!-- Interrupteur : cadre de focus du système, en blanc seul (sans liseré d'accent intérieur) -->
     <Style TargetType="ToggleSwitch">
         <Setter Property="FontFamily" Value="{StaticResource FontSemi}" />
         <Setter Property="FontWeight" Value="SemiBold" />
         <Setter Property="FontSize" Value="15" />
         <Setter Property="Foreground" Value="{StaticResource TextBrush}" />
         <Setter Property="FocusVisualPrimaryBrush" Value="{StaticResource WhiteBrush}" />
-        <Setter Property="FocusVisualSecondaryBrush" Value="{StaticResource AccentBrush}" />
+        <Setter Property="FocusVisualPrimaryThickness" Value="3" />
+        <Setter Property="FocusVisualSecondaryBrush" Value="Transparent" />
+        <Setter Property="FocusVisualSecondaryThickness" Value="0" />
         <Setter Property="FocusVisualMargin" Value="-8,-6" />
         <Setter Property="IsTextScaleFactorEnabled" Value="False" />
     </Style>
@@ -681,12 +695,13 @@
 
     <!-- ───────────────────────────── Modèles des cartes ───────────────────────────── -->
 
-    <!-- Affiche de film ou de série (2:3) -->
+    <!-- Affiche de film ou de série (2:3) : titre sur 2 lignes au plus, coupé entre deux mots. Zone de texte de hauteur
+         fixe : toutes les cartes ont la même hauteur (la grille du catalogue prend la taille de la première carte). -->
     <DataTemplate x:Key="PosterTemplate" x:DataType="ui:CardItem">
-        <StackPanel Width="104">
-            <Grid Height="156">
-                <ui:RemoteImage Url="{x:Bind Image}" ImageStretch="UniformToFill" DecodeWidth="104" Radius="10" Glyph="&#xE8B2;" />
-                <Border Height="56" VerticalAlignment="Bottom" CornerRadius="0,0,10,10" Background="{StaticResource ShadeBottom}"
+        <StackPanel Width="116">
+            <Grid Height="174">
+                <ui:RemoteImage Url="{x:Bind Image}" ImageStretch="UniformToFill" DecodeWidth="116" Radius="10" Glyph="&#xE8B2;" />
+                <Border Height="60" VerticalAlignment="Bottom" CornerRadius="0,0,10,10" Background="{StaticResource ShadeBottom}"
                         Visibility="{x:Bind HasProgress, Mode=OneWay}" />
                 <ProgressBar Style="{StaticResource ThinProgress}" Value="{x:Bind Progress, Mode=OneWay}" VerticalAlignment="Bottom"
                              Margin="8,0,8,8" Visibility="{x:Bind HasProgress, Mode=OneWay}" />
@@ -695,16 +710,19 @@
                     <TextBlock Text="&#xE73E;" Style="{StaticResource IconText}" FontSize="11" Foreground="{StaticResource AbyssBrush}" />
                 </Border>
                 <Border Visibility="{x:Bind HasBadge}" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="6"
-                        Padding="5,2" CornerRadius="5" Background="#CC04040D" BorderBrush="{StaticResource StrokeBrush}" BorderThickness="1">
-                    <TextBlock Text="{x:Bind Badge}" Style="{StaticResource FaintText}" FontSize="9" Foreground="{StaticResource TextBrush}" CharacterSpacing="60" />
+                        Padding="6,2" CornerRadius="6" Background="#CC04040D" BorderBrush="{StaticResource StrokeBrush}" BorderThickness="1">
+                    <TextBlock Text="{x:Bind Badge}" Style="{StaticResource FaintText}" FontSize="11" Foreground="{StaticResource TextBrush}" CharacterSpacing="60" />
                 </Border>
             </Grid>
-            <TextBlock Text="{x:Bind Title}" Style="{StaticResource CardTitleText}" Margin="2,8,2,0" />
-            <TextBlock Text="{x:Bind Subtitle, Mode=OneWay}" Style="{StaticResource CardSubText}" Margin="2,1,2,0" />
+            <StackPanel Height="62" Margin="2,8,2,0">
+                <TextBlock Text="{x:Bind Title}" Style="{StaticResource CardTitleText}" TextWrapping="WrapWholeWords" MaxLines="2"
+                           TextTrimming="WordEllipsis" />
+                <TextBlock Text="{x:Bind Subtitle, Mode=OneWay}" Style="{StaticResource CardSubText}" Margin="0,1,0,0" />
+            </StackPanel>
         </StackPanel>
     </DataTemplate>
 
-    <!-- Carte large 16:9 (reprises, épisodes de l'accueil) -->
+    <!-- Carte large 16:9 (reprises, chaînes de l'accueil et de la recherche) -->
     <DataTemplate x:Key="WideTemplate" x:DataType="ui:CardItem">
         <StackPanel Width="192">
             <Grid Height="108">
@@ -716,7 +734,7 @@
                 <ProgressBar Style="{StaticResource ThinProgress}" Value="{x:Bind Progress, Mode=OneWay}" VerticalAlignment="Bottom"
                              Foreground="{x:Bind ProgressBrush}" Margin="10,0,10,9" Visibility="{x:Bind HasProgress, Mode=OneWay}" />
                 <Border Visibility="{x:Bind HasNumber}" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="7"
-                        Padding="6,1" CornerRadius="6" Background="#CC04040D">
+                        Padding="7,1" CornerRadius="6" Background="#CC04040D">
                     <TextBlock Text="{x:Bind Number}" Style="{StaticResource FaintText}" Foreground="{StaticResource TextBrush}" />
                 </Border>
             </Grid>
@@ -725,9 +743,9 @@
         </StackPanel>
     </DataTemplate>
 
-    <!-- Catégorie ou saison (liste verticale) -->
+    <!-- Catégorie (liste verticale du direct et du catalogue) : nom sur 2 lignes au plus, la ligne s'agrandit -->
     <DataTemplate x:Key="CategoryTemplate" x:DataType="ui:CategoryItem">
-        <Grid Height="38">
+        <Grid MinHeight="38">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="Auto" />
                 <ColumnDefinition Width="*" />
@@ -736,24 +754,31 @@
             <Border Width="3" Height="18" CornerRadius="2" Background="{StaticResource AccentBrightBrush}" Margin="0,0,9,0"
                     Visibility="{x:Bind IsCurrent, Mode=OneWay}" />
             <TextBlock Grid.Column="1" Text="{x:Bind Name}" Style="{StaticResource LabelText}" VerticalAlignment="Center"
+                       TextWrapping="WrapWholeWords" MaxLines="2" TextTrimming="WordEllipsis" Margin="0,8"
                        Foreground="{x:Bind NameBrush, Mode=OneWay}" />
             <TextBlock Grid.Column="2" Text="{x:Bind Count, Mode=OneWay}" Style="{StaticResource FaintText}" VerticalAlignment="Center" Margin="8,0,0,0" />
         </Grid>
     </DataTemplate>
 
-    <!-- Chaîne dans la liste du direct -->
+    <!-- Chaîne (liste du direct, panneau des chaînes du lecteur) : logo lisible, programme en cours.
+         Chaîne en cours de lecture (IsPlaying) : ▷ d'accent à la place du numéro et logo cerclé d'accent, distincts du focus blanc. -->
     <DataTemplate x:Key="ChannelRowTemplate" x:DataType="ui:ChannelItem">
-        <Grid Height="54">
+        <Grid Height="60">
             <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="34" />
-                <ColumnDefinition Width="64" />
+                <ColumnDefinition Width="38" />
+                <ColumnDefinition Width="92" />
                 <ColumnDefinition Width="*" />
                 <ColumnDefinition Width="Auto" />
             </Grid.ColumnDefinitions>
-            <TextBlock Text="{x:Bind Number}" Style="{StaticResource FaintText}" VerticalAlignment="Center" />
-            <Grid Grid.Column="1" Width="56" Height="36" HorizontalAlignment="Left">
-                <Border CornerRadius="7" Background="{StaticResource GlassBrush}" />
-                <ui:RemoteImage Url="{x:Bind Logo}" ImageStretch="Uniform" DecodeWidth="56" Radius="0" Margin="5,4" Glyph="&#xE7F4;" />
+            <TextBlock Text="{x:Bind Number}" Style="{StaticResource FaintText}" VerticalAlignment="Center"
+                       Visibility="{x:Bind ShowsNumber, Mode=OneWay}" />
+            <TextBlock Text="&#xE768;" Style="{StaticResource IconText}" FontSize="14" Foreground="{StaticResource AccentBrightBrush}"
+                       HorizontalAlignment="Left" Visibility="{x:Bind IsPlaying, Mode=OneWay}" />
+            <Grid Grid.Column="1" Width="84" Height="50" HorizontalAlignment="Left">
+                <Border CornerRadius="10" Background="{StaticResource GlassBrush}" />
+                <ui:RemoteImage Url="{x:Bind Logo}" ImageStretch="Uniform" DecodeWidth="84" Radius="0" Margin="6,5" Glyph="&#xE7F4;" />
+                <Border CornerRadius="10" BorderBrush="{StaticResource AccentBrightBrush}" BorderThickness="1.5"
+                        Visibility="{x:Bind IsPlaying, Mode=OneWay}" />
             </Grid>
             <StackPanel Grid.Column="2" VerticalAlignment="Center" Margin="4,0,8,0">
                 <TextBlock Text="{x:Bind Name}" Style="{StaticResource LabelText}" />
@@ -763,21 +788,22 @@
                              Foreground="{StaticResource OnAirBrush}" Margin="0,4,0,0" Width="120" HorizontalAlignment="Left"
                              Visibility="{x:Bind HasNow, Mode=OneWay}" />
             </StackPanel>
-            <TextBlock Grid.Column="3" Text="&#xE735;" Style="{StaticResource IconText}" FontSize="12" Foreground="{StaticResource GoldBrush}"
+            <TextBlock Grid.Column="3" Text="&#xE735;" Style="{StaticResource IconText}" FontSize="13" Foreground="{StaticResource GoldBrush}"
                        Visibility="{x:Bind IsFavorite, Mode=OneWay}" Margin="0,0,2,0" />
         </Grid>
     </DataTemplate>
 
-    <!-- Épisode (rangée horizontale de la fiche série) -->
+    <!-- Épisode (rangée horizontale de la fiche série) : résumé sur 2 lignes, coupé entre deux mots ; zone de texte
+         de hauteur fixe (cartes de même hauteur ; avec le zoom du focus, l'anneau tient dans les 12 epx de marge de la rangée) -->
     <DataTemplate x:Key="EpisodeTemplate" x:DataType="ui:EpisodeItem">
         <StackPanel Width="200">
             <Grid Height="112">
                 <ui:RemoteImage Url="{x:Bind Image}" ImageStretch="UniformToFill" DecodeWidth="200" Radius="10" Glyph="&#xE714;" />
-                <Border Height="54" VerticalAlignment="Bottom" CornerRadius="0,0,10,10" Background="{StaticResource ShadeBottom}" />
+                <Border Height="56" VerticalAlignment="Bottom" CornerRadius="0,0,10,10" Background="{StaticResource ShadeBottom}" />
                 <TextBlock Text="{x:Bind Label}" Style="{StaticResource FaintText}" Foreground="{StaticResource TextBrush}"
                            VerticalAlignment="Bottom" Margin="10,0,0,16" />
-                <TextBlock Text="{x:Bind Duration}" Style="{StaticResource FaintText}" HorizontalAlignment="Right"
-                           VerticalAlignment="Bottom" Margin="0,0,10,16" />
+                <TextBlock Text="{x:Bind Duration}" Style="{StaticResource FaintText}" Foreground="{StaticResource TextDimBrush}"
+                           HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="0,0,10,16" />
                 <ProgressBar Style="{StaticResource ThinProgress}" Value="{x:Bind Progress, Mode=OneWay}" VerticalAlignment="Bottom"
                              Margin="10,0,10,7" Visibility="{x:Bind HasProgress, Mode=OneWay}" />
                 <Border Visibility="{x:Bind Watched, Mode=OneWay}" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="7"
@@ -785,12 +811,15 @@
                     <TextBlock Text="&#xE73E;" Style="{StaticResource IconText}" FontSize="11" Foreground="{StaticResource AbyssBrush}" />
                 </Border>
             </Grid>
-            <TextBlock Text="{x:Bind Title}" Style="{StaticResource CardTitleText}" Margin="2,8,2,0" />
-            <TextBlock Text="{x:Bind Plot}" Style="{StaticResource CardSubText}" Margin="2,1,2,0" />
+            <StackPanel Height="58" Margin="2,8,2,0">
+                <TextBlock Text="{x:Bind Title}" Style="{StaticResource CardTitleText}" />
+                <TextBlock Text="{x:Bind Plot}" Style="{StaticResource CardSubText}" Margin="0,1,0,0"
+                           TextWrapping="WrapWholeWords" MaxLines="2" TextTrimming="WordEllipsis" />
+            </StackPanel>
         </StackPanel>
     </DataTemplate>
 
-    <!-- Pastille de saison -->
+    <!-- Pastille de saison (conteneur ChipItemStyle : liseré de focus de même rayon) -->
     <DataTemplate x:Key="SeasonTemplate" x:DataType="ui:CategoryItem">
         <Border Height="34" Padding="16,0" CornerRadius="17" Background="{x:Bind ChipBrush, Mode=OneWay}">
             <TextBlock Text="{x:Bind Name}" Style="{StaticResource LabelText}" VerticalAlignment="Center"
@@ -798,9 +827,9 @@
         </Border>
     </DataTemplate>
 
-    <!-- Option d'un panneau du lecteur (piste audio, sous-titres) -->
+    <!-- Option d'un panneau du lecteur (piste audio, sous-titres, format d'image) -->
     <DataTemplate x:Key="OptionTemplate" x:DataType="ui:OptionItem">
-        <Grid Height="44">
+        <Grid Height="48">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="26" />
                 <ColumnDefinition Width="*" />

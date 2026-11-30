@@ -58,6 +58,11 @@ namespace FluxTV.Views
             {
                 if (Tv.ItemOf(PosterGrid, e.OriginalSource) is CardItem card) lastCardId = card.Id;
             };
+            GotFocus += (s, e) =>
+            {
+                var focused = e.OriginalSource as DependencyObject;
+                ShowFocused(Tv.IsInside(focused, PosterGrid) ? Tv.ItemOf(PosterGrid, focused) as CardItem : null);
+            };
             Loaded += (s, e) =>
             {
                 shown = true;
@@ -65,6 +70,23 @@ namespace FluxTV.Views
                 if (loadedFor != app.Source?.CacheKey) _ = LoadAsync();
             };
             Unloaded += (s, e) => shown = false;
+        }
+
+        /// <summary>
+        /// En-tête et aides selon le focus. Sur une affiche : son titre entier (l'affiche le coupe après 2 lignes),
+        /// l'année et la note, Ⓐ Ouvrir et Ⓨ Favori. Ailleurs : la catégorie et son nombre.
+        /// </summary>
+        void ShowFocused(CardItem card)
+        {
+            FocusPanel.Visibility = card != null ? Visibility.Visible : Visibility.Collapsed;
+            CountText.Visibility = card != null ? Visibility.Collapsed : Visibility.Visible;
+            if (card != null)
+            {
+                FocusTitle.Text = card.Title ?? "";
+                FocusDetail.Text = card.Subtitle ?? "";
+            }
+            OpenHint.Text = card != null ? Tr.T("Ouvrir", "Open") : Tr.T("Choisir", "Select");
+            FavoriteHint.Visibility = card != null ? Visibility.Visible : Visibility.Collapsed;
         }
 
         string Count(int n) => IsSeries ? Format.Count(n, "série", "séries", "series", "series") : Format.Count(n, "film", "films", "movie", "movies");
@@ -135,7 +157,7 @@ namespace FluxTV.Views
             catch (Exception e)
             {
                 loadedFor = null;
-                ShowMessage(IsSeries ? Tr.T("Impossible de charger les séries", "Couldn't load series") : Tr.T("Impossible de charger les films", "Couldn't load movies"),
+                ShowMessage(IsSeries ? Tr.T("Impossible de charger les séries", "Couldn’t load series") : Tr.T("Impossible de charger les films", "Couldn’t load movies"),
                     FluxException.MessageOf(e), true);
             }
         }
@@ -207,7 +229,7 @@ namespace FluxTV.Views
             catch (Exception e)
             {
                 if (token != loadToken) return;
-                ShowMessage(Tr.T("Impossible de charger cette catégorie", "Couldn't load this category"), FluxException.MessageOf(e), true);
+                ShowMessage(Tr.T("Impossible de charger cette catégorie", "Couldn’t load this category"), FluxException.MessageOf(e), true);
             }
         }
 
@@ -285,6 +307,8 @@ namespace FluxTV.Views
 
         void ShowLoading(string text)
         {
+            // Grille vidée : l'en-tête revient à la catégorie (l'affiche qui avait le focus n'est plus là)
+            ShowFocused(null);
             StatePanel.Visibility = Visibility.Visible;
             StateRing.Visibility = Visibility.Visible;
             StateRing.IsActive = true;

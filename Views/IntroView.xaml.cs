@@ -189,8 +189,9 @@ namespace FluxTV.Views
             Add(outro, SplashCore, "Opacity", 300, K(0, 1), K(480, 0, EaseOut(2)));
             Add(outro, Credit, "Opacity", 300, K(0, full ? 1 : 0), K(300, 0));
             Add(outro, Rays, "Opacity", 300, K(0, 1), K(300, 0));
-            // Éclair : une vague de lumière sur tout l'écran plutôt qu'un disque
-            Add(outro, Flash, "Opacity", 680, K(0, 0), K(200, 0.7, EaseOut(2)), K(1000, 0, EaseOut(2)));
+            // Éclair : une vague de lumière sur tout l'écran plutôt qu'un disque, assez douce pour ne pas
+            // éblouir dans une pièce sombre
+            Add(outro, Flash, "Opacity", 680, K(0, 0), K(200, 0.35, EaseOut(2)), K(1000, 0, EaseOut(2)));
             Add(outro, Backdrop, "Opacity", 680, K(0, 1), K(700, 0, EaseOut(2)));
             // Comme sur PC : à l'éclair, les étoiles se figent et s'effacent en 0,6 s
             Add(outro, Fx, "Opacity", 680, K(0, 1), K(600, 0));
@@ -499,10 +500,10 @@ namespace FluxTV.Views
                     ds.DrawLine(x1, y1, x2, y2, Alpha(s.C, alpha), s.Z * 0.5f * (0.6f + s.D * 1.4f), round);
                 }
 
-                // Ondes de choc
+                // Ondes de choc (celles qui reviennent en boucle restent discrètes : elles passent sur le slogan)
                 if (t > nextRing)
                 {
-                    rings.Add(new Ring { Born = t, K = 0.45f });
+                    rings.Add(new Ring { Born = t, K = 0.2f });
                     nextRing = t + 2.3;
                 }
                 for (int i = rings.Count - 1; i >= 0; i--)

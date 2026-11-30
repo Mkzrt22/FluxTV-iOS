@@ -29,6 +29,12 @@ namespace FluxTV.Views
         string seriesGroup;
         string rowsLoadedFor;
         object heroTarget;
+        /// <summary>Contenu mis en avant (film, reprise) : son image de fond éventuelle lui est attachée.</summary>
+        string heroId;
+        /// <summary>Affiche gardée à droite quand une image de fond large la remplace dans le bandeau.</summary>
+        string heroPoster;
+        /// <summary>Image de fond (backdrop) des films mis en avant, une fois cherchée (null : il n'y en a pas).</summary>
+        readonly Dictionary<string, string> backdrops = new Dictionary<string, string>();
         bool shown;
         /// <summary>Dernière carte choisie : le focus y revient (même rangée, même contenu) quand l'accueil est refait.</summary>
         (CardRow Row, string Id, int Index)? focusMemory;
@@ -82,6 +88,7 @@ namespace FluxTV.Views
             rowsLoadedFor = null;
             latestMovies = new List<Movie>();
             featuredSeries = new List<Series>();
+            backdrops.Clear();
             if (shown)
             {
                 Refresh();
@@ -139,18 +146,46 @@ namespace FluxTV.Views
             return Tv.FocusIndex(row.ListView, i);
         }
 
-        /// <summary>Retient la carte qui reçoit le focus (sa rangée et son contenu) ; ailleurs, l'accueil s'ouvre en haut.</summary>
+        /// <summary>
+        /// Retient la carte qui reçoit le focus (sa rangée et son contenu) ; ailleurs, l'accueil s'ouvre en haut.
+        /// Les aides du bas suivent le focus.
+        /// </summary>
         void OnPageGotFocus(object sender, RoutedEventArgs e)
         {
             var focused = e.OriginalSource as DependencyObject;
+            CardItem focusedCard = null;
+            var inRow = false;
             foreach (var r in Rows)
             {
                 if (!Tv.IsInside(focused, r)) continue;
-                if (Tv.ItemOf(r.ListView, focused) is CardItem card) focusMemory = (r, card.Id, Math.Max(0, r.Items.IndexOf(card)));
-                return;
+                inRow = true;
+                if (Tv.ItemOf(r.ListView, focused) is CardItem card)
+                {
+                    focusedCard = card;
+                    focusMemory = (r, card.Id, Math.Max(0, r.Items.IndexOf(card)));
+                }
+                break;
             }
-            if (ReferenceEquals(focused, Hero) || ReferenceEquals(focused, ProblemButton) || ReferenceEquals(focused, RetryButton))
+            if (!inRow && (ReferenceEquals(focused, Hero) || ReferenceEquals(focused, ProblemButton) || ReferenceEquals(focused, RetryButton)
+                           || ReferenceEquals(focused, ChangeSourceButton)))
                 focusMemory = null;
+            UpdateHints(focused, focusedCard);
+        }
+
+        /// <summary>
+        /// Aides manette du bas selon l'élément sous le focus : Ⓐ dit ce qu'il fait, Ⓨ (favori) sur les cartes,
+        /// ☰ (retirer de « Continuer à regarder ») sur une reprise.
+        /// </summary>
+        void UpdateHints(DependencyObject focused, CardItem card)
+        {
+            if (card != null)
+                OpenHint.Text = card.Kind == CardKind.Movie || card.Kind == CardKind.Series ? Tr.T("Ouvrir", "Open") : Tr.T("Regarder", "Watch");
+            else if (ReferenceEquals(focused, Hero) && !string.IsNullOrEmpty(HeroAction.Text))
+                OpenHint.Text = HeroAction.Text;
+            else
+                OpenHint.Text = Tr.T("Choisir", "Select");
+            FavoriteHint.Visibility = card != null ? Visibility.Visible : Visibility.Collapsed;
+            RemoveHint.Visibility = card?.Kind == CardKind.Resume ? Visibility.Visible : Visibility.Collapsed;
         }
 
         /// <summary>Essais automatiques : focus sur la première carte de la première rangée.</summary>
@@ -182,6 +217,8 @@ namespace FluxTV.Views
             var problem = app.AccountProblem;
             ProblemText.Text = problem ?? "";
             ProblemBanner.Visibility = problem == null ? Visibility.Collapsed : Visibility.Visible;
+            // Bandeau d'abonnement affiché : son « Changer de source » suffit (pas deux fois le même bouton)
+            ChangeSourceButton.Visibility = problem == null ? Visibility.Visible : Visibility.Collapsed;
         }
 
         void OnProblemChangeSource(object sender, RoutedEventArgs e) => ShellPage.Current?.ShowAddSource();
@@ -193,7 +230,7 @@ namespace FluxTV.Views
             if (days is int d && d <= 30)
             {
                 SubscriptionText.Text = d == 0 ? Tr.T("Abonnement expiré", "Subscription expired")
-                    : Tr.T("Abonnement : " + d + " j", "Subscription: " + d + (d == 1 ? " day" : " days"));
+                    : Tr.T("Abonnement\u00A0: " + d + "\u00A0j", "Subscription: " + d + (d == 1 ? " day" : " days"));
                 SubscriptionText.Foreground = d <= 7 ? Palette.Gold : Palette.TextDim;
                 SubscriptionChip.Visibility = Visibility.Visible;
             }
@@ -253,6 +290,10 @@ namespace FluxTV.Views
             });
         }
 
+        /// <summary>
+        /// Panneau des chaînes, sous l'en-tête : chargement en cours, ou erreur (icône, message, « Réessayer » et
+        /// « Changer de source »).
+        /// </summary>
         void UpdateLiveState()
         {
             if (app.LiveLoading && app.Live == null)
@@ -260,8 +301,11 @@ namespace FluxTV.Views
                 LiveState.Visibility = Visibility.Visible;
                 LiveRing.IsActive = true;
                 LiveRing.Visibility = Visibility.Visible;
+                LiveErrorIcon.Visibility = Visibility.Collapsed;
                 LiveStateTitle.Text = Tr.T("Chargement des chaînes…", "Loading channels…");
                 LiveStateText.Text = "";
+                LiveStateText.Visibility = Visibility.Collapsed;
+                LiveActions.Visibility = Visibility.Collapsed;
                 RetryButton.Visibility = Visibility.Collapsed;
             }
             else if (app.LiveError != null && app.Live == null)
@@ -269,14 +313,18 @@ namespace FluxTV.Views
                 LiveState.Visibility = Visibility.Visible;
                 LiveRing.IsActive = false;
                 LiveRing.Visibility = Visibility.Collapsed;
-                LiveStateTitle.Text = Tr.T("Impossible de charger tes chaînes", "Couldn't load your channels");
+                LiveErrorIcon.Visibility = Visibility.Visible;
+                LiveStateTitle.Text = Tr.T("Impossible de charger tes chaînes", "Couldn’t load your channels");
                 LiveStateText.Text = app.LiveError;
+                LiveStateText.Visibility = Visibility.Visible;
+                LiveActions.Visibility = Visibility.Visible;
                 RetryButton.Visibility = Visibility.Visible;
             }
             else
             {
                 LiveState.Visibility = Visibility.Collapsed;
                 LiveRing.IsActive = false;
+                LiveActions.Visibility = Visibility.Collapsed;
                 RetryButton.Visibility = Visibility.Collapsed;
             }
         }
@@ -291,22 +339,103 @@ namespace FluxTV.Views
 
         // ───────────────────────────── Mise en avant ─────────────────────────────
 
+        /// <summary>Icônes de l'action du bandeau : Lecture (Regarder, Reprendre) ou Info (Voir la fiche).</summary>
+        const string PlayGlyph = "\uE768";
+        const string InfoGlyph = "\uE946";
+
+        /// <summary>
+        /// Image du bandeau ouverte. Large (image de fond, image d'épisode) : en fond, l'affiche éventuelle à droite.
+        /// Affiche verticale : jamais étirée en fond (elle y faisait une grosse tache floue) ; montrée entière à
+        /// droite, sur le léger halo d'accent.
+        /// </summary>
         void OnHeroImageOpened(RemoteImage image, int width, int height)
         {
             if (heroTarget is LiveChannel) return;
             var portrait = height > width * 1.15;
-            HeroPosterBox.Visibility = portrait ? Visibility.Visible : Visibility.Collapsed;
-            HeroImage.Opacity = portrait ? 0.4 : 1;
-            if (portrait) HeroPoster.Url = image.Url;
+            HeroImage.Opacity = portrait ? 0 : 1;
+            if (portrait)
+            {
+                HeroPoster.Url = image.Url;
+                HeroPosterBox.Visibility = Visibility.Visible;
+            }
+            else
+            {
+                HeroPosterBox.Visibility = heroPoster != null ? Visibility.Visible : Visibility.Collapsed;
+            }
+        }
+
+        /// <summary>
+        /// Image d'un contenu dans le bandeau. Pour un film, son image de fond (fiche du fournisseur) est cherchée une
+        /// fois en arrière-plan : elle passe en fond et l'affiche reste à droite.
+        /// </summary>
+        void ShowHeroPicture(string id, string image, Movie movie)
+        {
+            HeroLogoBox.Visibility = Visibility.Collapsed;
+            HeroLogo.Url = null;
+            heroId = id;
+            if (id != null && backdrops.TryGetValue(id, out var backdrop) && backdrop != null)
+            {
+                heroPoster = image;
+                HeroPoster.Url = image;
+                SetHeroImage(backdrop);
+                return;
+            }
+            heroPoster = null;
+            SetHeroImage(image);
+            if (movie != null && id != null && !backdrops.ContainsKey(id)) _ = LoadBackdropAsync(id, movie, image);
+        }
+
+        /// <summary>Chaîne en direct : son logo à droite, au-dessus du voile (net, pas grisé), sans image de fond.</summary>
+        void ShowHeroLogo(string logo)
+        {
+            heroId = null;
+            heroPoster = null;
+            HeroPosterBox.Visibility = Visibility.Collapsed;
+            HeroImage.Opacity = 0;
+            HeroImage.Url = null;
+            HeroLogo.Url = logo;
+            HeroLogoBox.Visibility = Visibility.Visible;
+        }
+
+        /// <summary>Nouvelle image de fond : cachée jusqu'à son ouverture, qui décide de sa place (fond ou affiche à droite).</summary>
+        void SetHeroImage(string url)
+        {
+            if (HeroImage.Url == url) return;
+            HeroImage.Opacity = 0;
+            HeroPosterBox.Visibility = heroPoster != null ? Visibility.Visible : Visibility.Collapsed;
+            HeroImage.Url = url;
+        }
+
+        /// <summary>Image de fond d'un film mis en avant (fiche gardée en cache par le dépôt) : demandée une seule fois.</summary>
+        async Task LoadBackdropAsync(string id, Movie movie, string poster)
+        {
+            var repo = app.Repo;
+            if (repo == null) return;
+            backdrops[id] = null;
+            string url = null;
+            try
+            {
+                url = (await repo.MovieInfoAsync(movie))?.Backdrop;
+            }
+            catch (Exception e)
+            {
+                // Hors ligne ou fiche introuvable : l'affiche suffit
+                Journal.Write("Accueil, image de fond : " + FluxException.MessageOf(e));
+            }
+            if (!ReferenceEquals(repo, app.Repo) || string.IsNullOrWhiteSpace(url)) return;
+            backdrops[id] = url;
+            // Toujours ce film en avant : son image de fond remplace l'affiche, qui reste à droite
+            if (!shown || heroId != id || heroTarget is LiveChannel) return;
+            heroPoster = poster;
+            HeroPoster.Url = poster;
+            SetHeroImage(url);
         }
 
         void UpdateHero(List<ContentRef> resume, List<LiveChannel> channels)
         {
-            var previous = HeroImage.Url;
-            HeroImage.ImageStretch = Stretch.UniformToFill;
-            HeroImage.ImagePadding = new Thickness(0);
             HeroProgress.Visibility = Visibility.Collapsed;
             HeroProgress.Foreground = Palette.Accent;
+            HeroActionIcon.Text = PlayGlyph;
             if (resume.Count > 0)
             {
                 var r = resume[0];
@@ -317,7 +446,7 @@ namespace FluxTV.Views
                     : r.Kind == ContentKind.Episode ? Tr.T("REPRENDRE LA SÉRIE", "RESUME SERIES") : Tr.T("REPRENDRE", "RESUME");
                 HeroTitle.Text = r.Kind == ContentKind.Episode ? (r.SeriesName ?? r.Name) : r.Name;
                 HeroSubtitle.Text = ResumeSubtitle(r) ?? "";
-                HeroImage.Url = r.Image;
+                ShowHeroPicture(r.Id, r.Image, r.Kind == ContentKind.Movie ? Movie.FromRef(r) : null);
                 if (p != null && p.Fraction > 0)
                 {
                     HeroProgress.Value = p.Fraction;
@@ -335,9 +464,7 @@ namespace FluxTV.Views
                 HeroEyebrow.Text = Tr.T("EN DIRECT", "LIVE");
                 HeroTitle.Text = now?.Title ?? ch.Name;
                 HeroSubtitle.Text = now == null ? (app.CategoryName(ch.CategoryId) ?? "") : ch.Name + " · " + Format.Hour(now.Start) + " – " + Format.Hour(now.Stop);
-                HeroImage.Url = ch.Logo;
-                HeroImage.ImageStretch = Stretch.Uniform;
-                HeroImage.ImagePadding = new Thickness(520, 44, 44, 44);
+                ShowHeroLogo(ch.Logo);
                 if (now != null)
                 {
                     HeroProgress.Value = now.Progress(DateTimeOffset.UtcNow);
@@ -353,21 +480,19 @@ namespace FluxTV.Views
                 HeroEyebrow.Text = (moviesGroup ?? Tr.T("À voir", "Featured")).ToUpper(Tr.Culture);
                 HeroTitle.Text = featured.Name;
                 HeroSubtitle.Text = MovieSubtitle(featured);
-                HeroImage.Url = featured.Poster;
+                ShowHeroPicture(featured.Id, featured.Poster, featured);
                 HeroAction.Text = Tr.T("Voir la fiche", "View details");
+                HeroActionIcon.Text = InfoGlyph;
                 Hero.Visibility = Visibility.Visible;
             }
             else
             {
                 heroTarget = null;
+                heroId = null;
                 Hero.Visibility = Visibility.Collapsed;
             }
-            // Nouvelle image : l'affiche verticale éventuelle sera remise en place à son ouverture
-            if (HeroImage.Url != previous || heroTarget is LiveChannel)
-            {
-                HeroPosterBox.Visibility = Visibility.Collapsed;
-                HeroImage.Opacity = 1;
-            }
+            // Bandeau sous le focus : l'aide Ⓐ dit ce qu'il fait
+            if (ReferenceEquals(FocusManager.GetFocusedElement(), Hero)) OpenHint.Text = HeroAction.Text;
         }
 
         void OnHeroClick(object sender, RoutedEventArgs e)

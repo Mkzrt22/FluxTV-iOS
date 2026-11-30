@@ -22,8 +22,8 @@ namespace FluxTV.Views
 {
     /// <summary>
     /// Lecteur plein écran (lecteur vidéo de la console : HLS, MP4, MKV, Dolby).
-    /// Direct : ⬆⬇ ou LB/RB zappent, Ⓧ ouvre la liste des chaînes. Films et séries : ⬅➡ reculent ou
-    /// avancent, Ⓐ met en pause. Ⓨ : audio, sous-titres et format d'image. Ⓑ : masque, puis ferme.
+    /// Direct : ⬆⬇ ou LB/RB zappent, Ⓧ ouvre la liste des chaînes (où Ⓨ met une chaîne en favori). Films et
+    /// séries : ⬅➡ reculent ou avancent, Ⓐ met en pause. Ⓨ : audio, sous-titres et format d'image. Ⓑ : masque, puis ferme.
     /// </summary>
     public sealed partial class PlayerView : UserControl
     {
@@ -91,7 +91,10 @@ namespace FluxTV.Views
         bool historyAdded;
         Episode upNextEpisode;
         int upNextLeft;
+        /// <summary>Lignes de la liste des chaînes du lecteur (vide quand elle est fermée).</summary>
         List<ChannelItem> panelChannels = new List<ChannelItem>();
+        /// <summary>Dernière remise à jour des programmes de la liste des chaînes ouverte.</summary>
+        DateTime panelRefreshedAt;
         bool holdOverlay;
         DateTime lastTick;
         double unsentSeconds;
@@ -174,6 +177,8 @@ namespace FluxTV.Views
             var live = req.Item.IsLive;
             LiveInfo.Visibility = live ? Visibility.Visible : Visibility.Collapsed;
             VodInfo.Visibility = live ? Visibility.Collapsed : Visibility.Visible;
+            // Voile du bas : plus haut pour le bloc du direct (logo, programme, horaires, « À suivre »)
+            BottomShade.Height = live ? 340 : 300;
             Back10Button.Visibility = live ? Visibility.Collapsed : Visibility.Visible;
             Forward30Button.Visibility = live ? Visibility.Collapsed : Visibility.Visible;
             ChannelsButton.Visibility = live && req.Channels.Count > 1 ? Visibility.Visible : Visibility.Collapsed;
@@ -598,7 +603,7 @@ namespace FluxTV.Views
             CoverVideo(true);
             KeepDisplayOn(false);
             SetLoading(false);
-            ErrorTitle.Text = current.IsLive ? Tr.T("Impossible de lire cette chaîne", "Can't play this channel") : Tr.T("Impossible de lire cette vidéo", "Can't play this video");
+            ErrorTitle.Text = current.IsLive ? LiveErrorTitle(CurrentChannel?.Name ?? current.Title) : Tr.T("Impossible de lire cette vidéo", "Can’t play this video");
             ErrorText.Text = Describe(error, code, httpStatus, current.IsLive);
             // Panneau latéral ouvert : le message s'affichera quand il se refermera (ClosePanel)
             if (SidePanel.Visibility == Visibility.Visible) return;
@@ -607,28 +612,40 @@ namespace FluxTV.Views
             RetryButton.Focus(FocusState.Keyboard);
         }
 
+        /// <summary>
+        /// Titre du message d'erreur du direct, avec le nom de la chaîne : après quelques zaps, on sait laquelle ne
+        /// marche pas (sans nom : « cette chaîne »).
+        /// </summary>
+        static string LiveErrorTitle(string name)
+        {
+            name = name?.Trim();
+            return string.IsNullOrEmpty(name)
+                ? Tr.T("Impossible de lire cette chaîne", "Can’t play this channel")
+                : Tr.T("Impossible de lire «\u00A0" + name + "\u00A0»", "Can’t play “" + name + "”");
+        }
+
         static string Describe(MediaPlayerError error, int code, int httpStatus, bool live)
         {
             if (httpStatus == 401 || httpStatus == 403)
-                return Tr.T("Le serveur refuse l'accès (code " + httpStatus + ") : abonnement expiré, ou trop d'écrans connectés en même temps.",
+                return Tr.T("Le serveur refuse l’accès (code " + httpStatus + ")\u00A0: abonnement expiré, ou trop d’écrans connectés en même temps.",
                     "The server denied access (code " + httpStatus + "): subscription expired, or too many screens connected at once.");
-            if (httpStatus == 404) return Tr.T("Ce flux est introuvable sur le serveur (code 404).", "This stream wasn't found on the server (code 404).");
+            if (httpStatus == 404) return Tr.T("Ce flux est introuvable sur le serveur (code 404).", "This stream wasn’t found on the server (code 404).");
             if (httpStatus >= 500)
                 return Tr.T("Le serveur du fournisseur ne répond pas correctement (code " + httpStatus + "). Réessaie dans un instant.",
-                    "The provider's server isn't responding properly (code " + httpStatus + "). Try again in a moment.");
+                    "The provider’s server isn’t responding properly (code " + httpStatus + "). Try again in a moment.");
             switch (error)
             {
                 case MediaPlayerError.NetworkError:
                     return Tr.T("La connexion au flux a échoué. Vérifie la connexion de la console, ou réessaie dans un instant.",
-                        "Couldn't connect to the stream. Check the console's connection, or try again in a moment.");
+                        "Couldn’t connect to the stream. Check the console’s connection, or try again in a moment.");
                 case MediaPlayerError.DecodingError:
-                    return Tr.T("Le format de cette vidéo n'est pas pris en charge par le lecteur de la Xbox.", "This video format isn't supported by the Xbox player.");
+                    return Tr.T("Le format de cette vidéo n’est pas pris en charge par le lecteur de la Xbox.", "This video format isn’t supported by the Xbox player.");
                 case MediaPlayerError.SourceNotSupported:
                     return live
-                        ? Tr.T("Ce flux n'est pas lisible par le lecteur de la Xbox. Dans les réglages, essaie l'autre « Format du direct ».",
-                            "The Xbox player can't play this stream. In Settings, try the other “Live format”.")
-                        : Tr.T("Ce fichier n'est pas lisible par le lecteur de la Xbox (format ou codec non pris en charge).",
-                            "The Xbox player can't play this file (format or codec not supported).");
+                        ? Tr.T("Ce flux n’est pas lisible par le lecteur de la Xbox. Dans les réglages, essaie l’autre «\u00A0Format du direct\u00A0».",
+                            "The Xbox player can’t play this stream. In Settings, try the other “Live format”.")
+                        : Tr.T("Ce fichier n’est pas lisible par le lecteur de la Xbox (format ou codec non pris en charge).",
+                            "The Xbox player can’t play this file (format or codec not supported).");
                 case MediaPlayerError.Aborted:
                     return Tr.T("La lecture a été interrompue.", "Playback was interrupted.");
                 default:
@@ -809,6 +826,8 @@ namespace FluxTV.Views
             var now = DateTime.UtcNow;
             ClockText.Text = Format.Hour(DateTimeOffset.Now);
             if (overlay != Overlay.Hidden) UpdateInfo();
+            // Liste des chaînes ouverte : programme en cours et avancement des lignes remis à jour toutes les 30 s
+            if (panelChannels.Count > 0 && (now - panelRefreshedAt).TotalSeconds >= 30) RefreshPanelProgrammes();
             var state = player.PlaybackSession.PlaybackState;
             var playing = state == MediaPlaybackState.Playing;
             if (overlay != Overlay.Hidden && playing && SidePanel.Visibility != Visibility.Visible && !holdOverlay)
@@ -874,6 +893,8 @@ namespace FluxTV.Views
             if (ch != null) app.RequestProgrammes(ch);
             var (now, next) = app.NowNext(ch);
             LiveNow.Text = now?.Title ?? Tr.T("Programme non communiqué", "No programme info");
+            // Sans guide : le message reste discret (gris), un vrai titre de programme est en blanc
+            LiveNow.Foreground = now != null ? Palette.Text : Palette.TextDim;
             LiveProgress.Visibility = now != null ? Visibility.Visible : Visibility.Collapsed;
             LiveProgress.Value = now?.Progress(DateTimeOffset.UtcNow) ?? 0;
             LiveTimes.Text = now != null ? Format.Hour(now.Start) + " – " + Format.Hour(now.Stop) : "";
@@ -885,7 +906,11 @@ namespace FluxTV.Views
 
         void OnProgrammes(string channelId)
         {
-            if (!closed && current != null && current.IsLive && current.Ref.Id == channelId && overlay != Overlay.Hidden) UpdateLiveInfo();
+            if (closed || channelId == null) return;
+            // Liste des chaînes ouverte : le programme en cours d'une ligne s'affiche dès que le guide de sa chaîne arrive
+            foreach (var c in panelChannels)
+                if (c.Channel.Id == channelId) ApplyProgramme(c);
+            if (current != null && current.IsLive && current.Ref.Id == channelId && overlay != Overlay.Hidden) UpdateLiveInfo();
         }
 
         void UpdateVodInfo()
@@ -1008,6 +1033,8 @@ namespace FluxTV.Views
             request.ChannelIndex = index;
             // Historique : seulement après une dizaine de secondes de lecture (OnTick)
             Start(pi);
+            // Zap pendant que la liste des chaînes est ouverte (touches multimédia) : la chaîne en cours y reste signalée
+            MarkPlayingChannel();
             ShowOverlay(Overlay.Banner);
         }
 
@@ -1118,31 +1145,57 @@ namespace FluxTV.Views
             HideOverlay();
             HideError();
             PanelTitle.Text = Tr.T("Chaînes", "Channels");
+            PanelAcceptHint.Text = Tr.T("Regarder", "Watch");
+            PanelFavoriteHint.Visibility = Visibility.Visible;
             panelChannels = request.Channels.Select(ch =>
             {
-                var now = app.NowNext(ch).Now;
-                return new ChannelItem(ch)
+                var c = new ChannelItem(ch)
                 {
                     IsFavorite = app.Library.IsFavorite(ch.Id),
-                    NowTitle = now?.Title,
-                    Progress = now?.Progress(DateTimeOffset.UtcNow) ?? 0,
+                    IsPlaying = IsCurrentChannel(ch),
                 };
+                ApplyProgramme(c);
+                return c;
             }).ToList();
+            panelRefreshedAt = DateTime.UtcNow;
             PanelChannels.ItemsSource = panelChannels;
             PanelChannels.Visibility = Visibility.Visible;
             PanelOptions.Visibility = Visibility.Collapsed;
             SidePanel.Visibility = Visibility.Visible;
-            var target = request.ChannelIndex >= 0 && request.ChannelIndex < panelChannels.Count ? panelChannels[request.ChannelIndex] : panelChannels.FirstOrDefault();
+            var target = request.ChannelIndex >= 0 && request.ChannelIndex < panelChannels.Count
+                ? panelChannels[request.ChannelIndex]
+                : panelChannels.FirstOrDefault(c => c.IsPlaying) ?? panelChannels.FirstOrDefault();
             _ = Tv.FocusItemAsync(PanelChannels, target);
+        }
+
+        /// <summary>Chaîne en cours de lecture (signalée dans la liste des chaînes, distincte du focus).</summary>
+        bool IsCurrentChannel(LiveChannel ch) => ch != null && current != null && current.IsLive && ch.Id == current.Ref.Id;
+
+        void MarkPlayingChannel()
+        {
+            foreach (var c in panelChannels) c.IsPlaying = IsCurrentChannel(c.Channel);
+        }
+
+        /// <summary>Programme en cours d'une ligne de la liste des chaînes (titre et avancement).</summary>
+        void ApplyProgramme(ChannelItem c)
+        {
+            var now = app.NowNext(c.Channel).Now;
+            c.NowTitle = now?.Title;
+            c.Progress = now?.Progress(DateTimeOffset.UtcNow) ?? 0;
+        }
+
+        void RefreshPanelProgrammes()
+        {
+            panelRefreshedAt = DateTime.UtcNow;
+            foreach (var c in panelChannels) ApplyProgramme(c);
         }
 
         void OnPanelChannelRealized(ListViewBase sender, ContainerContentChangingEventArgs args)
         {
             if (args.InRecycleQueue || !(args.Item is ChannelItem c)) return;
+            // Guide demandé à l'affichage de la ligne ; la ligne se met à jour à son arrivée (OnProgrammes)
             app.RequestProgrammes(c.Channel);
-            var now = app.NowNext(c.Channel).Now;
-            c.NowTitle = now?.Title;
-            c.Progress = now?.Progress(DateTimeOffset.UtcNow) ?? 0;
+            ApplyProgramme(c);
         }
 
         void OnPanelChannel(object sender, ItemClickEventArgs e)
@@ -1150,14 +1203,27 @@ namespace FluxTV.Views
             if (!(e.ClickedItem is ChannelItem c)) return;
             var index = request.Channels.IndexOf(c.Channel);
             ClosePanel();
-            if (index >= 0 && index != request.ChannelIndex) ZapTo(index);
+            // La chaîne en cours (signalée dans la liste) n'est pas relancée, sauf pour un nouvel essai après une erreur
+            if (index >= 0 && index != request.ChannelIndex && !c.IsPlaying) ZapTo(index);
             else if (failedShown) Start(current);
+        }
+
+        /// <summary>Ⓨ (ou ☰) sur une ligne de la liste des chaînes : favori ajouté ou retiré, comme dans le Direct.</summary>
+        void TogglePanelFavorite(ChannelItem c)
+        {
+            var ch = c.Channel;
+            app.ToggleFavorite(ch.Ref(app.CategoryName(ch.CategoryId)));
+            var fav = app.Library.IsFavorite(ch.Id);
+            foreach (var x in panelChannels)
+                if (x.Channel.Id == ch.Id) x.IsFavorite = fav;
         }
 
         void OpenOptions()
         {
             HideOverlay();
             PanelTitle.Text = Tr.T("Audio, sous-titres, image", "Audio, subtitles, picture");
+            PanelAcceptHint.Text = Tr.T("Choisir", "Select");
+            PanelFavoriteHint.Visibility = Visibility.Collapsed;
             AudioList.ItemsSource = AudioOptions();
             SubtitleList.ItemsSource = SubtitleOptions();
             ImageList.ItemsSource = ImageOptions();
@@ -1241,8 +1307,8 @@ namespace FluxTV.Views
             var s = Video.Stretch;
             return new List<OptionItem>
             {
-                new OptionItem { Title = Tr.T("Adapter à l'écran", "Fit to screen"), Detail = Tr.T("Image entière", "Whole picture"), Index = (int)Stretch.Uniform, IsCurrent = s == Stretch.Uniform },
-                new OptionItem { Title = Tr.T("Remplir l'écran", "Fill screen"), Detail = Tr.T("Sans bandes noires, bords coupés", "No black bars, edges cropped"), Index = (int)Stretch.UniformToFill, IsCurrent = s == Stretch.UniformToFill },
+                new OptionItem { Title = Tr.T("Adapter à l’écran", "Fit to screen"), Detail = Tr.T("Image entière", "Whole picture"), Index = (int)Stretch.Uniform, IsCurrent = s == Stretch.Uniform },
+                new OptionItem { Title = Tr.T("Remplir l’écran", "Fill screen"), Detail = Tr.T("Sans bandes noires, bords coupés", "No black bars, edges cropped"), Index = (int)Stretch.UniformToFill, IsCurrent = s == Stretch.UniformToFill },
                 new OptionItem { Title = Tr.T("Étirer", "Stretch"), Detail = Tr.T("Image déformée", "Distorted picture"), Index = (int)Stretch.Fill, IsCurrent = s == Stretch.Fill },
             };
         }
@@ -1318,8 +1384,19 @@ namespace FluxTV.Views
             var k = e.Key;
             lastInteraction = DateTime.UtcNow;
             if (k == Windows.System.VirtualKey.GamepadB || k == Windows.System.VirtualKey.Escape) return;
-            if (SidePanel.Visibility == Visibility.Visible || ErrorPanel.Visibility == Visibility.Visible
-                || UpNext.Visibility == Visibility.Visible || current == null)
+            if (SidePanel.Visibility == Visibility.Visible)
+            {
+                // Liste des chaînes : Ⓨ (ou ☰) met la chaîne choisie en favori ou l'en retire, comme dans le Direct
+                if (PanelChannels.Visibility == Visibility.Visible && (Keys.IsFavorite(k) || Keys.IsMenu(k))
+                    && Tv.FocusedItem(PanelChannels) is ChannelItem row)
+                {
+                    e.Handled = true;
+                    // Touche maintenue : une seule action, pas une rafale
+                    if (!e.KeyStatus.WasKeyDown) TogglePanelFavorite(row);
+                }
+                return;
+            }
+            if (ErrorPanel.Visibility == Visibility.Visible || UpNext.Visibility == Visibility.Visible || current == null)
                 return;
             var live = current.IsLive;
 

@@ -5,7 +5,10 @@
     xmlns:ui="using:FluxTV.UI"
     IsTabStop="False">
 
-    <!-- Rangée de l'accueil ou de la recherche : titre puis cartes qui défilent à l'horizontale -->
+    <!-- Rangée de l'accueil ou de la recherche : titre puis cartes qui défilent à l'horizontale.
+         Marges intérieures de 16 en haut et en bas : l'anneau de la carte focalisée (agrandie) n'est jamais rogné.
+         Défilement (TvScroll) : titre de la rangée gardé en vue au-dessus (66), anneau gardé hors de la bande
+         de sécurité de la télé en bas (44 : 14 d'anneau + 27 + marge). -->
     <StackPanel>
         <StackPanel Orientation="Horizontal" Margin="0,18,0,0">
             <TextBlock x:Name="Header" Style="{StaticResource SectionText}" />
@@ -15,8 +18,8 @@
                   Style="{StaticResource RowListStyle}"
                   ItemContainerStyle="{StaticResource CardItemStyle}"
                   Margin="-14,0,0,0"
-                  Padding="14,12,48,14"
-                  ui:TvScroll.Margins="24,62,72,24"
+                  Padding="14,16,48,16"
+                  ui:TvScroll.Margins="24,66,72,44"
                   ItemClick="OnItemClick"
                   KeyDown="OnKeyDown"
                   ContainerContentChanging="OnContainerChanging" />

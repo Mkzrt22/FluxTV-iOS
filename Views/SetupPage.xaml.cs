@@ -133,7 +133,7 @@ namespace FluxTV.Views
                           ?? new XtreamAccount(ServerBox.Text, UserBox.Text, PassBox.Password);
             if (!account.IsComplete)
             {
-                ShowError(Tr.T("Remplis le serveur, l'identifiant et le mot de passe.", "Fill in the server, username and password."));
+                ShowError(Tr.T("Remplis le serveur, l’identifiant et le mot de passe.", "Fill in the server, username and password."));
                 return;
             }
             await ConnectAsync(Source.Xtream(account), XtreamConnect);
@@ -144,7 +144,7 @@ namespace FluxTV.Views
             var url = (PlaylistBox.Text ?? "").Trim();
             if (url.Length == 0)
             {
-                ShowError(Tr.T("Indique l'adresse de la playlist.", "Enter the playlist URL."));
+                ShowError(Tr.T("Indique l’adresse de la playlist.", "Enter the playlist URL."));
                 return;
             }
             if (!url.StartsWith("http://", StringComparison.OrdinalIgnoreCase) && !url.StartsWith("https://", StringComparison.OrdinalIgnoreCase))
@@ -256,8 +256,8 @@ namespace FluxTV.Views
 
         void ShowPhoneHint()
         {
-            PhoneHint.Text = Tr.T("Le téléphone n'arrive pas à ouvrir la page\u00A0? Vérifie qu'il est sur le même Wi-Fi que la console, et pas en 4G ou 5G.",
-                                  "Your phone can't open the page? Make sure it's on the same Wi-Fi as the console, not on 4G or 5G.")
+            PhoneHint.Text = Tr.T("Le téléphone n’arrive pas à ouvrir la page\u00A0? Vérifie qu’il est sur le même Wi-Fi que la console, et pas en 4G ou 5G.",
+                                  "Your phone can’t open the page? Make sure it’s on the same Wi-Fi as the console, not on 4G or 5G.")
                              + (Device.IsXbox ? "" : " " + Tr.T("Sur PC, le réseau Wi-Fi doit aussi être «\u00A0Privé\u00A0» dans les paramètres de Windows.",
                                                                 "On a PC, the Wi-Fi network must also be set to “Private” in Windows settings."));
             PhoneHint.Visibility = Visibility.Visible;
@@ -350,15 +350,15 @@ namespace FluxTV.Views
                     PhoneStatus.Text = message + " " + Tr.T("Tu peux corriger sur ton téléphone.", "You can fix it on your phone.");
                     break;
                 case PhoneStep.NoNetwork:
-                    PhoneStatus.Text = Tr.T("Ta console n'est connectée à aucun réseau local. Branche-la en Wi-Fi ou par câble, puis réessaie.",
-                                            "Your console isn't connected to a local network. Connect it with Wi-Fi or a cable, then try again.");
+                    PhoneStatus.Text = Tr.T("Ta console n’est connectée à aucun réseau local. Branche-la en Wi-Fi ou par câble, puis réessaie.",
+                                            "Your console isn’t connected to a local network. Connect it with Wi-Fi or a cable, then try again.");
                     break;
                 case PhoneStep.CannotOpen:
-                    PhoneStatus.Text = Tr.T("La console n'a pas pu ouvrir la page pour le téléphone. Réessaie, ou ajoute ta source avec la manette.",
-                                            "The console couldn't open the page for your phone. Try again, or add your source with the controller.");
+                    PhoneStatus.Text = Tr.T("La console n’a pas pu ouvrir la page pour le téléphone. Réessaie, ou ajoute ta source avec la manette.",
+                                            "The console couldn’t open the page for your phone. Try again, or add your source with the controller.");
                     break;
                 case PhoneStep.TooManyAttempts:
-                    PhoneStatus.Text = Tr.T("Page fermée\u00A0: trop d'essais avec un mauvais code. Affiche un nouveau QR code pour recommencer.",
+                    PhoneStatus.Text = Tr.T("Page fermée\u00A0: trop d’essais avec un mauvais code. Affiche un nouveau QR code pour recommencer.",
                                             "Page closed: too many tries with a wrong code. Show a new QR code to start again.");
                     break;
                 case PhoneStep.Expired:

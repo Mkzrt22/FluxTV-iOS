@@ -7,14 +7,25 @@
     Background="Transparent">
 
     <Grid>
+        <!-- Image de la série en fond, sous le menu aussi ; une affiche verticale n'y est pas étirée -->
         <Grid Margin="-112,0,0,0" IsHitTestVisible="False">
             <ui:RemoteImage x:Name="Backdrop" DecodeWidth="960" Glyph="" Opacity="0.85" />
-            <Rectangle Fill="{StaticResource ShadeLeft}" />
+            <!-- Voile plus couvrant à gauche, comme sur la fiche d'un film -->
+            <Rectangle>
+                <Rectangle.Fill>
+                    <LinearGradientBrush StartPoint="0,0" EndPoint="1,0">
+                        <GradientStop Color="#F2080818" Offset="0" />
+                        <GradientStop Color="#E0080818" Offset="0.55" />
+                        <GradientStop Color="#00080818" Offset="1" />
+                    </LinearGradientBrush>
+                </Rectangle.Fill>
+            </Rectangle>
             <Rectangle Fill="{StaticResource ShadeBottomStrong}" VerticalAlignment="Bottom" Height="330" />
             <Rectangle Fill="{StaticResource ShadeTop}" VerticalAlignment="Top" Height="110" />
         </Grid>
 
-        <ScrollViewer x:Name="Scroller" Margin="-20,0,0,0" VerticalScrollBarVisibility="Hidden" HorizontalScrollMode="Disabled"
+        <!-- Le défilement s'arrête 32 epx au-dessus du bas : l'épisode focalisé reste au-dessus des aides manette -->
+        <ScrollViewer x:Name="Scroller" Margin="-20,0,0,32" VerticalScrollBarVisibility="Hidden" HorizontalScrollMode="Disabled"
                       HorizontalScrollBarVisibility="Disabled" IsVerticalRailEnabled="False" ZoomMode="Disabled" IsTabStop="False">
             <StackPanel Padding="20,27,0,30">
                 <Grid Margin="0,0,48,0">
@@ -22,7 +33,7 @@
                         <ColumnDefinition Width="*" />
                         <ColumnDefinition Width="Auto" />
                     </Grid.ColumnDefinitions>
-                    <StackPanel HorizontalAlignment="Left" MaxWidth="520" Margin="0,10,28,0">
+                    <StackPanel HorizontalAlignment="Left" VerticalAlignment="Center" MaxWidth="520" Margin="0,0,28,0">
                         <TextBlock Text="{ui:T Fr='SÉRIE', En='SERIES'}" Style="{StaticResource EyebrowText}" />
                         <TextBlock x:Name="TitleText" Style="{StaticResource DisplayText}" Margin="0,8,0,0" />
                         <TextBlock x:Name="MetaText" Style="{StaticResource DimText}" Margin="0,8,0,0" TextWrapping="WrapWholeWords" MaxLines="2" />
@@ -41,10 +52,11 @@
                             </Button>
                         </StackPanel>
                     </StackPanel>
-                    <Grid Grid.Column="1" Width="140" Height="210" VerticalAlignment="Top" Margin="0,6,0,0">
-                        <Border CornerRadius="14" Background="{StaticResource Surface2Brush}" />
-                        <ui:RemoteImage x:Name="Poster" Radius="14" DecodeWidth="140" Glyph="&#xE8F1;" />
-                        <Border CornerRadius="14" BorderBrush="{StaticResource StrokeBrush}" BorderThickness="1" />
+                    <!-- Affiche : même taille que sur la fiche d'un film, centrée sur le texte -->
+                    <Grid Grid.Column="1" Width="176" Height="264" VerticalAlignment="Center">
+                        <Border CornerRadius="16" Background="{StaticResource Surface2Brush}" />
+                        <ui:RemoteImage x:Name="Poster" Radius="16" DecodeWidth="176" Glyph="&#xE8F1;" />
+                        <Border CornerRadius="16" BorderBrush="{StaticResource StrokeBrush}" BorderThickness="1" />
                     </Grid>
                 </Grid>
 
@@ -70,18 +82,35 @@
                 <!-- Saisons -->
                 <ListView x:Name="Seasons" Style="{StaticResource RowListStyle}" ItemContainerStyle="{StaticResource ChipItemStyle}"
                           ItemTemplate="{StaticResource SeasonTemplate}" ItemClick="OnSeasonClick" GotFocus="OnSeasonFocus"
-                          Margin="-8,16,0,0" Padding="8,6,48,6" ui:TvScroll.Margins="16,20,72,8" Visibility="Collapsed" />
+                          Margin="-8,16,0,0" Padding="8,6,48,6" ui:TvScroll.Margins="16,20,72,44" Visibility="Collapsed" />
 
-                <!-- Épisodes de la saison -->
-                <StackPanel x:Name="EpisodesHeader" Orientation="Horizontal" Margin="0,10,0,0" Visibility="Collapsed">
+                <!-- Épisodes de la saison : bien détachés des boutons au-dessus -->
+                <StackPanel x:Name="EpisodesHeader" Orientation="Horizontal" Margin="0,28,0,0" Visibility="Collapsed">
                     <TextBlock x:Name="SeasonTitle" Style="{StaticResource SectionText}" />
                     <TextBlock x:Name="SeasonCount" Style="{StaticResource FaintText}" VerticalAlignment="Bottom" Margin="10,0,0,2" />
-                    <ui:Hint Key="Y" Text="{ui:T Fr='Vu / non vu', En='Watched / unwatched'}" Margin="22,0,0,0" />
                 </StackPanel>
+                <!-- Anneau du focus gardé hors de la bande de sécurité en bas (44), comme les rangées de l'accueil -->
                 <ListView x:Name="Episodes" Style="{StaticResource RowListStyle}" ItemContainerStyle="{StaticResource CardItemStyle}"
                           ItemTemplate="{StaticResource EpisodeTemplate}" ItemClick="OnEpisodeClick" KeyDown="OnEpisodeKeyDown"
-                          Margin="-14,0,0,0" Padding="14,12,48,14" ui:TvScroll.Margins="24,60,72,24" Visibility="Collapsed" />
+                          Margin="-14,0,0,0" Padding="14,12,48,14" ui:TvScroll.Margins="24,60,72,44" Visibility="Collapsed" />
             </StackPanel>
         </ScrollViewer>
+
+        <!-- Aides manette, en bas à gauche comme partout ; le bas de l'écran s'assombrit sous elles -->
+        <Rectangle Height="60" VerticalAlignment="Bottom" Margin="-20,0,0,0" IsHitTestVisible="False">
+            <Rectangle.Fill>
+                <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
+                    <GradientStop Color="#0004040D" Offset="0" />
+                    <GradientStop Color="#D904040D" Offset="0.2" />
+                    <GradientStop Color="#F804040D" Offset="0.47" />
+                    <GradientStop Color="#F804040D" Offset="1" />
+                </LinearGradientBrush>
+            </Rectangle.Fill>
+        </Rectangle>
+        <StackPanel Orientation="Horizontal" HorizontalAlignment="Left" VerticalAlignment="Bottom" Margin="0,0,0,32" IsHitTestVisible="False">
+            <ui:Hint x:Name="OpenHint" Key="A" Text="{ui:T Fr='Lecture', En='Play'}" />
+            <ui:Hint x:Name="WatchedHint" Key="Y" Text="{ui:T Fr='Vu / non vu', En='Watched / unwatched'}" Visibility="Collapsed" />
+            <ui:Hint Key="B" Text="{ui:T Fr='Retour', En='Back'}" />
+        </StackPanel>
     </Grid>
 </local:TvPage>

@@ -7,15 +7,28 @@
     Background="Transparent">
 
     <Grid>
-        <!-- Image du film en fond, sous le menu aussi -->
+        <!-- Image du film en fond, sous le menu aussi ; une affiche verticale n'y est pas étirée -->
         <Grid Margin="-112,0,0,0" IsHitTestVisible="False">
             <ui:RemoteImage x:Name="Backdrop" DecodeWidth="960" Glyph="" Opacity="0.9" />
-            <Rectangle Fill="{StaticResource ShadeLeft}" />
+            <!-- Voile plus couvrant à gauche : le résumé reste lisible même sur une image claire -->
+            <Rectangle>
+                <Rectangle.Fill>
+                    <LinearGradientBrush StartPoint="0,0" EndPoint="1,0">
+                        <GradientStop Color="#F2080818" Offset="0" />
+                        <GradientStop Color="#E0080818" Offset="0.55" />
+                        <GradientStop Color="#00080818" Offset="1" />
+                    </LinearGradientBrush>
+                </Rectangle.Fill>
+            </Rectangle>
             <Rectangle Fill="{StaticResource ShadeBottomStrong}" VerticalAlignment="Bottom" Height="240" />
             <Rectangle Fill="{StaticResource ShadeTop}" VerticalAlignment="Top" Height="110" />
         </Grid>
 
-        <Grid Margin="0,27,48,27">
+        <Grid Margin="0,27,48,32">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="*" />
+                <RowDefinition Height="Auto" />
+            </Grid.RowDefinitions>
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="*" />
                 <ColumnDefinition Width="Auto" />
@@ -27,7 +40,7 @@
                 <TextBlock x:Name="MetaText" Style="{StaticResource DimText}" Margin="0,8,0,0" TextWrapping="WrapWholeWords" MaxLines="2" />
                 <StackPanel x:Name="BadgePanel" Orientation="Horizontal" Margin="0,10,0,0" />
                 <TextBlock x:Name="PlotText" Style="{StaticResource BodyText}" MaxLines="5" Margin="0,14,0,0" />
-                <TextBlock x:Name="CreditsText" Style="{StaticResource FaintText}" TextWrapping="WrapWholeWords" MaxLines="3"
+                <TextBlock x:Name="CreditsText" Style="{StaticResource FaintText}" TextWrapping="WrapWholeWords" MaxLines="2"
                            LineHeight="17" Margin="0,10,0,0" />
                 <ProgressRing x:Name="InfoRing" Width="22" Height="22" HorizontalAlignment="Left" Margin="0,12,0,0"
                               Foreground="{StaticResource AccentBrightBrush}" />
@@ -57,14 +70,20 @@
                         <TextBlock x:Name="WatchedGlyph" Text="&#xE73E;" Style="{StaticResource IconText}" />
                     </Button>
                 </StackPanel>
-                <TextBlock x:Name="ActionHint" Style="{StaticResource FaintText}" Margin="2,10,0,0" />
             </StackPanel>
 
             <Grid Grid.Column="1" Width="176" Height="264" VerticalAlignment="Center">
-                <Border CornerRadius="14" Background="{StaticResource Surface2Brush}" />
-                <ui:RemoteImage x:Name="Poster" Radius="14" DecodeWidth="176" Glyph="&#xE8B2;" />
-                <Border CornerRadius="14" BorderBrush="{StaticResource StrokeBrush}" BorderThickness="1" />
+                <Border CornerRadius="16" Background="{StaticResource Surface2Brush}" />
+                <ui:RemoteImage x:Name="Poster" Radius="16" DecodeWidth="176" Glyph="&#xE8B2;" />
+                <Border CornerRadius="16" BorderBrush="{StaticResource StrokeBrush}" BorderThickness="1" />
             </Grid>
+
+            <!-- Aides manette, en bas à gauche comme partout : Ⓐ dit ce que fait le bouton sous le focus (les boutons
+                 ronds Favori et Vu n'ont pas de libellé) -->
+            <StackPanel Grid.Row="1" Grid.ColumnSpan="2" Orientation="Horizontal" Margin="0,10,0,0" IsHitTestVisible="False">
+                <ui:Hint x:Name="OpenHint" Key="A" Text="{ui:T Fr='Lecture', En='Play'}" />
+                <ui:Hint Key="B" Text="{ui:T Fr='Retour', En='Back'}" />
+            </StackPanel>
         </Grid>
     </Grid>
 </local:TvPage>

@@ -10,14 +10,14 @@ namespace FluxTV.UI
     /// </summary>
     public static class Accent
     {
-        // Pinceau de la charte, couleur indigo, couleur or
+        // Pinceau de la charte, couleur indigo, couleur or. Le liseré d'un champ focalisé (TextControlBorderBrushFocused)
+        // n'en fait plus partie : il reste blanc dans les deux thèmes, comme tout focus de l'app.
         static readonly (string Key, uint Indigo, uint Gold)[] Brushes =
         {
             ("AccentBrush", 0xFF5B5CF0, 0xFFE0A126),
             ("AccentBrightBrush", 0xFF8E97FF, 0xFFFCD34D),
             ("AccentSoftBrush", 0x2E5B5CF0, 0x2ED4950F),
             ("VioletBrush", 0xFF9B4DEB, 0xFFF59E0B),
-            ("TextControlBorderBrushFocused", 0xFF8E97FF, 0xFFFCD34D),
             ("TextControlSelectionHighlightColor", 0xFF5B5CF0, 0xFFD4950F),
             ("ToggleSwitchFillOn", 0xFF5B5CF0, 0xFFD4950F),
             ("ToggleSwitchFillOnPointerOver", 0xFF7476F3, 0xFFE0A126),
@@ -25,8 +25,9 @@ namespace FluxTV.UI
             ("ProgressRingForegroundThemeBrush", 0xFF8E97FF, 0xFFFCD34D),
         };
 
-        // Dégradé des boutons principaux : indigo → violet, ou or → ambre (texte blanc lisible dessus)
-        static readonly (uint Indigo, uint Gold)[] Gradient = { (0xFF5B5CF0, 0xFFD4950F), (0xFF9B4DEB, 0xFFB45309) };
+        // Dégradé des boutons principaux : indigo → violet, ou or foncé → bronze. Texte blanc dessus : 5,0 → 4,5:1 en indigo,
+        // 5,0 → 7,0:1 en or (l'ancien or clair #D4950F ne donnait que 2,6:1) ; teintes 35° → 32°, accordées aux accents dorés.
+        static readonly (uint Indigo, uint Gold)[] Gradient = { (0xFF5B5CF0, 0xFFA16007), (0xFF9B4DEB, 0xFF864A06) };
 
         /// <summary>Accent doré à l'écran.</summary>
         public static bool Gold { get; private set; }

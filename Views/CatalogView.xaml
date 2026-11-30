@@ -5,37 +5,44 @@
     xmlns:ui="using:FluxTV.UI"
     IsTabStop="False">
 
-    <Grid Margin="0,27,0,0">
+    <Grid Margin="0,27,0,32">
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto" />
             <RowDefinition Height="*" />
+            <RowDefinition Height="Auto" />
         </Grid.RowDefinitions>
+        <!-- Catégories : même largeur que sur la page du direct (noms sur 2 lignes au plus) -->
         <Grid.ColumnDefinitions>
-            <ColumnDefinition Width="186" />
+            <ColumnDefinition Width="210" />
             <ColumnDefinition Width="14" />
             <ColumnDefinition Width="*" />
         </Grid.ColumnDefinitions>
 
-        <!-- En-tête : titre, nombre, tri, aides -->
+        <!-- En-tête : titre, puis la catégorie et son nombre, ou l'affiche sous le focus (titre entier, année, note) ; tri -->
         <Grid Grid.ColumnSpan="3" Margin="0,0,48,10">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
             <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                 <TextBlock x:Name="TitleText" Style="{StaticResource TitleText}" />
                 <TextBlock x:Name="CountText" Style="{StaticResource FaintText}" VerticalAlignment="Bottom" Margin="12,0,0,3" />
+                <StackPanel x:Name="FocusPanel" Orientation="Horizontal" VerticalAlignment="Bottom" Margin="14,0,0,2" Visibility="Collapsed">
+                    <TextBlock x:Name="FocusTitle" Style="{StaticResource LabelText}" MaxWidth="400" />
+                    <TextBlock x:Name="FocusDetail" Style="{StaticResource FaintText}" VerticalAlignment="Bottom" Margin="10,0,0,1" />
+                </StackPanel>
             </StackPanel>
-            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
-                <ui:Hint Key="Y" Text="{ui:T Fr='Favori', En='Favorite'}" />
-                <Button x:Name="SortButton" Style="{StaticResource ChipButton}" Click="OnSort" Margin="6,0,0,0">
-                    <StackPanel Orientation="Horizontal">
-                        <TextBlock Text="&#xE8CB;" Style="{StaticResource IconText}" FontSize="13" Foreground="{StaticResource AccentBrightBrush}" />
-                        <TextBlock x:Name="SortText" Margin="8,0,0,0" VerticalAlignment="Center" />
-                    </StackPanel>
-                </Button>
-            </StackPanel>
+            <Button x:Name="SortButton" Grid.Column="1" Style="{StaticResource ChipButton}" Click="OnSort" Margin="14,0,0,0">
+                <StackPanel Orientation="Horizontal">
+                    <TextBlock Text="&#xE8CB;" Style="{StaticResource IconText}" FontSize="13" Foreground="{StaticResource AccentBrightBrush}" />
+                    <TextBlock x:Name="SortText" Margin="8,0,0,0" VerticalAlignment="Center" />
+                </StackPanel>
+            </Button>
         </Grid>
 
         <ListView x:Name="Categories" Grid.Row="1" Style="{StaticResource ColumnListStyle}"
                   ItemContainerStyle="{StaticResource RowItemStyle}" ItemTemplate="{StaticResource CategoryTemplate}"
-                  ItemClick="OnCategoryClick" GotFocus="OnCategoryFocus" Margin="-4,0,0,22" Padding="4,2,4,2"
+                  ItemClick="OnCategoryClick" GotFocus="OnCategoryFocus" Margin="-4,0,0,4" Padding="4,2,4,2"
                   ui:TvScroll.Margins="0,30,0,30" />
 
         <GridView x:Name="PosterGrid" Grid.Row="1" Grid.Column="2" Style="{StaticResource CatalogGridStyle}"
@@ -52,6 +59,13 @@
                        Margin="0,6,0,0" MaxLines="4" />
             <Button x:Name="RetryButton" Style="{StaticResource PrimaryButton}" HorizontalAlignment="Center" Margin="0,16,0,0"
                     Click="OnRetry" Visibility="Collapsed" Content="{ui:T Fr='Réessayer', En='Retry'}" />
+        </StackPanel>
+
+        <!-- Aides manette, en bas à gauche comme partout -->
+        <StackPanel Grid.Row="2" Grid.ColumnSpan="3" Orientation="Horizontal" Margin="0,10,48,0" IsHitTestVisible="False">
+            <ui:Hint x:Name="OpenHint" Key="A" Text="{ui:T Fr='Ouvrir', En='Open'}" />
+            <ui:Hint x:Name="FavoriteHint" Key="Y" Text="{ui:T Fr='Favori', En='Favorite'}" />
+            <ui:Hint Key="B" Text="Menu" />
         </StackPanel>
     </Grid>
 </UserControl>

@@ -115,7 +115,7 @@ namespace FluxTV.UI
         public Brush ChipBrush => isCurrent ? Palette.AccentSoft : Palette.Glass;
     }
 
-    /// <summary>Chaîne de la liste du direct, avec son programme en cours.</summary>
+    /// <summary>Chaîne de la liste du direct ou du panneau des chaînes du lecteur, avec son programme en cours.</summary>
     public sealed class ChannelItem : Bindable
     {
         public LiveChannel Channel { get; }
@@ -141,6 +141,20 @@ namespace FluxTV.UI
 
         bool isFavorite;
         public bool IsFavorite { get => isFavorite; set => Set(ref isFavorite, value); }
+
+        bool isPlaying;
+        /// <summary>
+        /// Chaîne en cours de lecture (panneau des chaînes du lecteur) : la ligne montre un ▷ d'accent à la place du
+        /// numéro et un logo cerclé d'accent, distincts du liseré blanc du focus.
+        /// </summary>
+        public bool IsPlaying
+        {
+            get => isPlaying;
+            set { if (Set(ref isPlaying, value)) Notify(nameof(ShowsNumber)); }
+        }
+
+        /// <summary>Numéro affiché dans la ligne (remplacé par l'indicateur de lecture sur la chaîne en cours).</summary>
+        public bool ShowsNumber => !isPlaying;
     }
 
     /// <summary>Épisode d'une série.</summary>

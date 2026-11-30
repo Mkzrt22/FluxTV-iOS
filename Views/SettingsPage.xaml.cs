@@ -30,6 +30,11 @@ namespace FluxTV.Views
             var english = Lang.Current == Lang.En;
             FrenchMark.Visibility = english ? Visibility.Collapsed : Visibility.Visible;
             EnglishMark.Visibility = english ? Visibility.Visible : Visibility.Collapsed;
+            // Langue choisie visible de loin : pastille teintée et liserée d'accent, en plus de la coche
+            var chosen = english ? EnglishButton : FrenchButton;
+            chosen.Background = Palette.AccentSoft;
+            chosen.BorderBrush = Palette.AccentBright;
+            chosen.BorderThickness = new Thickness(1.5);
             app.AccountChanged += () => { if (IsLoaded) Fill(); };
             app.SourceChanged += () => { if (IsLoaded) Fill(); };
             Loaded += (s, e) =>
@@ -80,9 +85,11 @@ namespace FluxTV.Views
             Credits.Visibility = show ? Visibility.Visible : Visibility.Collapsed;
             CreditsLabel.Text = show ? Tr.T("Masquer les crédits", "Hide credits") : Tr.T("Crédits et licences", "Credits and licenses");
             if (!show) return;
-            // Après le défilement dû au focus : les crédits remontent en entier dans l'écran
+            // Après le défilement dû au focus : la page descend tout en bas, les crédits et le bas de leur carte
+            // entiers à l'écran (pas collés au bord)
             await Task.Delay(200);
-            Credits.StartBringIntoView(new BringIntoViewOptions { VerticalAlignmentRatio = 1, AnimationDesired = true });
+            Scroller.UpdateLayout();
+            Scroller.ChangeView(null, Scroller.ScrollableHeight, null);
         }
 
         /// <summary>Captures automatiques : crédits affichés.</summary>
@@ -107,11 +114,11 @@ namespace FluxTV.Views
         async void FillSupport()
         {
             var owned = Support.Owned;
-            SupportTitle.Text = owned ? Tr.T("Merci pour ton soutien !", "Thank you for your support!") : Tr.T("Pack Soutien", "Supporter Pack");
+            SupportTitle.Text = owned ? Tr.T("Merci pour ton soutien\u00A0!", "Thank you for your support!") : Tr.T("Pack Soutien", "Supporter Pack");
             SupportText.Text = owned
-                ? Tr.T("Le thème Or et le badge Soutien sont à toi, pour toujours, sur toutes tes consoles et tous tes PC.",
-                    "The Gold theme and the Supporter badge are yours, forever, on all your consoles and PCs.")
-                : Tr.T("FluxTV est gratuit et le restera. Si l'app te plaît, le Pack Soutien aide à la faire vivre. En remerciement, il débloque le thème Or et le badge Soutien.",
+                ? Tr.T("Le thème Or et le badge Soutien sont à toi, pour toujours, sur toutes tes consoles et tous\u00A0tes\u00A0PC.",
+                    "The Gold theme and the Supporter badge are yours, forever, on all your consoles and\u00A0PCs.")
+                : Tr.T("FluxTV est gratuit et le restera. Si l’app te plaît, le Pack Soutien aide à la faire vivre. En remerciement, il débloque le thème Or et le badge Soutien.",
                     "FluxTV is free and will stay free. If you enjoy the app, the Supporter Pack helps keep it going. As a thank-you, it unlocks the Gold theme and the Supporter badge.");
             SupportButton.Visibility = owned ? Visibility.Collapsed : Visibility.Visible;
             GoldSwitch.Visibility = owned ? Visibility.Visible : Visibility.Collapsed;
@@ -134,17 +141,17 @@ namespace FluxTV.Views
             switch (result)
             {
                 case SupportResult.Done:
-                    app.Toast(Tr.T("Merci ! Le thème Or est activé.", "Thank you! The Gold theme is on."));
+                    app.Toast(Tr.T("Merci\u00A0! Le thème Or est activé.", "Thank you! The Gold theme is on."));
                     GoldSwitch.Focus(FocusState.Keyboard);
                     break;
                 case SupportResult.Network:
-                    app.Toast(Tr.T("Pas de connexion au Microsoft Store. Réessaie dans un instant.", "Can't reach the Microsoft Store. Try again in a moment."));
+                    app.Toast(Tr.T("Pas de connexion au Microsoft Store. Réessaie dans un instant.", "Can’t reach the Microsoft Store. Try again in a moment."));
                     break;
                 case SupportResult.Unavailable:
-                    app.Toast(Tr.T("Le Pack Soutien n'est pas disponible pour le moment.", "The Supporter Pack isn't available right now."));
+                    app.Toast(Tr.T("Le Pack Soutien n’est pas disponible pour le moment.", "The Supporter Pack isn’t available right now."));
                     break;
                 case SupportResult.Error:
-                    app.Toast(Tr.T("L'achat n'a pas abouti. Réessaie plus tard.", "The purchase didn't go through. Try again later."));
+                    app.Toast(Tr.T("L’achat n’a pas abouti. Réessaie plus tard.", "The purchase didn’t go through. Try again later."));
                     break;
             }
         }
@@ -185,18 +192,18 @@ namespace FluxTV.Views
                     case SourceKind.Xtream:
                         SourceGlyph.Text = "";
                         SourceTitle.Text = ReferenceEquals(s, app.Embedded) || s.Equals(app.Embedded) ? Tr.T("Mon compte", "My account") : Tr.T("Compte Xtream", "Xtream account");
-                        SourceDetail.Text = Tr.T("Serveur : ", "Server: ") + s.DisplayName;
+                        SourceDetail.Text = Tr.T("Serveur\u00A0: ", "Server: ") + s.DisplayName;
                         break;
                     case SourceKind.Playlist:
                         SourceGlyph.Text = "";
                         SourceTitle.Text = Tr.T("Playlist M3U", "M3U playlist");
-                        SourceDetail.Text = Tr.T("Adresse : ", "Address: ") + s.DisplayName
+                        SourceDetail.Text = Tr.T("Adresse\u00A0: ", "Address: ") + s.DisplayName
                             + (s.EpgUrl == null ? "" : guideError == null ? Tr.T(" · guide TV ajouté", " · TV guide added") : Tr.T(" · guide TV indisponible", " · TV guide unavailable"));
                         break;
                     default:
                         SourceGlyph.Text = "";
                         SourceTitle.Text = Tr.T("Démonstration", "Demo");
-                        SourceDetail.Text = Tr.T("Chaînes et films libres de droits, pour essayer l'app.", "Free-licensed channels and movies, to try the app.");
+                        SourceDetail.Text = Tr.T("Chaînes et films libres de droits, pour essayer l’app.", "Free-licensed channels and movies, to try the app.");
                         break;
                 }
                 AccountDetail.Text = AccountLine();
@@ -226,7 +233,7 @@ namespace FluxTV.Views
             if (a.Expiry is DateTimeOffset exp)
             {
                 var days = a.DaysLeft(DateTimeOffset.UtcNow) ?? 0;
-                parts.Add(Tr.T("Abonnement jusqu'au " + Format.Date(exp) + " (" + days + " j)",
+                parts.Add(Tr.T("Abonnement jusqu’au " + Format.Date(exp) + " (" + days + "\u00A0j)",
                     "Subscription until " + Format.Date(exp) + " (" + days + (days == 1 ? " day" : " days") + " left)"));
             }
             else
@@ -248,11 +255,11 @@ namespace FluxTV.Views
                     break;
                 case "ts":
                     FormatText.Text = "MPEG-TS (ts)";
-                    FormatDetail.Text = Tr.T("À essayer si une chaîne ne démarre pas en HLS.", "Try this if a channel doesn't start in HLS.");
+                    FormatDetail.Text = Tr.T("À essayer si une chaîne ne démarre pas en HLS.", "Try this if a channel doesn’t start in HLS.");
                     break;
                 default:
                     FormatText.Text = Tr.T("Automatique (", "Automatic (") + (app.LiveExtension == "ts" ? "TS" : "HLS") + ")";
-                    FormatDetail.Text = Tr.T("HLS quand le serveur le permet, sinon TS. En cas d'échec, l'autre format est essayé.",
+                    FormatDetail.Text = Tr.T("HLS quand le serveur le permet, sinon TS. En cas d’échec, l’autre format est essayé.",
                         "HLS when the server allows it, otherwise TS. If it fails, the other format is tried.");
                     break;
             }

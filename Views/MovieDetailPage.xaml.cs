@@ -22,19 +22,18 @@ namespace FluxTV.Views
         public MovieDetailPage()
         {
             InitializeComponent();
-            Backdrop.Opened += (img, w, h) => Backdrop.Opacity = h > w * 1.15 ? 0.45 : 0.9;
+            // Pas d'image de fond large : l'affiche verticale n'est pas étirée en fond (tache floue), elle reste à droite
+            Backdrop.Opened += (img, w, h) => Backdrop.Opacity = h > w * 1.15 ? 0 : 0.9;
             Loaded += (s, e) =>
             {
                 app.Library.Changed += Refresh;
                 Refresh();
             };
             Unloaded += (s, e) => app.Library.Changed -= Refresh;
-            PlayButton.GotFocus += (s, e) => ActionHint.Text = "";
-            RestartButton.GotFocus += (s, e) => ActionHint.Text = "";
+            PlayButton.GotFocus += (s, e) => UpdateHint();
+            RestartButton.GotFocus += (s, e) => UpdateHint();
             FavoriteButton.GotFocus += (s, e) => UpdateHint();
             WatchedButton.GotFocus += (s, e) => UpdateHint();
-            FavoriteButton.LostFocus += (s, e) => ActionHint.Text = "";
-            WatchedButton.LostFocus += (s, e) => ActionHint.Text = "";
         }
 
         protected override void OnNavigatedTo(NavigationEventArgs e)
@@ -86,8 +85,8 @@ namespace FluxTV.Views
             PlotText.Text = info?.Plot ?? "";
             PlotText.Visibility = string.IsNullOrWhiteSpace(info?.Plot) ? Visibility.Collapsed : Visibility.Visible;
             var credits = new List<string>();
-            if (!string.IsNullOrWhiteSpace(info?.Director)) credits.Add(Tr.T("Réalisation : ", "Director: ") + info.Director);
-            if (!string.IsNullOrWhiteSpace(info?.Cast)) credits.Add(Tr.T("Avec : ", "Starring: ") + info.Cast);
+            if (!string.IsNullOrWhiteSpace(info?.Director)) credits.Add(Tr.T("Réalisation\u00A0: ", "Director: ") + info.Director);
+            if (!string.IsNullOrWhiteSpace(info?.Cast)) credits.Add(Tr.T("Avec\u00A0: ", "Starring: ") + info.Cast);
             CreditsText.Text = string.Join("\n", credits);
             CreditsText.Visibility = credits.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
 
@@ -141,13 +140,19 @@ namespace FluxTV.Views
             UpdateHint();
         }
 
+        /// <summary>Aide Ⓐ de la barre du bas : ce que fait le bouton sous le focus (Favori et Vu n'ont qu'une icône).</summary>
         void UpdateHint()
         {
+            if (movie == null) return;
             var focused = Windows.UI.Xaml.Input.FocusManager.GetFocusedElement();
             if (ReferenceEquals(focused, FavoriteButton))
-                ActionHint.Text = app.Library.IsFavorite(movie.Id) ? Tr.T("Retirer des favoris", "Remove from favorites") : Tr.T("Ajouter aux favoris", "Add to favorites");
+                OpenHint.Text = app.Library.IsFavorite(movie.Id) ? Tr.T("Retirer des favoris", "Remove from favorites") : Tr.T("Ajouter aux favoris", "Add to favorites");
             else if (ReferenceEquals(focused, WatchedButton))
-                ActionHint.Text = app.Library.IsWatched(movie.Id) ? Tr.T("Marquer comme non vu", "Mark as unwatched") : Tr.T("Marquer comme vu", "Mark as watched");
+                OpenHint.Text = app.Library.IsWatched(movie.Id) ? Tr.T("Marquer comme non vu", "Mark as unwatched") : Tr.T("Marquer comme vu", "Mark as watched");
+            else if (ReferenceEquals(focused, RestartButton))
+                OpenHint.Text = Tr.T("Depuis le début", "From the start");
+            else
+                OpenHint.Text = PlayText.Text;
         }
 
         void OnPlay(object sender, RoutedEventArgs e) => app.Play(movie, group);
