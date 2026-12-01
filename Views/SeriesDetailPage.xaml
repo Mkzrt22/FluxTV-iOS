@@ -96,6 +96,16 @@
             </StackPanel>
         </ScrollViewer>
 
+        <!-- Bas de la zone qui défile : ce qui continue plus bas s'efface en douceur au lieu d'être coupé net -->
+        <Rectangle Height="28" VerticalAlignment="Bottom" Margin="-20,0,0,58" IsHitTestVisible="False">
+            <Rectangle.Fill>
+                <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
+                    <GradientStop Color="#0004040D" Offset="0" />
+                    <GradientStop Color="#F204040D" Offset="1" />
+                </LinearGradientBrush>
+            </Rectangle.Fill>
+        </Rectangle>
+        <!-- Aides manette, en bas à gauche comme sur les autres écrans -->
         <StackPanel Orientation="Horizontal" HorizontalAlignment="Left" VerticalAlignment="Bottom" Margin="0,0,0,32" IsHitTestVisible="False">
             <ui:Hint x:Name="OpenHint" Key="A" Text="{ui:T Fr='Lecture', En='Play'}" />
             <ui:Hint x:Name="WatchedHint" Key="Y" Text="{ui:T Fr='Vu / non vu', En='Watched / unwatched'}" Visibility="Collapsed" />
