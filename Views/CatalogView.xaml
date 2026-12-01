@@ -50,6 +50,15 @@
                   ItemContainerStyle="{StaticResource CardGridItemStyle}" ItemTemplate="{StaticResource PosterTemplate}"
                   ItemClick="OnCardClick" KeyDown="OnGridKeyDown" Padding="16,16,30,40" Margin="-16,-6,0,0"
                   ui:TvScroll.Margins="16,30,16,46" />
+        <!-- Bas de la grille : la rangée suivante s'efface en douceur au lieu d'être coupée net -->
+        <Rectangle Grid.Row="1" Grid.Column="2" Height="28" VerticalAlignment="Bottom" IsHitTestVisible="False">
+            <Rectangle.Fill>
+                <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
+                    <GradientStop Color="#0004040D" Offset="0" />
+                    <GradientStop Color="#F204040D" Offset="1" />
+                </LinearGradientBrush>
+            </Rectangle.Fill>
+        </Rectangle>
 
         <StackPanel x:Name="StatePanel" Grid.Row="1" Grid.Column="2" VerticalAlignment="Center" HorizontalAlignment="Center"
                     MaxWidth="400" Margin="0,0,48,60" Visibility="Collapsed">

@@ -58,6 +58,7 @@ menu « … » de FluxTV Player, « Uninstall ».
     Ⓧ  (fiche d'un film ou d'une série) lire depuis le début ce qui est commencé
     Fiche d'une série : « Saison vue » ; fiche d'un film : « Bande-annonce »
     Recherche : champ vide = dernières recherches (Ⓐ relance, ☰ retire)
+    ☰  (Films, Séries) sur une catégorie : la masquer (code parental s'il existe)
   TV en direct
     Ⓧ  sur une chaîne : son programme de la journée ; Ⓐ regarde le direct ou revoit
         un programme passé marqué ↺ (replay) ; Ⓑ ou Ⓧ le referme
@@ -79,6 +80,7 @@ menu « … » de FluxTV Player, « Uninstall ».
         1,5 s après le dernier chiffre (Ⓐ : tout de suite, Ⓑ : annuler)
     Ⓧ  liste des chaînes          Ⓐ  commandes, programme en cours et son résumé
     Ⓨ ou ☰  audio, sous-titres, format d'image, mise en veille
+    « Depuis le début » (chaîne avec replay) : revoir le programme en cours depuis son début
   Pendant la lecture d'un film ou d'un épisode
     ⬅ ➡  reculer / avancer de 10 s (maintenir : 30 s, puis 1 min) ; la cible
           s'affiche sur la barre, un seul saut une fois les appuis finis
@@ -86,6 +88,9 @@ menu « … » de FluxTV Player, « Uninstall ».
     Ⓐ  pause                       Ⓨ ou ☰  audio, sous-titres, format d'image,
                                            mise en veille
     Générique d'un épisode : « Lire maintenant » ou « Regarder le générique »
+
+  Contrôle parental : Réglages › « Code parental » (4 chiffres). Il est demandé pour
+  afficher les contenus pour adultes et pour gérer les catégories masquées.
 
   Réglages utiles : « Format du direct » (si une chaîne ne démarre pas),
   « Adapter la fréquence de la télé » (24, 50 ou 60 Hz selon la vidéo : active aussi
