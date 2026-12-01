@@ -51,6 +51,7 @@ captures de `ci-xbox` (`git fetch origin ci-xbox && git archive origin/ci-xbox |
   `HomePage`, `LivePage`, `GuidePage`, `CatalogView` (Films/Séries), fiches, `SearchPage`, `SettingsPage`,
   `SetupPage`, `PlayerView`, `IntroView`, `LanguagePage`. Le csproj inclut tous les `*.cs`/`*.xaml` de ces
   dossiers automatiquement.
+- `Outils/demo/` : scripts qui fabriquent les images et la mire de la démo.
 - `LISEZMOI.txt` : notice d'installation et touches de la manette (à tenir à jour). `Store/` : guide de
   soumission, notes de certification, confidentialité. `Documentation/Audit-Xbox-1.4.md` : audit complet de
   départ (tous les problèmes trouvés et les idées).

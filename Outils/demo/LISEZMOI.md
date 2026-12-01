@@ -1,0 +1,11 @@
+# Outils de la démonstration
+
+- `gen_images.py` : refait les affiches, images de fond et logos de chaînes de la démo (`Assets/Demo`) et la tuile
+  large (`Assets/Wide310x150Logo.*`), dans le style de l'app (Python 3 + Pillow, polices `Assets/Fonts`).
+  `python3 -I Outils/demo/gen_images.py .`
+- `gen_mire.py` : refait la mire hors ligne `Assets/Demo/DemoMire.mp4` (Pillow + ffmpeg).
+- `verif-url.sh URL…` : vérifie qu'une adresse de lecture de `Core/Demo.cs` répond (en-têtes, plage d'octets,
+  liste HLS et premier segment). La CI fait la même vérification à chaque passage (`captures.log`).
+
+Les films de la démo sont des films libres de la Blender Foundation (licences dans `Demo.Credits`).
+Le certificat de signature n'est jamais dans le dépôt (secrets GitHub `XBOX_PFX_BASE64` / `XBOX_PFX_PASSWORD`).
