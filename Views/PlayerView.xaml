@@ -21,6 +21,14 @@
                 <LinearDoubleKeyFrame KeyTime="0:0:1.2" Value="0" />
             </DoubleAnimationUsingKeyFrames>
         </Storyboard>
+        <!-- Message à ne pas manquer (arrêt imminent de la minuterie de mise en veille) : 4 s à l'écran -->
+        <Storyboard x:Name="FlashLongAnim">
+            <DoubleAnimationUsingKeyFrames Storyboard.TargetName="Flash" Storyboard.TargetProperty="Opacity">
+                <LinearDoubleKeyFrame KeyTime="0:0:0.08" Value="1" />
+                <LinearDoubleKeyFrame KeyTime="0:0:4" Value="1" />
+                <LinearDoubleKeyFrame KeyTime="0:0:4.4" Value="0" />
+            </DoubleAnimationUsingKeyFrames>
+        </Storyboard>
         <!-- Texte à 15 comme les autres boutons de l'app (lisible à 3 m) -->
         <Style x:Key="PlayerButton" TargetType="Button" BasedOn="{StaticResource FluxButton}">
             <Setter Property="Height" Value="40" />
@@ -119,6 +127,9 @@
                                        VerticalAlignment="Center" />
                         </StackPanel>
                         <TextBlock x:Name="LiveNow" Style="{StaticResource StrongText}" FontSize="18" Margin="0,7,0,0" />
+                        <!-- Résumé du programme sur 2 lignes, dans les commandes complètes seulement (voile du bas alors plus haut) -->
+                        <TextBlock x:Name="LiveDesc" Style="{StaticResource DimText}" TextWrapping="WrapWholeWords" MaxLines="2" MaxWidth="640"
+                                   HorizontalAlignment="Left" Margin="0,5,0,0" Visibility="Collapsed" />
                         <ProgressBar x:Name="LiveProgress" Style="{StaticResource ThinProgress}" Foreground="{StaticResource OnAirBrush}"
                                      Width="340" HorizontalAlignment="Left" Margin="0,8,0,0" />
                         <TextBlock x:Name="LiveTimes" Style="{StaticResource LabelText}" Foreground="{StaticResource TextDimBrush}" Margin="0,7,0,0" />
@@ -146,44 +157,67 @@
                     </Button>
                     <TextBlock x:Name="RemainText" Grid.Column="2" Style="{StaticResource LabelText}" VerticalAlignment="Center"
                                Margin="16,0,0,0" MinWidth="130" TextAlignment="Right" />
+                    <!-- Cible d'une avance ou d'un recul groupé (« → 1:02:30 »), au-dessus du curseur (placée par le code) -->
+                    <Canvas Grid.Column="1" Height="0" VerticalAlignment="Top" IsHitTestVisible="False">
+                        <Border x:Name="SeekTarget" Canvas.Top="-36" Padding="10,4" CornerRadius="8" Background="#E604040D"
+                                BorderBrush="{StaticResource StrokeBrush}" BorderThickness="1" Visibility="Collapsed">
+                            <TextBlock x:Name="SeekTargetText" Style="{StaticResource LabelText}" />
+                        </Border>
+                    </Canvas>
                 </Grid>
 
-                <!-- Décalés de 2 : le premier bouton, agrandi par le focus (× 1,08), reste dans la zone sûre de la télé -->
-                <StackPanel x:Name="Buttons" Orientation="Horizontal" Margin="2,0,0,0">
-                    <Button x:Name="PlayPauseButton" Style="{StaticResource IconButton}" Width="40" Height="40" Margin="0,0,12,0" Click="OnPlayPause">
-                        <TextBlock x:Name="PlayPauseGlyph" Text="&#xE769;" Style="{StaticResource IconText}" />
-                    </Button>
-                    <Button x:Name="Back10Button" Style="{StaticResource PlayerButton}" Content="−10 s" Click="OnBack10" />
-                    <Button x:Name="Forward30Button" Style="{StaticResource PlayerButton}" Content="+30 s" Click="OnForward30" />
-                    <Button x:Name="ChannelsButton" Style="{StaticResource PlayerButton}" Click="OnChannels">
-                        <StackPanel Orientation="Horizontal">
-                            <TextBlock Text="&#xE8FD;" Style="{StaticResource IconText}" FontSize="15" />
-                            <TextBlock Text="{ui:T Fr='Chaînes', En='Channels'}" Margin="8,0,0,0" VerticalAlignment="Center" />
-                        </StackPanel>
-                    </Button>
-                    <Button x:Name="TracksButton" Style="{StaticResource PlayerButton}" Click="OnTracks">
-                        <StackPanel Orientation="Horizontal">
-                            <TextBlock Text="&#xE190;" Style="{StaticResource IconText}" FontSize="15" />
-                            <TextBlock Text="{ui:T Fr='Audio, sous-titres', En='Audio, subtitles'}" Margin="8,0,0,0" VerticalAlignment="Center" />
-                        </StackPanel>
-                    </Button>
-                    <Button x:Name="NextButton" Style="{StaticResource PlayerButton}" Click="OnNextEpisode">
-                        <StackPanel Orientation="Horizontal">
-                            <TextBlock Text="&#xE101;" Style="{StaticResource IconText}" FontSize="15" />
-                            <TextBlock Text="{ui:T Fr='Épisode suivant', En='Next episode'}" Margin="8,0,0,0" VerticalAlignment="Center" />
-                        </StackPanel>
-                    </Button>
-                    <Button x:Name="FavoriteButton" Style="{StaticResource IconButton}" Width="40" Height="40" Click="OnFavorite">
-                        <TextBlock x:Name="FavoriteGlyph" Text="&#xE734;" Style="{StaticResource IconText}" />
-                    </Button>
-                </StackPanel>
+                <!-- Boutons à gauche ; en direct, l'aide de la chaîne précédente (⧉) à droite -->
+                <Grid x:Name="Buttons">
+                    <!-- Décalés de 2 : le premier bouton, agrandi par le focus (× 1,08), reste dans la zone sûre de la télé -->
+                    <StackPanel Orientation="Horizontal" Margin="2,0,0,0">
+                        <Button x:Name="PlayPauseButton" Style="{StaticResource IconButton}" Width="40" Height="40" Margin="0,0,12,0" Click="OnPlayPause">
+                            <TextBlock x:Name="PlayPauseGlyph" Text="&#xE769;" Style="{StaticResource IconText}" />
+                        </Button>
+                        <Button x:Name="Back10Button" Style="{StaticResource PlayerButton}" Content="−10 s" Click="OnBack10" />
+                        <Button x:Name="Forward30Button" Style="{StaticResource PlayerButton}" Content="+30 s" Click="OnForward30" />
+                        <Button x:Name="ChannelsButton" Style="{StaticResource PlayerButton}" Click="OnChannels">
+                            <StackPanel Orientation="Horizontal">
+                                <TextBlock Text="&#xE8FD;" Style="{StaticResource IconText}" FontSize="15" />
+                                <TextBlock Text="{ui:T Fr='Chaînes', En='Channels'}" Margin="8,0,0,0" VerticalAlignment="Center" />
+                            </StackPanel>
+                        </Button>
+                        <Button x:Name="TracksButton" Style="{StaticResource PlayerButton}" Click="OnTracks">
+                            <StackPanel Orientation="Horizontal">
+                                <TextBlock Text="&#xE190;" Style="{StaticResource IconText}" FontSize="15" />
+                                <TextBlock Text="{ui:T Fr='Audio, sous-titres, veille', En='Audio, subtitles, sleep'}" Margin="8,0,0,0" VerticalAlignment="Center" />
+                            </StackPanel>
+                        </Button>
+                        <Button x:Name="NextButton" Style="{StaticResource PlayerButton}" Click="OnNextEpisode">
+                            <StackPanel Orientation="Horizontal">
+                                <TextBlock Text="&#xE101;" Style="{StaticResource IconText}" FontSize="15" />
+                                <TextBlock Text="{ui:T Fr='Épisode suivant', En='Next episode'}" Margin="8,0,0,0" VerticalAlignment="Center" />
+                            </StackPanel>
+                        </Button>
+                        <Button x:Name="FavoriteButton" Style="{StaticResource IconButton}" Width="40" Height="40" Click="OnFavorite">
+                            <TextBlock x:Name="FavoriteGlyph" Text="&#xE734;" Style="{StaticResource IconText}" />
+                        </Button>
+                    </StackPanel>
+                    <StackPanel x:Name="LiveHints" Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center" Visibility="Collapsed">
+                        <ui:Hint Key="Vue" Text="{ui:T Fr='Chaîne précédente', En='Previous channel'}" />
+                    </StackPanel>
+                </Grid>
             </StackPanel>
         </Grid>
 
-        <!-- Retour visuel bref (avance, recul, format d'image) -->
+        <!-- Retour visuel bref (avance, recul, format d'image, chaîne précédente, mise en veille) -->
         <Border x:Name="Flash" HorizontalAlignment="Center" VerticalAlignment="Center" Padding="24,12" CornerRadius="16"
                 Background="#CC04040D" Opacity="0" IsHitTestVisible="False">
-            <TextBlock x:Name="FlashText" Style="{StaticResource TitleText}" FontSize="22" />
+            <TextBlock x:Name="FlashText" Style="{StaticResource TitleText}" FontSize="22" TextAlignment="Center" />
+        </Border>
+
+        <!-- Direct : numéro de chaîne en cours de saisie (« 12_ ») et chaîne correspondante, sous l'heure -->
+        <Border x:Name="NumberEntry" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,96,48,0" Padding="22,12" MinWidth="150"
+                CornerRadius="16" Background="#E604040D" BorderBrush="{StaticResource StrokeBrush}" BorderThickness="1"
+                Visibility="Collapsed" IsHitTestVisible="False">
+            <StackPanel>
+                <TextBlock x:Name="NumberEntryText" Style="{StaticResource TitleText}" FontSize="36" HorizontalAlignment="Right" />
+                <TextBlock x:Name="NumberEntryName" Style="{StaticResource DimText}" HorizontalAlignment="Right" MaxWidth="260" Margin="0,2,0,0" />
+            </StackPanel>
         </Border>
 
         <!-- Panneau latéral : chaînes, ou audio / sous-titres / image (marges de la zone sûre : 48 à droite, 32 en bas).
@@ -216,6 +250,10 @@
                         <ListView x:Name="ImageList" Style="{StaticResource ColumnListStyle}" ItemContainerStyle="{StaticResource RowItemStyle}"
                                   ItemTemplate="{StaticResource OptionTemplate}" ItemClick="OnImageClick" Padding="4,2,4,2"
                                   ScrollViewer.VerticalScrollMode="Disabled" />
+                        <TextBlock Text="{ui:T Fr='MISE EN VEILLE', En='SLEEP TIMER'}" Style="{StaticResource PanelHeader}" />
+                        <ListView x:Name="SleepList" Style="{StaticResource ColumnListStyle}" ItemContainerStyle="{StaticResource RowItemStyle}"
+                                  ItemTemplate="{StaticResource OptionTemplate}" ItemClick="OnSleepClick" Padding="4,2,4,2"
+                                  ScrollViewer.VerticalScrollMode="Disabled" />
                     </StackPanel>
                 </ScrollViewer>
                 <!-- Aides en bas à gauche, comme sur les autres écrans. Chaînes : « Ⓐ Regarder · Ⓨ Favori · Ⓑ Fermer »
@@ -228,9 +266,10 @@
             </Grid>
         </Grid>
 
-        <!-- Épisode suivant (carte au rayon 16 des cartes et panneaux, compte à rebours en 15) -->
+        <!-- Épisode suivant, pendant le générique ou à la fin (carte au rayon 16 des cartes et panneaux, compte à rebours en 15).
+             Largeur 440 : « Lire maintenant » et « Regarder le générique » tiennent côte à côte. -->
         <Border x:Name="UpNext" Visibility="Collapsed" HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="0,0,48,32"
-                Width="390" CornerRadius="16" Background="#F2101030" BorderBrush="{StaticResource StrokeBrush}" BorderThickness="1" Padding="20,18">
+                Width="440" CornerRadius="16" Background="#F2101030" BorderBrush="{StaticResource StrokeBrush}" BorderThickness="1" Padding="20,18">
             <StackPanel>
                 <TextBlock Text="{ui:T Fr='ÉPISODE SUIVANT', En='NEXT EPISODE'}" Style="{StaticResource EyebrowText}" />
                 <TextBlock x:Name="UpNextTitle" Style="{StaticResource StrongText}" FontSize="17" Margin="0,6,0,0" TextWrapping="WrapWholeWords" MaxLines="2" />

@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Linq;
 using System.Threading.Tasks;
 using FluxTV.Core;
@@ -22,8 +23,10 @@ namespace FluxTV.Views
 {
     /// <summary>
     /// Lecteur plein écran (lecteur vidéo de la console : HLS, MP4, MKV, Dolby).
-    /// Direct : ⬆⬇ ou LB/RB zappent, Ⓧ ouvre la liste des chaînes (où Ⓨ met une chaîne en favori). Films et
-    /// séries : ⬅➡ reculent ou avancent, Ⓐ met en pause. Ⓨ : audio, sous-titres et format d'image. Ⓑ : masque, puis ferme.
+    /// Direct : ⬆⬇ ou LB/RB zappent, ⧉ revient à la chaîne précédente, les chiffres (télécommande, clavier) tapent un
+    /// numéro de chaîne, Ⓧ ouvre la liste des chaînes (où Ⓨ met une chaîne en favori). Films et séries : ⬅➡ reculent
+    /// ou avancent (un seul saut quand les appuis s'arrêtent), Ⓐ met en pause. Ⓨ : audio, sous-titres, format d'image
+    /// et minuterie de mise en veille. Ⓑ : masque, puis ferme.
     /// </summary>
     public sealed partial class PlayerView : UserControl
     {
@@ -68,7 +71,6 @@ namespace FluxTV.Views
         Overlay overlay = Overlay.Hidden;
         DateTime lastInteraction = DateTime.UtcNow;
         DateTime lastSave = DateTime.UtcNow;
-        DateTime lastSeekKey;
         DateTime openedAt;
         int seekRepeat;
         bool closed;
@@ -98,12 +100,45 @@ namespace FluxTV.Views
         bool holdOverlay;
         DateTime lastTick;
         double unsentSeconds;
+        // Direct : chaîne précédente (⧉) et numéro tapé avec les chiffres de la télécommande ou du clavier
+        /// <summary>Chaîne où ramène ⧉ : la dernière quittée (pas celles juste traversées en zappant).</summary>
+        string previousLiveId;
+        string digits = "";
+        const int MaxDigits = 5;
+        readonly DispatcherTimer digitTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(1500) };
+        /// <summary>Durée de pause du direct au-delà de laquelle la reprise revient au direct.</summary>
+        const double LivePauseSeconds = 30;
+        /// <summary>Direct en pause depuis ce moment (default : pas en pause).</summary>
+        DateTime livePausedAt;
+        // Avance et recul groupés : cible affichée sur la barre, un seul déplacement 500 ms après le dernier appui
+        double? seekTarget;
+        readonly DispatcherTimer seekTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(500) };
+        /// <summary>Reprise : position de départ demandée, vérifiée dès les premières secondes de lecture.</summary>
+        double startCheck;
+        /// <summary>Carte « Épisode suivant » : pendant le générique (Credits) ou à la fin de l'épisode (End).</summary>
+        enum UpNextMode { None, Credits, End }
+        UpNextMode upNextMode;
+        /// <summary>Carte du générique déjà proposée pour cet épisode.</summary>
+        bool upNextOffered;
+        // Langues préférées : appliquées tant que l'utilisateur n'a pas choisi lui-même une piste de l'élément en cours
+        MediaPlaybackItem audioPickedFor, subtitlePickedFor;
+        // Fréquence de la télé : élément déjà traité, et pause le temps du changement de mode
+        MediaPlaybackItem rateItem;
+        bool pausedForRate;
+        // Minuterie de mise en veille : heure d'arrêt et choix (30, 60, 90 min, ou fin du programme)
+        DateTimeOffset? sleepAt;
+        int sleepChoice;
+        bool sleepWarned;
+        bool sleepClosed;
 
         /// <summary>Temps réellement regardé depuis l'ouverture du lecteur, en secondes (pauses et attentes exclues).</summary>
         public double WatchedSeconds { get; private set; }
 
-        /// <summary>Le lecteur se ferme sur un message d'erreur (pas le moment d'inviter à noter l'app).</summary>
-        public bool EndedWithError => ErrorPanel.Visibility == Visibility.Visible;
+        /// <summary>
+        /// Le lecteur se ferme sur un message d'erreur, ou par la minuterie de mise en veille : pas le moment d'inviter
+        /// à noter l'app.
+        /// </summary>
+        public bool EndedWithError => ErrorPanel.Visibility == Visibility.Visible || sleepClosed;
 
         public PlayerView()
         {
@@ -146,6 +181,10 @@ namespace FluxTV.Views
             Video.SetMediaPlayer(player);
             timer.Tick += (s, e) => OnTick();
             upNextTimer.Tick += (s, e) => OnUpNextTick();
+            seekTimer.Tick += (s, e) => CommitSeek();
+            digitTimer.Tick += (s, e) => CommitNumber();
+            // Format d'image choisi la dernière fois (adapter, remplir ou étirer)
+            Video.Stretch = StretchOf(app.Settings.VideoStretch);
             ControlsOut.Completed += (s, e) =>
             {
                 if (overlay == Overlay.Hidden) Controls.Visibility = Visibility.Collapsed;
@@ -173,6 +212,8 @@ namespace FluxTV.Views
             // Autre contenu demandé pendant une lecture : la position de l'élément en cours est gardée
             SaveProgress();
             if (SidePanel.Visibility == Visibility.Visible) ClosePanel();
+            // Autre chaîne demandée pendant le direct : celle qu'on quitte devient la chaîne précédente (⧉)
+            if (current != null && current.IsLive && req.Item.IsLive && current.Ref.Id != req.Item.Ref?.Id) previousLiveId = current.Ref.Id;
             request = req;
             var live = req.Item.IsLive;
             LiveInfo.Visibility = live ? Visibility.Visible : Visibility.Collapsed;
@@ -181,9 +222,9 @@ namespace FluxTV.Views
             BottomShade.Height = live ? 340 : 300;
             Back10Button.Visibility = live ? Visibility.Collapsed : Visibility.Visible;
             Forward30Button.Visibility = live ? Visibility.Collapsed : Visibility.Visible;
-            ChannelsButton.Visibility = live && req.Channels.Count > 1 ? Visibility.Visible : Visibility.Collapsed;
-            ErrorChannels.Visibility = ChannelsButton.Visibility;
+            UpdateChannelButtons();
             FavoriteButton.Visibility = live ? Visibility.Visible : Visibility.Collapsed;
+            LiveHints.Visibility = live ? Visibility.Visible : Visibility.Collapsed;
             timer.Start();
             Start(req.Item);
             ShowOverlay(Overlay.Banner);
@@ -207,8 +248,16 @@ namespace FluxTV.Views
             lastPosition = 0;
             liveSeconds = 0;
             historyAdded = false;
+            upNextOffered = false;
+            livePausedAt = default(DateTime);
+            startCheck = 0;
+            pausedForRate = false;
+            CancelSeek();
+            CancelNumber();
             HideError();
             HideUpNext();
+            // Direct sans calage de la fréquence (réglage) : la télé revient à son mode d'origine (après un film à 24 Hz)
+            if (pi.IsLive && !RateMatching(pi)) _ = DisplayRate.RestoreAsync();
             // Format du direct retenu : oublié si la source ou le réglage « Format du direct » a changé
             if (!object.Equals(workingLiveSource, app.Source) || workingLiveFormat != app.Settings.LiveFormat) workingLiveExt = null;
             currentUrl = pi.Url;
@@ -242,6 +291,9 @@ namespace FluxTV.Views
             var oldAdaptive = adaptive;
             var oldHttp = httpClient;
             item = null;
+            rateItem = null;
+            audioPickedFor = null;
+            subtitlePickedFor = null;
             mediaSource = null;
             adaptive = null;
             httpClient = null;
@@ -307,6 +359,7 @@ namespace FluxTV.Views
                         ams = result.MediaSource;
                         // Meilleure qualité dès le départ (télé sur une bonne connexion)
                         if (ams.AvailableBitrates.Count > 0) ams.InitialBitrate = ams.AvailableBitrates.Max();
+                        ApplyLiveBuffer(ams);
                         source = MediaSource.CreateFromAdaptiveMediaSource(ams);
                     }
                     else
@@ -344,15 +397,36 @@ namespace FluxTV.Views
                 Free(http);
                 return;
             }
-            var playback = new MediaPlaybackItem(source);
+            // Reprise : la lecture commence directement à la bonne position (avant : le début, puis un saut visible)
+            var start = !current.IsLive && current.StartAt is double at && at > 0 ? at : 0;
+            var playback = start > 0 ? new MediaPlaybackItem(source, TimeSpan.FromSeconds(start)) : new MediaPlaybackItem(source);
             ApplyDisplayProperties(playback, current);
             playback.VideoTracksChanged += (s, e) => Ui(() => { if (ReferenceEquals(s, item)) MatchFrameRate(); });
+            // Langues préférées appliquées aussi aux pistes qui arrivent après l'ouverture (HLS)
+            playback.AudioTracksChanged += (s, e) => Ui(() => { if (ReferenceEquals(s, item)) ApplyAudioPreference(); });
+            playback.TimedMetadataTracksChanged += (s, e) => Ui(() => { if (ReferenceEquals(s, item)) ApplySubtitlePreference(); });
             item = playback;
             mediaSource = source;
             adaptive = ams;
             httpClient = http;
+            startCheck = start;
             player.Source = playback;
             player.Play();
+        }
+
+        /// <summary>
+        /// Direct HLS : retard voulu sur le direct (réglage « mémoire tampon du direct ») ; plus grand = moins de
+        /// coupures sur une connexion irrégulière. 0 : celui du flux.
+        /// </summary>
+        void ApplyLiveBuffer(AdaptiveMediaSource ams)
+        {
+            var seconds = app.Settings.LiveBufferSeconds;
+            if (current == null || !current.IsLive || seconds <= 0) return;
+            try
+            {
+                if (ams.IsLive) ams.DesiredLiveOffset = TimeSpan.FromSeconds(seconds);
+            }
+            catch (Exception) { }
         }
 
         void ApplyDisplayProperties(MediaPlaybackItem playback, PlayItem pi)
@@ -384,30 +458,58 @@ namespace FluxTV.Views
                 workingLiveFormat = app.Settings.LiveFormat;
             }
             everOpened = true;
-            var session = player.PlaybackSession;
-            var duration = session.NaturalDuration.TotalSeconds;
-            if (!current.IsLive && current.StartAt is double start && start > 0 && (duration <= 0 || start < duration - 15))
-            {
-                try { session.Position = TimeSpan.FromSeconds(start); }
-                catch (Exception) { }
-            }
+            // Reprise : l'élément démarre déjà à la bonne position (voir OpenAsync ; vérifié par CheckStartPosition)
             UpdateState();
+            ApplyAudioPreference();
+            ApplySubtitlePreference();
             MatchFrameRate();
             UpdateInfo();
         }
 
+        /// <summary>Fréquence de la télé calée sur la vidéo : films et séries (réglage), direct seulement si « aussi en direct ».</summary>
+        bool RateMatching(PlayItem pi) =>
+            pi != null && app.Settings.MatchFrameRate && Device.IsXbox && (!pi.IsLive || app.Settings.MatchFrameRateLive);
+
+        /// <summary>
+        /// Fréquence de la télé calée sur celle de la vidéo (une fois par élément) : s'il faut changer le mode de
+        /// l'écran, la lecture est mise en pause le temps que la télé se resynchronise, puis reprend.
+        /// </summary>
         async void MatchFrameRate()
         {
-            if (!app.Settings.MatchFrameRate || !Device.IsXbox || item == null) return;
+            var it = item;
+            if (it == null || ReferenceEquals(rateItem, it) || !RateMatching(current)) return;
+            double fps;
             try
             {
-                if (item.VideoTracks.Count == 0) return;
-                var props = item.VideoTracks[0].GetEncodingProperties();
-                var rate = props?.FrameRate;
+                if (it.VideoTracks.Count == 0) return;
+                var rate = it.VideoTracks[0].GetEncodingProperties()?.FrameRate;
                 if (rate == null || rate.Numerator == 0 || rate.Denominator == 0) return;
-                await DisplayRate.MatchAsync(rate.Numerator / (double)rate.Denominator);
+                fps = rate.Numerator / (double)rate.Denominator;
+            }
+            catch (Exception) { return; }
+            rateItem = it;
+            try
+            {
+                await DisplayRate.MatchAsync(fps, () =>
+                {
+                    // Juste avant le changement de mode (sur ce fil, avant toute attente)
+                    if (closed || !ReferenceEquals(it, item)) return;
+                    try
+                    {
+                        player.Pause();
+                        pausedForRate = true;
+                        UpdateState();
+                    }
+                    catch (Exception) { }
+                });
             }
             catch (Exception) { }
+            // Élément changé ou lecteur fermé pendant le changement de mode : rien à reprendre ici
+            if (closed || !ReferenceEquals(it, item) || !pausedForRate) return;
+            pausedForRate = false;
+            try { player.Play(); }
+            catch (Exception) { }
+            UpdateState();
         }
 
         // ───────────────────────────── États ─────────────────────────────
@@ -415,10 +517,40 @@ namespace FluxTV.Views
         void UpdateState()
         {
             var state = player.PlaybackSession.PlaybackState;
-            var busy = !failedShown && (state == MediaPlaybackState.Opening || state == MediaPlaybackState.Buffering || (!opened && state != MediaPlaybackState.Paused));
+            // Changement de fréquence de la télé en cours : la pause est la nôtre, le chargement reste affiché
+            var busy = !failedShown && (pausedForRate || state == MediaPlaybackState.Opening || state == MediaPlaybackState.Buffering
+                                        || (!opened && state != MediaPlaybackState.Paused));
             SetLoading(busy);
             PlayPauseGlyph.Text = state == MediaPlaybackState.Paused ? "" : "";
-            KeepDisplayOn(state == MediaPlaybackState.Playing || state == MediaPlaybackState.Buffering || state == MediaPlaybackState.Opening);
+            KeepDisplayOn(pausedForRate || state == MediaPlaybackState.Playing || state == MediaPlaybackState.Buffering || state == MediaPlaybackState.Opening);
+            TrackLivePause(state);
+        }
+
+        /// <summary>
+        /// Direct : pause notée ; une lecture reprise après plus de 30 s de pause (bouton, ou télécommande
+        /// multimédia) revient au direct au lieu de garder le retard accumulé.
+        /// </summary>
+        void TrackLivePause(MediaPlaybackState state)
+        {
+            if (current == null || !current.IsLive || !opened || pausedForRate || failedShown) return;
+            if (state == MediaPlaybackState.Paused)
+            {
+                if (livePausedAt == default(DateTime)) livePausedAt = DateTime.UtcNow;
+            }
+            else if (state == MediaPlaybackState.Playing && livePausedAt != default(DateTime))
+            {
+                var paused = (DateTime.UtcNow - livePausedAt).TotalSeconds;
+                livePausedAt = default(DateTime);
+                if (paused > LivePauseSeconds) BackToLive();
+            }
+        }
+
+        /// <summary>Reprise après une longue pause du direct : la chaîne est rouverte en temps réel.</summary>
+        void BackToLive()
+        {
+            if (current == null || !current.IsLive) return;
+            ShowFlash(Tr.T("Retour au direct", "Back to live"));
+            Start(current);
         }
 
         void SetLoading(bool busy)
@@ -603,7 +735,9 @@ namespace FluxTV.Views
             CoverVideo(true);
             KeepDisplayOn(false);
             SetLoading(false);
-            ErrorTitle.Text = current.IsLive ? LiveErrorTitle(CurrentChannel?.Name ?? current.Title) : Tr.T("Impossible de lire cette vidéo", "Can’t play this video");
+            CancelSeek();
+            HideUpNext();
+            ErrorTitle.Text = current.IsLive ? LiveErrorTitle(CurrentChannel?.Name ?? current.Title) : VodErrorTitle(current);
             ErrorText.Text = Describe(error, code, httpStatus, current.IsLive);
             // Panneau latéral ouvert : le message s'affichera quand il se refermera (ClosePanel)
             if (SidePanel.Visibility == Visibility.Visible) return;
@@ -622,6 +756,19 @@ namespace FluxTV.Views
             return string.IsNullOrEmpty(name)
                 ? Tr.T("Impossible de lire cette chaîne", "Can’t play this channel")
                 : Tr.T("Impossible de lire «\u00A0" + name + "\u00A0»", "Can’t play “" + name + "”");
+        }
+
+        /// <summary>
+        /// Titre du message d'erreur d'un film ou d'un épisode, avec son nom (« Impossible de lire « Série · S01E04 » ») :
+        /// on sait tout de suite lequel ne marche pas.
+        /// </summary>
+        static string VodErrorTitle(PlayItem pi)
+        {
+            var name = pi.Title?.Trim();
+            var r = pi.Ref;
+            if (!string.IsNullOrEmpty(name) && r != null && r.Kind == ContentKind.Episode && r.Season is int s && r.Episode is int n)
+                name += " · " + string.Format(CultureInfo.InvariantCulture, "S{0:00}E{1:00}", s, n);
+            return string.IsNullOrEmpty(name) ? Tr.T("Impossible de lire cette vidéo", "Can’t play this video") : LiveErrorTitle(name);
         }
 
         static string Describe(MediaPlayerError error, int code, int httpStatus, bool live)
@@ -708,7 +855,18 @@ namespace FluxTV.Views
                 upNextSet = true;
                 app.Library.SetUpNext(up);
             }
-            if (next != null && app.Settings.AutoplayNext) StartUpNext(next);
+            if (next != null && UpNext.Visibility == Visibility.Visible && upNextMode == UpNextMode.Credits)
+            {
+                // Carte du générique encore affichée : enchaînement tout de suite (réglage), sinon fermeture comme avant
+                if (app.Settings.AutoplayNext) PlayUpNext();
+                else
+                {
+                    HideUpNext();
+                    Close();
+                }
+                return;
+            }
+            if (next != null && app.Settings.AutoplayNext) ShowUpNext(next, UpNextMode.End);
             else Close();
         }
 
@@ -741,6 +899,8 @@ namespace FluxTV.Views
             generation++;
             timer.Stop();
             upNextTimer.Stop();
+            seekTimer.Stop();
+            digitTimer.Stop();
             app.ProgrammesLoaded -= OnProgrammes;
             try { NetworkInformation.NetworkStatusChanged -= OnNetworkStatusChanged; }
             catch (Exception) { }
@@ -755,10 +915,17 @@ namespace FluxTV.Views
         /// <summary>Ⓑ : panneau, puis commandes, puis lecteur.</summary>
         public void HandleBack()
         {
-            if (UpNext.Visibility == Visibility.Visible)
+            // Numéro de chaîne en cours de saisie : abandonné
+            if (digits.Length > 0) CancelNumber();
+            else if (UpNext.Visibility == Visibility.Visible)
             {
-                HideUpNext();
-                Close();
+                // Pendant le générique : la carte se ferme et l'épisode continue ; à la fin : le lecteur se ferme
+                if (upNextMode == UpNextMode.Credits) DismissUpNext();
+                else
+                {
+                    HideUpNext();
+                    Close();
+                }
             }
             else if (SidePanel.Visibility == Visibility.Visible) ClosePanel();
             else if (ErrorPanel.Visibility == Visibility.Visible) Close();
@@ -824,6 +991,8 @@ namespace FluxTV.Views
         {
             if (closed || current == null) return;
             var now = DateTime.UtcNow;
+            // Minuterie de mise en veille : prévient 1 min avant, puis ferme le lecteur
+            if (CheckSleep()) return;
             ClockText.Text = Format.Hour(DateTimeOffset.Now);
             if (overlay != Overlay.Hidden) UpdateInfo();
             // Liste des chaînes ouverte : programme en cours et avancement des lignes remis à jour toutes les 30 s
@@ -838,7 +1007,9 @@ namespace FluxTV.Views
             if (!current.IsLive && opened && playing)
             {
                 lastPosition = player.PlaybackSession.Position.TotalSeconds;
+                CheckStartPosition();
                 if ((now - lastSave).TotalSeconds > 15) SaveProgress();
+                CheckCredits(lastPosition, player.PlaybackSession.NaturalDuration.TotalSeconds);
             }
             // Temps regardé (invitation à noter l'app) : seulement pendant la lecture, sans compter la veille
             var step = (now - lastTick).TotalSeconds;
@@ -899,6 +1070,11 @@ namespace FluxTV.Views
             LiveProgress.Value = now?.Progress(DateTimeOffset.UtcNow) ?? 0;
             LiveTimes.Text = now != null ? Format.Hour(now.Start) + " – " + Format.Hour(now.Stop) : "";
             LiveNext.Text = next != null ? Tr.T("À suivre · ", "Up next · ") + Format.Hour(next.Start) + "  " + next.Title : "";
+            // Commandes complètes : résumé du programme (2 lignes), voile du bas agrandi d'autant
+            var desc = overlay == Overlay.Full ? now?.Desc?.Trim() : null;
+            LiveDesc.Text = desc ?? "";
+            LiveDesc.Visibility = string.IsNullOrEmpty(desc) ? Visibility.Collapsed : Visibility.Visible;
+            BottomShade.Height = LiveDesc.Visibility == Visibility.Visible ? 400 : 340;
             var fav = app.Library.IsFavorite(current.Ref.Id);
             FavoriteGlyph.Text = fav ? "" : "";
             FavoriteGlyph.Foreground = fav ? Palette.Gold : Palette.Text;
@@ -918,9 +1094,11 @@ namespace FluxTV.Views
             // Épisodes de la série parfois connus après l'ouverture du lecteur (reprise depuis l'accueil)
             if (NextButton.Visibility == Visibility.Collapsed && NextEpisode() != null) NextButton.Visibility = Visibility.Visible;
             var session = player.PlaybackSession;
-            var position = session.Position.TotalSeconds;
+            var actual = session.Position.TotalSeconds;
+            // Avance ou recul en attente : la barre montre déjà la cible
+            var position = seekTarget ?? actual;
             var duration = session.NaturalDuration.TotalSeconds;
-            PositionText.Text = Format.Clock(Math.Max(0, position));
+            PositionText.Text = Format.Clock(Math.Max(0, actual));
             if (duration > 0 && !double.IsInfinity(duration))
             {
                 var left = Math.Max(0, duration - position);
@@ -929,27 +1107,51 @@ namespace FluxTV.Views
                 var fill = Math.Max(0, Math.Min(1, position / duration)) * width;
                 SeekFill.Width = fill;
                 SeekKnob.Margin = new Thickness(Math.Max(0, fill - 8), 0, 0, 0);
+                ShowSeekTarget(actual, fill, width);
             }
             else
             {
                 RemainText.Text = "";
                 SeekFill.Width = 0;
+                SeekTarget.Visibility = Visibility.Collapsed;
             }
+            UpdateKnob();
+        }
+
+        /// <summary>Cible d'une avance ou d'un recul en attente : « → 1:02:30 » au-dessus du curseur.</summary>
+        void ShowSeekTarget(double actual, double fill, double width)
+        {
+            if (!(seekTarget is double target))
+            {
+                SeekTarget.Visibility = Visibility.Collapsed;
+                return;
+            }
+            SeekTargetText.Text = (target >= actual ? "→ " : "← ") + Format.Clock(target);
+            SeekTarget.Visibility = Visibility.Visible;
+            var w = SeekTarget.ActualWidth > 0 ? SeekTarget.ActualWidth : 96;
+            Canvas.SetLeft(SeekTarget, Math.Max(0, Math.Min(width - w, fill - w / 2)));
         }
 
         void OnSeekFocus(object sender, RoutedEventArgs e)
         {
             var focused = ReferenceEquals(FocusManager.GetFocusedElement(), SeekBar);
-            SeekKnob.Opacity = focused ? 1 : 0;
             SeekTrack.Height = focused ? 7 : 5;
             SeekFill.Height = focused ? 7 : 5;
+            UpdateKnob();
         }
 
-        void ShowFlash(string text)
+        /// <summary>Curseur visible quand la barre a le focus, ou pendant une avance ou un recul en attente.</summary>
+        void UpdateKnob() =>
+            SeekKnob.Opacity = seekTarget != null || ReferenceEquals(FocusManager.GetFocusedElement(), SeekBar) ? 1 : 0;
+
+        /// <summary>Message bref au centre ; <paramref name="longer"/> : 4 s à l'écran (message à ne pas manquer).</summary>
+        void ShowFlash(string text, bool longer = false)
         {
             FlashText.Text = text;
             FlashAnim.Stop();
-            FlashAnim.Begin();
+            FlashLongAnim.Stop();
+            if (longer) FlashLongAnim.Begin();
+            else FlashAnim.Begin();
         }
 
         void TogglePause()
@@ -957,35 +1159,83 @@ namespace FluxTV.Views
             var state = player.PlaybackSession.PlaybackState;
             if (state == MediaPlaybackState.Paused)
             {
+                pausedForRate = false;
+                // Direct en pause depuis plus de 30 s : la reprise revient au direct (pas au retard accumulé)
+                if (current.IsLive && livePausedAt != default(DateTime) && (DateTime.UtcNow - livePausedAt).TotalSeconds > LivePauseSeconds)
+                {
+                    livePausedAt = default(DateTime);
+                    BackToLive();
+                    return;
+                }
                 player.Play();
             }
             else if (player.PlaybackSession.CanPause)
             {
                 player.Pause();
+                if (current.IsLive && opened && livePausedAt == default(DateTime)) livePausedAt = DateTime.UtcNow;
                 SaveProgress();
             }
         }
 
-        void Seek(double delta)
+        /// <summary>
+        /// Avance ou recul : la cible s'affiche sur la barre (« → 1:02:30 ») et se cumule tant que les appuis
+        /// s'enchaînent ; un seul déplacement a lieu 500 ms après le dernier (avant : une requête au serveur par
+        /// répétition de la touche).
+        /// </summary>
+        void SeekBy(double delta)
         {
             var session = player.PlaybackSession;
-            if (current.IsLive || !opened || !session.CanSeek) return;
+            if (current == null || current.IsLive || !opened || !session.CanSeek) return;
+            var actual = session.Position.TotalSeconds;
             var duration = session.NaturalDuration.TotalSeconds;
-            var target = Math.Max(0, session.Position.TotalSeconds + delta);
-            if (duration > 0) target = Math.Min(target, Math.Max(0, duration - 2));
-            session.Position = TimeSpan.FromSeconds(target);
-            var amount = Math.Abs(delta) >= 60 ? (int)(Math.Abs(delta) / 60) + " min" : (int)Math.Abs(delta) + " s";
-            ShowFlash((delta < 0 ? "−" : "+") + amount);
+            var target = Math.Max(0, (seekTarget ?? actual) + delta);
+            if (duration > 0 && !double.IsInfinity(duration)) target = Math.Min(target, Math.Max(0, duration - 2));
+            seekTarget = target;
+            seekTimer.Stop();
+            seekTimer.Start();
+            ShowFlash(Offset(target - actual));
             ShowOverlay(Overlay.Banner);
             UpdateVodInfo();
         }
 
-        /// <summary>Pas d'avance : 10 s, puis 30 s et 60 s si la touche reste enfoncée.</summary>
+        /// <summary>Déplacement vers la cible, une fois les appuis terminés.</summary>
+        void CommitSeek()
+        {
+            seekTimer.Stop();
+            if (!(seekTarget is double target)) return;
+            seekTarget = null;
+            if (closed || current == null || current.IsLive || !opened) return;
+            try
+            {
+                player.PlaybackSession.Position = TimeSpan.FromSeconds(target);
+                lastPosition = target;
+            }
+            catch (Exception) { }
+            UpdateVodInfo();
+        }
+
+        /// <summary>Avance ou recul en attente oublié (autre élément, erreur).</summary>
+        void CancelSeek()
+        {
+            seekTimer.Stop();
+            seekTarget = null;
+        }
+
+        /// <summary>Écart lisible : « +40 s », « −2 min », « +1 min 30 s ».</summary>
+        static string Offset(double seconds)
+        {
+            var s = (int)Math.Round(Math.Abs(seconds));
+            var text = s < 60 ? s + " s" : s % 60 == 0 ? s / 60 + " min" : s / 60 + " min " + s % 60 + " s";
+            return (seconds < 0 ? "−" : "+") + text;
+        }
+
+        /// <summary>
+        /// Pas d'avance : 10 s ; 30 s puis 60 s seulement si la touche reste enfoncée (des appuis séparés, même
+        /// rapides, restent à 10 s chacun, cumulés sur la cible).
+        /// </summary>
         double SeekStep(KeyRoutedEventArgs e)
         {
-            var now = DateTime.UtcNow;
-            seekRepeat = e.KeyStatus.WasKeyDown || (now - lastSeekKey).TotalMilliseconds < 450 ? seekRepeat + 1 : 0;
-            lastSeekKey = now;
+            seekRepeat = e.KeyStatus.WasKeyDown ? seekRepeat + 1 : 0;
             return seekRepeat > 14 ? 60 : seekRepeat > 5 ? 30 : 10;
         }
 
@@ -995,9 +1245,9 @@ namespace FluxTV.Views
             lastInteraction = DateTime.UtcNow;
         }
 
-        void OnBack10(object sender, RoutedEventArgs e) => Seek(-10);
+        void OnBack10(object sender, RoutedEventArgs e) => SeekBy(-10);
 
-        void OnForward30(object sender, RoutedEventArgs e) => Seek(30);
+        void OnForward30(object sender, RoutedEventArgs e) => SeekBy(30);
 
         void OnFavorite(object sender, RoutedEventArgs e)
         {
@@ -1024,18 +1274,186 @@ namespace FluxTV.Views
             ZapTo(((i + delta) % n + n) % n);
         }
 
-        void ZapTo(int index)
+        /// <summary>
+        /// Change de chaîne. <paramref name="deliberate"/> : choix précis (liste, numéro, chaîne précédente) ; la chaîne
+        /// quittée devient alors la chaîne précédente, même regardée quelques secondes. En zappant, seule une chaîne
+        /// regardée une dizaine de secondes le devient : ⧉ ne ramène pas sur une chaîne juste traversée.
+        /// </summary>
+        void ZapTo(int index, bool deliberate = false)
         {
             if (index < 0 || index >= request.Channels.Count) return;
             var ch = request.Channels[index];
             var pi = app.ItemFor(ch);
             if (pi == null) return;
+            if (current != null && current.IsLive && current.Ref.Id != ch.Id && (deliberate || historyAdded)) previousLiveId = current.Ref.Id;
             request.ChannelIndex = index;
             // Historique : seulement après une dizaine de secondes de lecture (OnTick)
             Start(pi);
             // Zap pendant que la liste des chaînes est ouverte (touches multimédia) : la chaîne en cours y reste signalée
             MarkPlayingChannel();
             ShowOverlay(Overlay.Banner);
+        }
+
+        void UpdateChannelButtons()
+        {
+            var live = request?.Item != null && request.Item.IsLive;
+            ChannelsButton.Visibility = live && request.Channels.Count > 1 ? Visibility.Visible : Visibility.Collapsed;
+            ErrorChannels.Visibility = ChannelsButton.Visibility;
+        }
+
+        /// <summary>
+        /// Chaîne choisie précisément (chaîne précédente, numéro) : jouée dans la liste en cours si elle y est, sinon dans
+        /// la liste de sa catégorie (⬆⬇ zappent alors dans cette catégorie, comme en l'ouvrant depuis l'accueil).
+        /// </summary>
+        void PlayChannel(LiveChannel ch)
+        {
+            if (request == null || ch == null) return;
+            var index = request.Channels.FindIndex(c => c.Id == ch.Id);
+            if (index < 0)
+            {
+                var list = app.VisibleChannels(ch.CategoryId);
+                index = list.FindIndex(c => c.Id == ch.Id);
+                if (index < 0) return;
+                request.Channels = list;
+                UpdateChannelButtons();
+            }
+            ZapTo(index, true);
+        }
+
+        // ───────────────────────────── Direct : chaîne précédente et numéro ─────────────────────────────
+
+        /// <summary>⧉ : retour à la chaîne précédente (un deuxième appui ramène à celle de départ).</summary>
+        void GoToPreviousChannel()
+        {
+            var target = PreviousChannel();
+            if (target == null)
+            {
+                ShowFlash(Tr.T("Pas de chaîne précédente", "No previous channel"));
+                return;
+            }
+            ShowFlash("↩ " + ChannelLabel(target));
+            PlayChannel(target);
+        }
+
+        /// <summary>
+        /// Chaîne précédente : la dernière quittée pendant cette lecture, sinon la dernière regardée avant celle-ci
+        /// (historique des chaînes) ; jamais une chaîne masquée (contenus pour adultes).
+        /// </summary>
+        LiveChannel PreviousChannel()
+        {
+            if (request == null || current == null || !current.IsLive) return null;
+            var id = current.Ref.Id;
+            if (previousLiveId != null && previousLiveId != id)
+            {
+                var ch = request.Channels.FirstOrDefault(c => c.Id == previousLiveId) ?? app.Channel(previousLiveId);
+                if (ch != null && !app.IsHidden(ch)) return ch;
+            }
+            return app.RecentChannels.FirstOrDefault(c => c.Id != id);
+        }
+
+        /// <summary>« N° 12 » (« Ch. 12 »), ou le nom d'une chaîne sans numéro.</summary>
+        static string ChannelLabel(LiveChannel ch) => ch.Num > 0 ? Tr.T("N° ", "Ch. ") + ch.Num : ch.Name;
+
+        /// <summary>Direct : chiffres (numéro de chaîne) et ⧉ (chaîne précédente). Renvoie true si la touche est traitée.</summary>
+        bool HandleChannelKeys(KeyRoutedEventArgs e)
+        {
+            var k = e.Key;
+            var digit = DigitOf(k);
+            if (digit >= 0)
+            {
+                e.Handled = true;
+                // Touche maintenue : un seul chiffre
+                if (!e.KeyStatus.WasKeyDown) AddDigit(digit);
+                return true;
+            }
+            if (digits.Length > 0)
+            {
+                // Saisie en cours : Ⓐ (Entrée) valide tout de suite ; une autre touche l'abandonne (et garde son effet)
+                if (Keys.IsAccept(k))
+                {
+                    e.Handled = true;
+                    CommitNumber();
+                    return true;
+                }
+                CancelNumber();
+            }
+            if (Keys.IsView(k))
+            {
+                e.Handled = true;
+                if (!e.KeyStatus.WasKeyDown) GoToPreviousChannel();
+                return true;
+            }
+            return false;
+        }
+
+        /// <summary>Chiffre d'une touche (rangée du clavier, pavé numérique, télécommande multimédia), sinon -1.</summary>
+        static int DigitOf(Windows.System.VirtualKey k)
+        {
+            if (k >= Windows.System.VirtualKey.Number0 && k <= Windows.System.VirtualKey.Number9) return k - Windows.System.VirtualKey.Number0;
+            if (k >= Windows.System.VirtualKey.NumberPad0 && k <= Windows.System.VirtualKey.NumberPad9) return k - Windows.System.VirtualKey.NumberPad0;
+            return -1;
+        }
+
+        /// <summary>
+        /// Chiffre tapé en direct : le numéro s'affiche (« 12_ ») avec la chaîne trouvée ; le zap a lieu 1,5 s après le
+        /// dernier chiffre (tout de suite au 5e chiffre, ou avec Ⓐ).
+        /// </summary>
+        void AddDigit(int digit)
+        {
+            if (digits.Length >= MaxDigits) digits = "";
+            digits += digit.ToString(CultureInfo.InvariantCulture);
+            digitTimer.Stop();
+            if (digits.Length >= MaxDigits)
+            {
+                CommitNumber();
+                return;
+            }
+            NumberEntryText.Text = digits + "_";
+            NumberEntryName.Text = ChannelByNumber(ParseNumber(digits))?.Name ?? Tr.T("Aucune chaîne", "No channel");
+            NumberEntry.Visibility = Visibility.Visible;
+            digitTimer.Start();
+        }
+
+        void CommitNumber()
+        {
+            var typed = digits;
+            CancelNumber();
+            if (closed || request == null || current == null || !current.IsLive || typed.Length == 0) return;
+            var n = ParseNumber(typed);
+            var ch = ChannelByNumber(n);
+            if (ch == null)
+            {
+                ShowFlash(Tr.T("Aucune chaîne N° ", "No channel ") + n);
+                return;
+            }
+            // Chaîne déjà en cours (sans erreur) : simple rappel du bandeau
+            if (IsCurrentChannel(ch) && !failedShown)
+            {
+                ShowOverlay(Overlay.Banner);
+                return;
+            }
+            PlayChannel(ch);
+        }
+
+        void CancelNumber()
+        {
+            digitTimer.Stop();
+            digits = "";
+            NumberEntry.Visibility = Visibility.Collapsed;
+        }
+
+        static int ParseNumber(string text) => int.TryParse(text, NumberStyles.None, CultureInfo.InvariantCulture, out var n) ? n : 0;
+
+        /// <summary>
+        /// Chaîne d'un numéro : dans la liste en cours, sinon dans tout le direct (chaînes visibles) ; pour une liste
+        /// sans aucun numéro (playlist), la chaîne à cette position.
+        /// </summary>
+        LiveChannel ChannelByNumber(int n)
+        {
+            if (request == null || n <= 0) return null;
+            var ch = request.Channels.FirstOrDefault(c => c.Num == n) ?? app.VisibleChannels().FirstOrDefault(c => c.Num == n);
+            if (ch != null) return ch;
+            return n <= request.Channels.Count && request.Channels.All(c => c.Num <= 0) ? request.Channels[n - 1] : null;
         }
 
         // ───────────────────────────── Séries : épisode suivant ─────────────────────────────
@@ -1085,24 +1503,61 @@ namespace FluxTV.Views
             if (NextEpisode() is Episode next) PlayEpisode(next);
         }
 
-        void StartUpNext(Episode e)
+        /// <summary>
+        /// Carte « Épisode suivant ». Pendant le générique (<see cref="UpNextMode.Credits"/>) : « Lire maintenant » ou
+        /// « Regarder le générique » ; à la fin de l'épisode (<see cref="UpNextMode.End"/>) : « Lire maintenant » ou
+        /// « Annuler ». Compte à rebours seulement si l'enchaînement automatique est activé (10 s pendant le générique,
+        /// 8 s à la fin) ; sinon, la carte attend un choix.
+        /// </summary>
+        void ShowUpNext(Episode e, UpNextMode mode)
         {
             upNextEpisode = e;
-            upNextLeft = 8;
-            UpNextTitle.Text = e.Label + " · " + e.Title;
-            UpNextCountdown.Text = Tr.T("Dans ", "In ") + upNextLeft + " s";
+            upNextMode = mode;
+            upNextLeft = !app.Settings.AutoplayNext ? 0 : mode == UpNextMode.End ? 8 : 10;
+            UpNextTitle.Text = string.IsNullOrWhiteSpace(e.Title) ? e.Label : e.Label + " · " + e.Title;
+            UpNextCancel.Content = mode == UpNextMode.Credits ? Tr.T("Regarder le générique", "Watch credits") : Tr.T("Annuler", "Cancel");
+            UpNextCountdown.Visibility = upNextLeft > 0 ? Visibility.Visible : Visibility.Collapsed;
+            UpdateCountdown();
             UpNext.Visibility = Visibility.Visible;
             HideOverlay();
             UpNextPlay.Focus(FocusState.Keyboard);
-            upNextTimer.Start();
+            if (upNextLeft > 0) upNextTimer.Start();
+            else upNextTimer.Stop();
         }
+
+        void UpdateCountdown() => UpNextCountdown.Text = Tr.T("Lecture dans ", "Playing in ") + upNextLeft + " s";
 
         void HideUpNext()
         {
             upNextTimer.Stop();
+            upNextMode = UpNextMode.None;
             if (UpNext.Visibility != Visibility.Visible) return;
             UpNext.Visibility = Visibility.Collapsed;
             KeepFocusVisible();
+        }
+
+        /// <summary>« Regarder le générique » (ou Ⓑ) : la carte se ferme, l'épisode continue jusqu'au bout.</summary>
+        void DismissUpNext()
+        {
+            HideUpNext();
+            Focus(FocusState.Programmatic);
+        }
+
+        /// <summary>
+        /// Épisode : carte « Épisode suivant » dès le générique, à 40 s de la fin (à 95 % pour un épisode de moins de
+        /// 13 min), jamais plus tôt : l'enchaînement automatique ne coupe pas la fin d'un épisode long. Une fois par
+        /// épisode.
+        /// </summary>
+        void CheckCredits(double position, double duration)
+        {
+            if (upNextOffered || current == null || current.Ref.Kind != ContentKind.Episode) return;
+            if (double.IsNaN(duration) || double.IsInfinity(duration) || duration < 120) return;
+            if (position < Math.Max(duration * 0.95, duration - 40)) return;
+            if (SidePanel.Visibility == Visibility.Visible || ErrorPanel.Visibility == Visibility.Visible || UpNext.Visibility == Visibility.Visible) return;
+            var next = NextEpisode();
+            if (next == null) return;
+            upNextOffered = true;
+            ShowUpNext(next, UpNextMode.Credits);
         }
 
         void OnUpNextTick()
@@ -1110,7 +1565,7 @@ namespace FluxTV.Views
             upNextLeft--;
             if (upNextLeft > 0)
             {
-                UpNextCountdown.Text = Tr.T("Dans ", "In ") + upNextLeft + " s";
+                UpdateCountdown();
                 return;
             }
             PlayUpNext();
@@ -1129,6 +1584,11 @@ namespace FluxTV.Views
 
         void OnUpNextCancel(object sender, RoutedEventArgs e)
         {
+            if (upNextMode == UpNextMode.Credits)
+            {
+                DismissUpNext();
+                return;
+            }
             HideUpNext();
             Close();
         }
@@ -1192,7 +1652,8 @@ namespace FluxTV.Views
 
         void OnPanelChannelRealized(ListViewBase sender, ContainerContentChangingEventArgs args)
         {
-            if (args.InRecycleQueue || !(args.Item is ChannelItem c)) return;
+            // Modèle de ligne en plusieurs phases (x:Phase) : l'événement revient à chaque phase, la première suffit
+            if (args.InRecycleQueue || args.Phase != 0 || !(args.Item is ChannelItem c)) return;
             // Guide demandé à l'affichage de la ligne ; la ligne se met à jour à son arrivée (OnProgrammes)
             app.RequestProgrammes(c.Channel);
             ApplyProgramme(c);
@@ -1204,7 +1665,7 @@ namespace FluxTV.Views
             var index = request.Channels.IndexOf(c.Channel);
             ClosePanel();
             // La chaîne en cours (signalée dans la liste) n'est pas relancée, sauf pour un nouvel essai après une erreur
-            if (index >= 0 && index != request.ChannelIndex && !c.IsPlaying) ZapTo(index);
+            if (index >= 0 && index != request.ChannelIndex && !c.IsPlaying) ZapTo(index, true);
             else if (failedShown) Start(current);
         }
 
@@ -1221,12 +1682,13 @@ namespace FluxTV.Views
         void OpenOptions()
         {
             HideOverlay();
-            PanelTitle.Text = Tr.T("Audio, sous-titres, image", "Audio, subtitles, picture");
+            PanelTitle.Text = Tr.T("Options de lecture", "Playback options");
             PanelAcceptHint.Text = Tr.T("Choisir", "Select");
             PanelFavoriteHint.Visibility = Visibility.Collapsed;
             AudioList.ItemsSource = AudioOptions();
             SubtitleList.ItemsSource = SubtitleOptions();
             ImageList.ItemsSource = ImageOptions();
+            SleepList.ItemsSource = SleepOptions();
             PanelChannels.Visibility = Visibility.Collapsed;
             PanelOptions.Visibility = Visibility.Visible;
             SidePanel.Visibility = Visibility.Visible;
@@ -1259,12 +1721,15 @@ namespace FluxTV.Views
                 for (int i = 0; i < tracks.Count; i++)
                 {
                     var t = tracks[i];
-                    var language = LanguageName(t.Language);
-                    var title = !string.IsNullOrWhiteSpace(t.Label) ? t.Label : language ?? Tr.T("Piste ", "Track ") + (i + 1);
+                    var language = LanguageLabel(t.Language);
+                    var label = t.Label?.Trim();
+                    // « Français · Dolby Digital 5.1 » : langue (sinon nom de la piste), puis format du son
+                    var name = language ?? (string.IsNullOrEmpty(label) ? Tr.T("Piste ", "Track ") + (i + 1) : label);
+                    var format = AudioFormat(t);
                     list.Add(new OptionItem
                     {
-                        Title = title,
-                        Detail = language != null && language != title ? language : null,
+                        Title = format != null ? name + " · " + format : name,
+                        Detail = language != null && Informative(label, language, t.Language) ? label : null,
                         Index = i,
                         IsCurrent = i == tracks.SelectedIndex,
                     });
@@ -1284,15 +1749,16 @@ namespace FluxTV.Views
                 for (int i = 0; i < tracks.Count; i++)
                 {
                     var t = tracks[i];
-                    if (t.TimedMetadataKind != TimedMetadataKind.Subtitle && t.TimedMetadataKind != TimedMetadataKind.Caption) continue;
+                    if (!IsSubtitle(t)) continue;
                     var shown = tracks.GetPresentationMode((uint)i) == TimedMetadataTrackPresentationMode.PlatformPresented;
                     anyShown |= shown;
-                    var language = LanguageName(t.Language);
-                    var title = !string.IsNullOrWhiteSpace(t.Label) ? t.Label : language ?? Tr.T("Sous-titres ", "Subtitles ") + (list.Count + 1);
+                    var language = LanguageLabel(t.Language);
+                    var label = t.Label?.Trim();
+                    var title = language ?? (string.IsNullOrEmpty(label) ? Tr.T("Sous-titres ", "Subtitles ") + (list.Count + 1) : label);
                     list.Add(new OptionItem
                     {
                         Title = title,
-                        Detail = language != null && language != title ? language : null,
+                        Detail = language != null && Informative(label, language, t.Language) ? label : null,
                         Index = i,
                         IsCurrent = shown,
                     });
@@ -1316,7 +1782,15 @@ namespace FluxTV.Views
         void OnAudioClick(object sender, ItemClickEventArgs e)
         {
             if (!(e.ClickedItem is OptionItem o) || o.Index < 0 || item == null) return;
-            try { item.AudioTracks.SelectedIndex = o.Index; }
+            try
+            {
+                var tracks = item.AudioTracks;
+                tracks.SelectedIndex = o.Index;
+                audioPickedFor = item;
+                // Choix mémorisé : la même langue sera prise pour les prochains films, épisodes et chaînes
+                var key = PreferenceKey(tracks[o.Index].Language);
+                if (key.Length > 0 && !app.TestMode) app.Settings.PreferredAudioLanguage = key;
+            }
             catch (Exception) { }
             foreach (var x in (List<OptionItem>)AudioList.ItemsSource) x.IsCurrent = x == o;
         }
@@ -1327,8 +1801,14 @@ namespace FluxTV.Views
             var tracks = item.TimedMetadataTracks;
             try
             {
+                // Seulement les sous-titres (les autres pistes de données du flux ne sont pas touchées)
                 for (int i = 0; i < tracks.Count; i++)
-                    tracks.SetPresentationMode((uint)i, i == o.Index ? TimedMetadataTrackPresentationMode.PlatformPresented : TimedMetadataTrackPresentationMode.Disabled);
+                    if (IsSubtitle(tracks[i]))
+                        tracks.SetPresentationMode((uint)i, i == o.Index ? TimedMetadataTrackPresentationMode.PlatformPresented : TimedMetadataTrackPresentationMode.Disabled);
+                subtitlePickedFor = item;
+                // Choix mémorisé : « Désactivés » (off), ou la langue de la piste (rien si la piste n'en indique pas)
+                var pref = o.Index < 0 ? "off" : PreferenceKey(tracks[o.Index].Language);
+                if (pref.Length > 0 && !app.TestMode) app.Settings.PreferredSubtitleLanguage = pref;
             }
             catch (Exception) { }
             foreach (var x in (List<OptionItem>)SubtitleList.ItemsSource) x.IsCurrent = x == o;
@@ -1337,44 +1817,304 @@ namespace FluxTV.Views
         void OnImageClick(object sender, ItemClickEventArgs e)
         {
             if (!(e.ClickedItem is OptionItem o)) return;
-            Video.Stretch = (Stretch)o.Index;
+            var stretch = (Stretch)o.Index;
+            Video.Stretch = stretch;
+            // Format gardé pour les prochaines lectures
+            if (!app.TestMode) app.Settings.VideoStretch = StretchKey(stretch);
+            ShowFlash(o.Title);
             foreach (var x in (List<OptionItem>)ImageList.ItemsSource) x.IsCurrent = x == o;
         }
 
-        // Langues des pistes (codes ISO 639-1 et 639-2) : nom français et nom anglais. Les tableaux sont déclarés
-        // avant le dictionnaire, qui les reprend (ordre d'initialisation des champs statiques)
-        static readonly string[] Fr = { "Français", "French" }, En = { "Anglais", "English" }, De = { "Allemand", "German" },
-            Es = { "Espagnol", "Spanish" }, It = { "Italien", "Italian" }, Pt = { "Portugais", "Portuguese" }, Ar = { "Arabe", "Arabic" },
-            Tu = { "Turc", "Turkish" }, Nl = { "Néerlandais", "Dutch" }, Pl = { "Polonais", "Polish" }, Ru = { "Russe", "Russian" },
-            Ja = { "Japonais", "Japanese" }, Zh = { "Chinois", "Chinese" }, Ko = { "Coréen", "Korean" };
+        // ───────────────────────────── Langues et format des pistes ─────────────────────────────
 
-        static readonly Dictionary<string, string[]> Languages = new Dictionary<string, string[]>(StringComparer.OrdinalIgnoreCase)
+        /// <summary>Codes ISO 639-2 (et anciens codes) ramenés au code à 2 lettres, pour comparer les langues des pistes.</summary>
+        static readonly Dictionary<string, string> LongCodes = new Dictionary<string, string>(StringComparer.Ordinal)
         {
-            ["fr"] = Fr, ["fre"] = Fr, ["fra"] = Fr,
-            ["en"] = En, ["eng"] = En,
-            ["de"] = De, ["ger"] = De, ["deu"] = De,
-            ["es"] = Es, ["spa"] = Es,
-            ["it"] = It, ["ita"] = It,
-            ["pt"] = Pt, ["por"] = Pt,
-            ["ar"] = Ar, ["ara"] = Ar,
-            ["tr"] = Tu, ["tur"] = Tu,
-            ["nl"] = Nl, ["dut"] = Nl, ["nld"] = Nl,
-            ["pl"] = Pl, ["pol"] = Pl,
-            ["ru"] = Ru, ["rus"] = Ru,
-            ["ja"] = Ja, ["jpn"] = Ja,
-            ["zh"] = Zh, ["chi"] = Zh, ["zho"] = Zh,
-            ["ko"] = Ko, ["kor"] = Ko,
-            ["qaa"] = new[] { "Version originale", "Original version" }, ["mul"] = new[] { "Plusieurs langues", "Multiple languages" }, ["und"] = null,
+            ["fre"] = "fr", ["fra"] = "fr", ["eng"] = "en", ["spa"] = "es", ["ger"] = "de", ["deu"] = "de", ["ita"] = "it",
+            ["por"] = "pt", ["dut"] = "nl", ["nld"] = "nl", ["ara"] = "ar", ["tur"] = "tr", ["rus"] = "ru", ["pol"] = "pl",
+            ["jpn"] = "ja", ["chi"] = "zh", ["zho"] = "zh", ["kor"] = "ko", ["hin"] = "hi", ["swe"] = "sv", ["dan"] = "da",
+            ["nor"] = "no", ["nob"] = "no", ["nno"] = "no", ["nb"] = "no", ["nn"] = "no", ["fin"] = "fi", ["gre"] = "el",
+            ["ell"] = "el", ["heb"] = "he", ["iw"] = "he", ["rum"] = "ro", ["ron"] = "ro", ["hun"] = "hu", ["cze"] = "cs",
+            ["ces"] = "cs", ["slo"] = "sk", ["slk"] = "sk", ["hrv"] = "hr", ["srp"] = "sr", ["bul"] = "bg", ["ukr"] = "uk",
+            ["cat"] = "ca", ["tha"] = "th", ["vie"] = "vi", ["ind"] = "id", ["may"] = "ms", ["msa"] = "ms", ["per"] = "fa",
+            ["fas"] = "fa", ["urd"] = "ur", ["ben"] = "bn", ["tam"] = "ta", ["alb"] = "sq", ["sqi"] = "sq", ["slv"] = "sl",
+            ["est"] = "et", ["lav"] = "lv", ["lit"] = "lt", ["ice"] = "is", ["isl"] = "is", ["baq"] = "eu", ["eus"] = "eu",
+            ["glg"] = "gl", ["kur"] = "ku", ["mac"] = "mk", ["mkd"] = "mk", ["wel"] = "cy", ["cym"] = "cy", ["gle"] = "ga",
+            ["bos"] = "bs",
         };
 
-        static string LanguageName(string code)
+        /// <summary>Langue comparable d'une piste (« fre », « fra », « fr-FR » → « fr ») ; vide si la piste n'en indique pas.</summary>
+        static string LangKey(string code)
         {
-            if (string.IsNullOrWhiteSpace(code)) return null;
-            var key = code.Trim();
-            var dash = key.IndexOf('-');
-            if (dash > 0) key = key.Substring(0, dash);
-            if (!Languages.TryGetValue(key, out var name)) return code.Trim();
-            return name == null ? null : Tr.T(name[0], name[1]);
+            var key = (code ?? "").Trim().ToLowerInvariant();
+            var cut = key.IndexOfAny(new[] { '-', '_' });
+            if (cut >= 0) key = key.Substring(0, cut);
+            return LongCodes.TryGetValue(key, out var two) ? two : key;
+        }
+
+        /// <summary>Langue mémorisable comme préférence : vide pour « indéterminée », « plusieurs langues », « VO »…</summary>
+        static string PreferenceKey(string code)
+        {
+            var key = LangKey(code);
+            return key == "und" || key == "mul" || key == "zxx" || key == "mis" || key == "qaa" ? "" : key;
+        }
+
+        /// <summary>Nom de la langue d'une piste dans la langue de l'app (« Français (Canada) ») ; null si elle n'en indique pas.</summary>
+        static string LanguageLabel(string code)
+        {
+            var raw = (code ?? "").Trim();
+            if (raw.Length == 0) return null;
+            switch (LangKey(raw))
+            {
+                case "und": case "zxx": case "mis": return null;
+                case "qaa": return Tr.T("Version originale", "Original version");
+                case "mul": return Tr.T("Plusieurs langues", "Multiple languages");
+            }
+            return Languages.Name(raw) ?? raw;
+        }
+
+        /// <summary>Nom de piste qui apporte quelque chose à côté de la langue (« Audiodescription », « Forcés »).</summary>
+        static bool Informative(string label, string language, string code) =>
+            !string.IsNullOrEmpty(label)
+            && !string.Equals(label, language, StringComparison.OrdinalIgnoreCase)
+            && !string.Equals(label, code?.Trim(), StringComparison.OrdinalIgnoreCase)
+            && LangKey(label) != LangKey(code);
+
+        static bool IsSubtitle(TimedMetadataTrack t) =>
+            t.TimedMetadataKind == TimedMetadataKind.Subtitle || t.TimedMetadataKind == TimedMetadataKind.Caption;
+
+        /// <summary>Format du son d'une piste : « Dolby Digital 5.1 », « AAC stéréo » ; null si le lecteur ne le donne pas.</summary>
+        static string AudioFormat(AudioTrack t)
+        {
+            try
+            {
+                var p = t.GetEncodingProperties();
+                if (p == null) return null;
+                var codec = CodecName(p.Subtype);
+                var channels = ChannelsName(p.ChannelCount);
+                if (codec == null) return channels;
+                return channels == null ? codec : codec + " " + channels;
+            }
+            catch (Exception)
+            {
+                return null;
+            }
+        }
+
+        /// <summary>Nom courant d'un format de son (« Dolby Digital » pour AC3) ; null s'il n'est pas lisible.</summary>
+        static string CodecName(string subtype)
+        {
+            var s = (subtype ?? "").Trim();
+            if (s.Length == 0 || s.StartsWith("{", StringComparison.Ordinal)) return null;
+            switch (s.ToUpperInvariant())
+            {
+                case "AC3": case "AC-3": return "Dolby Digital";
+                case "EAC3": case "E-AC3": case "E-AC-3": case "EC3": return "Dolby Digital Plus";
+                case "TRUEHD": case "MLP": return "Dolby TrueHD";
+                case "AAC": case "AACADTS": case "AAC-ADTS": case "HEAAC": return "AAC";
+                case "MP3": return "MP3";
+                case "MPEG": case "MP2": return "MPEG";
+                case "DTS": case "DTS-HD": case "DTSHD": return "DTS";
+                case "FLAC": return "FLAC";
+                case "ALAC": return "ALAC";
+                case "OPUS": return "Opus";
+                case "VORBIS": return "Vorbis";
+                case "PCM": case "LPCM": case "FLOAT": return "PCM";
+                default: return s.Length <= 8 ? s.ToUpperInvariant() : null;
+            }
+        }
+
+        static string ChannelsName(uint count)
+        {
+            switch (count)
+            {
+                case 0: return null;
+                case 1: return "mono";
+                case 2: return Tr.T("stéréo", "stereo");
+                case 6: return "5.1";
+                case 8: return "7.1";
+                default: return count + Tr.T(" canaux", " channels");
+            }
+        }
+
+        /// <summary>
+        /// Langue audio préférée (dernier choix, ou réglage) sélectionnée dès que les pistes sont connues : à l'ouverture
+        /// et à leur arrivée. Rien ne change si la piste en cours est déjà dans cette langue (le choix entre deux pistes
+        /// de même langue est respecté), ni après un choix de l'utilisateur sur cet élément.
+        /// </summary>
+        void ApplyAudioPreference()
+        {
+            var it = item;
+            if (it == null || ReferenceEquals(audioPickedFor, it)) return;
+            var pref = PreferenceKey(app.Settings.PreferredAudioLanguage);
+            if (pref.Length == 0) return;
+            try
+            {
+                var tracks = it.AudioTracks;
+                if (tracks.Count < 2) return;
+                var selected = tracks.SelectedIndex;
+                if (selected >= 0 && selected < tracks.Count && LangKey(tracks[selected].Language) == pref) return;
+                for (int i = 0; i < tracks.Count; i++)
+                {
+                    if (LangKey(tracks[i].Language) != pref) continue;
+                    tracks.SelectedIndex = i;
+                    return;
+                }
+            }
+            catch (Exception) { }
+        }
+
+        /// <summary>
+        /// Sous-titres préférés : « off » les désactive ; une langue affiche la première piste dans cette langue (sauf si
+        /// une piste de cette langue est déjà affichée) ; vide : choix du flux. Pas après un choix de l'utilisateur.
+        /// </summary>
+        void ApplySubtitlePreference()
+        {
+            var it = item;
+            if (it == null || ReferenceEquals(subtitlePickedFor, it)) return;
+            var pref = (app.Settings.PreferredSubtitleLanguage ?? "").Trim();
+            if (pref.Length == 0) return;
+            var off = string.Equals(pref, "off", StringComparison.OrdinalIgnoreCase);
+            var key = off ? "" : PreferenceKey(pref);
+            if (!off && key.Length == 0) return;
+            try
+            {
+                var tracks = it.TimedMetadataTracks;
+                var match = -1;
+                for (int i = 0; i < tracks.Count; i++)
+                {
+                    var t = tracks[i];
+                    if (!IsSubtitle(t)) continue;
+                    var shown = tracks.GetPresentationMode((uint)i) == TimedMetadataTrackPresentationMode.PlatformPresented;
+                    if (off)
+                    {
+                        if (shown) tracks.SetPresentationMode((uint)i, TimedMetadataTrackPresentationMode.Disabled);
+                    }
+                    else if (LangKey(t.Language) == key)
+                    {
+                        if (shown) return;
+                        if (match < 0) match = i;
+                    }
+                }
+                if (match < 0) return;
+                for (int i = 0; i < tracks.Count; i++)
+                    if (IsSubtitle(tracks[i]))
+                        tracks.SetPresentationMode((uint)i, i == match ? TimedMetadataTrackPresentationMode.PlatformPresented : TimedMetadataTrackPresentationMode.Disabled);
+            }
+            catch (Exception) { }
+        }
+
+        /// <summary>Format d'image enregistré (réglage <c>VideoStretch</c>) → étirement de la vidéo.</summary>
+        static Stretch StretchOf(string key)
+        {
+            switch (key)
+            {
+                case "uniformToFill": return Stretch.UniformToFill;
+                case "fill": return Stretch.Fill;
+                default: return Stretch.Uniform;
+            }
+        }
+
+        static string StretchKey(Stretch s) => s == Stretch.UniformToFill ? "uniformToFill" : s == Stretch.Fill ? "fill" : "uniform";
+
+        /// <summary>
+        /// Reprise : si le flux a ignoré la position de départ (lecture partie du début), déplacement à la bonne position
+        /// comme avant. Vérifié une fois, dès les premières secondes de lecture.
+        /// </summary>
+        void CheckStartPosition()
+        {
+            if (startCheck <= 0) return;
+            var start = startCheck;
+            startCheck = 0;
+            try
+            {
+                var session = player.PlaybackSession;
+                if (session.Position.TotalSeconds < start - 20 && session.CanSeek) session.Position = TimeSpan.FromSeconds(start);
+            }
+            catch (Exception) { }
+        }
+
+        // ───────────────────────────── Minuterie de mise en veille ─────────────────────────────
+
+        /// <summary>Choix « fin du programme » (direct) dans la liste de la minuterie.</summary>
+        const int SleepEndOfProgramme = -2;
+
+        /// <summary>Désactivée, 30, 60 ou 90 min ; en direct, fin du programme en cours (si le guide le connaît).</summary>
+        List<OptionItem> SleepOptions()
+        {
+            var active = sleepAt != null;
+            var stops = sleepAt is DateTimeOffset at ? Tr.T("Arrêt à ", "Stops at ") + Format.Hour(at) : null;
+            var list = new List<OptionItem> { new OptionItem { Title = Tr.T("Désactivée", "Off"), Index = 0, IsCurrent = !active } };
+            foreach (var minutes in new[] { 30, 60, 90 })
+            {
+                var on = active && sleepChoice == minutes;
+                list.Add(new OptionItem { Title = minutes + " min", Detail = on ? stops : null, Index = minutes, IsCurrent = on });
+            }
+            var programme = current != null && current.IsLive ? app.NowNext(CurrentChannel).Now : null;
+            var endOn = active && sleepChoice == SleepEndOfProgramme;
+            if (programme != null || endOn)
+            {
+                list.Add(new OptionItem
+                {
+                    Title = Tr.T("Fin du programme", "End of programme"),
+                    Detail = endOn ? stops : Tr.T("Fin à ", "Ends at ") + Format.Hour(programme.Stop)
+                                             + (string.IsNullOrWhiteSpace(programme.Title) ? "" : " · " + programme.Title.Trim()),
+                    Index = SleepEndOfProgramme,
+                    IsCurrent = endOn,
+                });
+            }
+            return list;
+        }
+
+        void OnSleepClick(object sender, ItemClickEventArgs e)
+        {
+            if (!(e.ClickedItem is OptionItem o)) return;
+            SetSleep(o.Index);
+            foreach (var x in (List<OptionItem>)SleepList.ItemsSource) x.IsCurrent = sleepAt == null ? x.Index == 0 : x.Index == sleepChoice;
+        }
+
+        void SetSleep(int choice)
+        {
+            sleepWarned = false;
+            if (choice == SleepEndOfProgramme)
+            {
+                var programme = current != null && current.IsLive ? app.NowNext(CurrentChannel).Now : null;
+                if (programme == null) return;
+                sleepAt = programme.Stop;
+            }
+            else if (choice > 0)
+            {
+                sleepAt = DateTimeOffset.UtcNow.AddMinutes(choice);
+            }
+            else
+            {
+                sleepAt = null;
+                sleepChoice = 0;
+                ShowFlash(Tr.T("Mise en veille désactivée", "Sleep timer off"));
+                return;
+            }
+            sleepChoice = choice;
+            ShowFlash(Tr.T("Arrêt du lecteur à ", "Player stops at ") + Format.Hour(sleepAt.Value));
+        }
+
+        /// <summary>Minuterie : message de 4 s 1 min avant l'arrêt, puis fermeture du lecteur. Renvoie true s'il est fermé.</summary>
+        bool CheckSleep()
+        {
+            if (!(sleepAt is DateTimeOffset at)) return false;
+            var left = (at - DateTimeOffset.UtcNow).TotalSeconds;
+            if (left <= 0)
+            {
+                sleepAt = null;
+                sleepClosed = true;
+                Close();
+                return true;
+            }
+            if (left <= 60 && !sleepWarned)
+            {
+                sleepWarned = true;
+                ShowFlash(Tr.T("Arrêt du lecteur dans 1 min", "Player stops in 1 min"), true);
+            }
+            return false;
         }
 
         // ───────────────────────────── Manette ─────────────────────────────
@@ -1396,28 +2136,30 @@ namespace FluxTV.Views
                 }
                 return;
             }
-            if (ErrorPanel.Visibility == Visibility.Visible || UpNext.Visibility == Visibility.Visible || current == null)
-                return;
+            if (UpNext.Visibility == Visibility.Visible || current == null) return;
             var live = current.IsLive;
+            // Direct : chiffres (numéro de chaîne) et ⧉ (chaîne précédente), même sur un message d'erreur
+            if (live && HandleChannelKeys(e)) return;
+            if (ErrorPanel.Visibility == Visibility.Visible) return;
 
             // Raccourcis valables partout
             if (Keys.IsPreviousPage(k))
             {
                 if (live) Zap(-1);
-                else Seek(-30);
+                else SeekBy(-30);
                 e.Handled = true;
                 return;
             }
             if (Keys.IsNextPage(k))
             {
                 if (live) Zap(+1);
-                else Seek(+30);
+                else SeekBy(+30);
                 e.Handled = true;
                 return;
             }
             if (Keys.IsLeftTrigger(k) || Keys.IsRightTrigger(k))
             {
-                if (!live) Seek(Keys.IsLeftTrigger(k) ? -300 : 300);
+                if (!live) SeekBy(Keys.IsLeftTrigger(k) ? -300 : 300);
                 e.Handled = true;
                 return;
             }
@@ -1434,6 +2176,7 @@ namespace FluxTV.Views
                 e.Handled = true;
                 return;
             }
+            // Films et séries : ⧉ affiche le bandeau (en direct : chaîne précédente, plus haut)
             if (Keys.IsView(k))
             {
                 ShowOverlay(overlay == Overlay.Hidden ? Overlay.Banner : overlay);
@@ -1444,8 +2187,8 @@ namespace FluxTV.Views
             var focused = FocusManager.GetFocusedElement() as DependencyObject;
             if (overlay == Overlay.Full && ReferenceEquals(focused, SeekBar))
             {
-                if (Keys.IsLeft(k)) { Seek(-SeekStep(e)); e.Handled = true; }
-                else if (Keys.IsRight(k)) { Seek(SeekStep(e)); e.Handled = true; }
+                if (Keys.IsLeft(k)) { SeekBy(-SeekStep(e)); e.Handled = true; }
+                else if (Keys.IsRight(k)) { SeekBy(SeekStep(e)); e.Handled = true; }
                 return;
             }
             // Commandes affichées : la manette circule entre les boutons
@@ -1459,8 +2202,8 @@ namespace FluxTV.Views
             }
             else
             {
-                if (Keys.IsLeft(k)) { Seek(-SeekStep(e)); e.Handled = true; }
-                else if (Keys.IsRight(k)) { Seek(SeekStep(e)); e.Handled = true; }
+                if (Keys.IsLeft(k)) { SeekBy(-SeekStep(e)); e.Handled = true; }
+                else if (Keys.IsRight(k)) { SeekBy(SeekStep(e)); e.Handled = true; }
                 else if (Keys.IsAccept(k))
                 {
                     TogglePause();

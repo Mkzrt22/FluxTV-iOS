@@ -8,6 +8,8 @@ namespace FluxTV.Services
     /// <summary>
     /// Fréquence de la télé calée sur celle de la vidéo (24, 50 ou 60 Hz) : mouvements fluides, sans
     /// saccades. Seulement sur Xbox, et si les modes 24/50 Hz sont autorisés dans les réglages de la console.
+    /// Le lecteur met la vidéo en pause pendant le changement de mode (la télé se resynchronise), puis la relance ;
+    /// s'il est fermé pendant le changement, la télé revient tout de suite à son mode d'origine.
     /// </summary>
     public static class DisplayRate
     {
@@ -15,8 +17,12 @@ namespace FluxTV.Services
         /// <summary>Retours au mode d'origine demandés : un changement de mode qui aboutit après l'un d'eux est annulé.</summary>
         static int restores;
 
-        /// <summary>Change le mode de l'écran si besoin. Renvoie true si l'écran est à la bonne fréquence.</summary>
-        public static async Task<bool> MatchAsync(double fps)
+        /// <summary>
+        /// Change le mode de l'écran si besoin. Renvoie true si l'écran est à la bonne fréquence.
+        /// <paramref name="beforeChange"/> est appelé juste avant de changer de mode, seulement s'il faut en changer
+        /// (sur le fil de l'appelant, avant toute attente) : le lecteur y met la vidéo en pause.
+        /// </summary>
+        public static async Task<bool> MatchAsync(double fps, Action beforeChange = null)
         {
             try
             {
@@ -40,6 +46,8 @@ namespace FluxTV.Services
                     if (mode == null) continue;
                     if (Near(current.RefreshRate, mode.RefreshRate)) return true;
                     var before = restores;
+                    try { beforeChange?.Invoke(); }
+                    catch (Exception) { }
                     var ok = await hdmi.RequestSetCurrentDisplayModeAsync(mode);
                     if (ok) changed = true;
                     if (ok && restores != before)
