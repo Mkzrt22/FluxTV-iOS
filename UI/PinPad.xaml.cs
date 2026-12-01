@@ -78,8 +78,11 @@ namespace FluxTV.UI
         public static Task<bool> AskAsync(string reason) =>
             AppState.Current.Parental.HasPin ? Show(new PinPad(Mode.Ask, reason)) : Task.FromResult(true);
 
-        /// <summary>Création du code : deux fois les mêmes 4 chiffres. True s'il est enregistré.</summary>
-        public static Task<bool> CreateAsync() => Show(new PinPad(Mode.Create, null));
+        /// <summary>
+        /// Création du code : deux fois les mêmes 4 chiffres. True s'il est enregistré. Si un code existe déjà, il est
+        /// demandé d'abord, comme pour un changement : jamais remplacé sans lui.
+        /// </summary>
+        public static Task<bool> CreateAsync() => ChangeAsync();
 
         /// <summary>Changement : le code actuel, puis deux fois le nouveau. True si le nouveau est enregistré.</summary>
         public static Task<bool> ChangeAsync() =>

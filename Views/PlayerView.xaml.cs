@@ -24,9 +24,10 @@ namespace FluxTV.Views
     /// <summary>
     /// Lecteur plein écran (lecteur vidéo de la console : HLS, MP4, MKV, Dolby).
     /// Direct : ⬆⬇ ou LB/RB zappent, ⧉ revient à la chaîne précédente, les chiffres (télécommande, clavier) tapent un
-    /// numéro de chaîne, Ⓧ ouvre la liste des chaînes (où Ⓨ met une chaîne en favori). Films et séries : ⬅➡ reculent
-    /// ou avancent (un seul saut quand les appuis s'arrêtent), Ⓐ met en pause. Ⓨ : audio, sous-titres, format d'image
-    /// et minuterie de mise en veille. Ⓑ : masque, puis ferme.
+    /// numéro de chaîne, Ⓧ ouvre la liste des chaînes (où Ⓨ met une chaîne en favori) ; « Depuis le début » rejoue le
+    /// programme en cours (serveur avec replay). Films, séries et replays : ⬅➡ reculent ou avancent (un seul saut quand
+    /// les appuis s'arrêtent), Ⓐ met en pause. Ⓨ : audio, sous-titres, format d'image et minuterie de mise en veille.
+    /// Ⓑ : masque, puis ferme ; pendant un replay lancé depuis le direct, revient à la chaîne.
     /// </summary>
     public sealed partial class PlayerView : UserControl
     {
@@ -130,6 +131,15 @@ namespace FluxTV.Views
         int sleepChoice;
         bool sleepWarned;
         bool sleepClosed;
+        // Replay lancé depuis le direct (« Depuis le début ») : la demande et la chaîne du direct quitté, pour y revenir
+        // (Ⓑ, « Retour au direct ») ; null pour un replay ouvert ailleurs (guide)
+        PlayerRequest liveRequest;
+        PlayItem liveItem;
+        /// <summary>
+        /// Replay dont le flux ne permet pas de se déplacer (TS du serveur) : secondes entre le début de son adresse
+        /// d'origine et celui de l'adresse en cours, rouverte à la minute visée. 0 sinon.
+        /// </summary>
+        double replayShift;
 
         /// <summary>Temps réellement regardé depuis l'ouverture du lecteur, en secondes (pauses et attentes exclues).</summary>
         public double WatchedSeconds { get; private set; }
@@ -214,6 +224,18 @@ namespace FluxTV.Views
             if (SidePanel.Visibility == Visibility.Visible) ClosePanel();
             // Autre chaîne demandée pendant le direct : celle qu'on quitte devient la chaîne précédente (⧉)
             if (current != null && current.IsLive && req.Item.IsLive && current.Ref.Id != req.Item.Ref?.Id) previousLiveId = current.Ref.Id;
+            // Replay lancé pendant le direct (« Depuis le début ») : la chaîne quittée et sa liste de zapping restent à
+            // portée (Ⓑ, « Retour au direct ») ; un autre replay garde ce même direct ; tout autre contenu l'oublie
+            if (!req.Item.IsReplay)
+            {
+                liveRequest = null;
+                liveItem = null;
+            }
+            else if (current != null && current.IsLive && request != null)
+            {
+                liveRequest = request;
+                liveItem = current;
+            }
             request = req;
             var live = req.Item.IsLive;
             LiveInfo.Visibility = live ? Visibility.Visible : Visibility.Collapsed;
@@ -225,17 +247,29 @@ namespace FluxTV.Views
             UpdateChannelButtons();
             FavoriteButton.Visibility = live ? Visibility.Visible : Visibility.Collapsed;
             LiveHints.Visibility = live ? Visibility.Visible : Visibility.Collapsed;
+            // « Depuis le début » : en direct seulement, selon le programme en cours (UpdateLiveInfo)
+            RestartButton.Visibility = Visibility.Collapsed;
+            // Replay lancé depuis le direct : « Retour au direct » (bouton, aide Ⓑ à droite, et sur le message d'erreur)
+            var back = req.Item.IsReplay && liveRequest != null ? Visibility.Visible : Visibility.Collapsed;
+            LiveButton.Visibility = back;
+            ReplayHints.Visibility = back;
+            ErrorLive.Visibility = back;
             timer.Start();
             Start(req.Item);
             ShowOverlay(Overlay.Banner);
             KeepFocusVisible();
         }
 
-        void Start(PlayItem pi)
+        /// <summary>
+        /// Ouvre un élément. <paramref name="shift"/> : replay rouvert plus loin (flux où l'on ne peut pas se déplacer),
+        /// secondes entre le début de son adresse d'origine et celui de la nouvelle (voir <see cref="replayShift"/>).
+        /// </summary>
+        void Start(PlayItem pi, double shift = 0)
         {
             if (closed || pi == null) return;
             var gen = ++generation;
             current = pi;
+            replayShift = pi.IsReplay ? Math.Max(0, shift) : 0;
             opened = false;
             everOpened = false;
             attempting = false;
@@ -268,8 +302,12 @@ namespace FluxTV.Views
             }
             startUrl = currentUrl;
             retryBaseUrl = currentUrl;
-            TitleText.Text = pi.Title ?? "";
-            SubtitleText.Text = pi.Subtitle ?? "";
+            if (pi.IsReplay) ShowReplayTitle(pi);
+            else
+            {
+                TitleText.Text = pi.Title ?? "";
+                SubtitleText.Text = pi.Subtitle ?? "";
+            }
             LoadingArt.Url = pi.Artwork;
             CoverVideo(true);
             LoadingText.Text = pi.IsLive ? Tr.T("Connexion à la chaîne…", "Connecting to channel…") : Tr.T("Chargement…", "Loading…");
@@ -738,7 +776,10 @@ namespace FluxTV.Views
             CancelSeek();
             HideUpNext();
             ErrorTitle.Text = current.IsLive ? LiveErrorTitle(CurrentChannel?.Name ?? current.Title) : VodErrorTitle(current);
-            ErrorText.Text = Describe(error, code, httpStatus, current.IsLive);
+            // Replay introuvable : le serveur n'a pas (ou plus) ce programme dans ses archives
+            ErrorText.Text = current.IsReplay && httpStatus == 404
+                ? Tr.T("Ce replay n’est pas disponible sur le serveur (code 404).", "This replay isn’t available on the server (code 404).")
+                : Describe(error, code, httpStatus, current.IsLive);
             // Panneau latéral ouvert : le message s'affichera quand il se refermera (ClosePanel)
             if (SidePanel.Visibility == Visibility.Visible) return;
             HideOverlay();
@@ -830,8 +871,8 @@ namespace FluxTV.Views
         void Retry()
         {
             if (current == null) return;
-            // Films et séries : la position de l'échec est déjà dans current (StartAt)
-            Start(current);
+            // Films et séries : la position de l'échec est déjà dans current (StartAt) ; replay rouvert plus loin : son décalage reste
+            Start(current, replayShift);
             if (SidePanel.Visibility != Visibility.Visible) Focus(FocusState.Programmatic);
         }
 
@@ -847,6 +888,12 @@ namespace FluxTV.Views
                 return;
             }
             endedHandled = true;
+            // Replay lancé depuis le direct, arrivé au bout (programme fini, ou rattrapé) : retour à la chaîne
+            if (current.IsReplay && liveRequest != null)
+            {
+                EndReplay();
+                return;
+            }
             SaveProgress(true);
             var next = NextEpisode();
             // Épisode fini : le suivant est proposé dans « Continuer à regarder » (même si on s'arrête là)
@@ -872,10 +919,10 @@ namespace FluxTV.Views
 
         // ───────────────────────────── Fermeture ─────────────────────────────
 
-        /// <summary>Position enregistrée (reprise), ou contenu marqué vu à la fin.</summary>
+        /// <summary>Position enregistrée (reprise), ou contenu marqué vu à la fin. Jamais pour un replay (ni reprise, ni « vu »).</summary>
         public void SaveProgress(bool finished = false)
         {
-            if (current == null || current.IsLive || !opened || closed) return;
+            if (current == null || current.IsLive || current.IsReplay || !opened || closed) return;
             var session = player.PlaybackSession;
             var duration = session.NaturalDuration.TotalSeconds;
             if (duration <= 0 || double.IsInfinity(duration) || double.IsNaN(duration)) return;
@@ -912,7 +959,10 @@ namespace FluxTV.Views
             Closed?.Invoke();
         }
 
-        /// <summary>Ⓑ : panneau, puis commandes, puis lecteur.</summary>
+        /// <summary>
+        /// Ⓑ : panneau, puis commandes, puis lecteur. Replay lancé depuis le direct : après le panneau, retour à la
+        /// chaîne (l'aide « Ⓑ Retour au direct » le rappelle).
+        /// </summary>
         public void HandleBack()
         {
             // Numéro de chaîne en cours de saisie : abandonné
@@ -928,6 +978,8 @@ namespace FluxTV.Views
                 }
             }
             else if (SidePanel.Visibility == Visibility.Visible) ClosePanel();
+            // Message d'erreur compris
+            else if (current != null && current.IsReplay && liveRequest != null) EndReplay();
             else if (ErrorPanel.Visibility == Visibility.Visible) Close();
             else if (overlay != Overlay.Hidden) HideOverlay();
             else Close();
@@ -971,12 +1023,15 @@ namespace FluxTV.Views
             if (o == Overlay.Full)
             {
                 var focused = FocusManager.GetFocusedElement() as DependencyObject;
-                if (!Tv.IsInside(focused, Controls))
-                {
-                    if (current.IsLive && ChannelsButton.Visibility == Visibility.Visible) ChannelsButton.Focus(FocusState.Keyboard);
-                    else PlayPauseButton.Focus(FocusState.Keyboard);
-                }
+                if (!Tv.IsInside(focused, Controls)) FocusDefaultButton();
             }
+        }
+
+        /// <summary>Commandes complètes : focus sur « Chaînes » en direct, sinon sur Lecture/Pause.</summary>
+        void FocusDefaultButton()
+        {
+            if (current != null && current.IsLive && ChannelsButton.Visibility == Visibility.Visible) ChannelsButton.Focus(FocusState.Keyboard);
+            else PlayPauseButton.Focus(FocusState.Keyboard);
         }
 
         void HideOverlay()
@@ -1078,6 +1133,28 @@ namespace FluxTV.Views
             var fav = app.Library.IsFavorite(current.Ref.Id);
             FavoriteGlyph.Text = fav ? "" : "";
             FavoriteGlyph.Foreground = fav ? Palette.Gold : Palette.Text;
+            UpdateRestartButton();
+        }
+
+        /// <summary>Programme en cours de la chaîne, s'il peut être rejoué depuis son début (« Depuis le début ») ; sinon null.</summary>
+        Programme RestartableProgramme()
+        {
+            if (current == null || !current.IsLive) return null;
+            var ch = CurrentChannel;
+            var now = app.NowNext(ch).Now;
+            var repo = app.Repo;
+            return now != null && repo != null && repo.CanReplay(ch, now) ? now : null;
+        }
+
+        /// <summary>« Depuis le début » : affiché en direct tant que le programme en cours peut être rejoué.</summary>
+        void UpdateRestartButton()
+        {
+            var visible = RestartableProgramme() != null;
+            if (visible == (RestartButton.Visibility == Visibility.Visible)) return;
+            // Programme suivant sans replay : le focus ne reste pas sur le bouton qui disparaît
+            var focused = !visible && ReferenceEquals(FocusManager.GetFocusedElement(), RestartButton);
+            RestartButton.Visibility = visible ? Visibility.Visible : Visibility.Collapsed;
+            if (focused) FocusDefaultButton();
         }
 
         void OnProgrammes(string channelId)
@@ -1093,13 +1170,12 @@ namespace FluxTV.Views
         {
             // Épisodes de la série parfois connus après l'ouverture du lecteur (reprise depuis l'accueil)
             if (NextButton.Visibility == Visibility.Collapsed && NextEpisode() != null) NextButton.Visibility = Visibility.Visible;
-            var session = player.PlaybackSession;
-            var actual = session.Position.TotalSeconds;
+            var actual = ShownPosition();
             // Avance ou recul en attente : la barre montre déjà la cible
             var position = seekTarget ?? actual;
-            var duration = session.NaturalDuration.TotalSeconds;
+            var duration = ShownDuration();
             PositionText.Text = Format.Clock(Math.Max(0, actual));
-            if (duration > 0 && !double.IsInfinity(duration))
+            if (duration > 0)
             {
                 var left = Math.Max(0, duration - position);
                 RemainText.Text = "−" + Format.Clock(left) + Tr.T(" · fin à ", " · ends at ") + Format.Hour(DateTimeOffset.Now.AddSeconds(left));
@@ -1185,11 +1261,15 @@ namespace FluxTV.Views
         void SeekBy(double delta)
         {
             var session = player.PlaybackSession;
-            if (current == null || current.IsLive || !opened || !session.CanSeek) return;
-            var actual = session.Position.TotalSeconds;
-            var duration = session.NaturalDuration.TotalSeconds;
+            if (current == null || current.IsLive || !opened) return;
+            // Replay dont le flux ne permet pas de se déplacer : rouvert à la bonne minute (CommitSeek)
+            if (!session.CanSeek && !current.IsReplay) return;
+            var actual = ShownPosition();
+            var duration = ShownDuration();
             var target = Math.Max(0, (seekTarget ?? actual) + delta);
-            if (duration > 0 && !double.IsInfinity(duration)) target = Math.Min(target, Math.Max(0, duration - 2));
+            if (duration > 0) target = Math.Min(target, Math.Max(0, duration - 2));
+            // Replay d'un programme encore en cours : pas au-delà de ce que le serveur a déjà enregistré
+            if (current.IsReplay) target = Math.Min(target, Math.Max(0, ReplayRecorded()));
             seekTarget = target;
             seekTimer.Stop();
             seekTimer.Start();
@@ -1198,20 +1278,93 @@ namespace FluxTV.Views
             UpdateVodInfo();
         }
 
-        /// <summary>Déplacement vers la cible, une fois les appuis terminés.</summary>
+        /// <summary>
+        /// Déplacement vers la cible, une fois les appuis terminés. Replay dont le flux ne le permet pas : nouvelle
+        /// adresse, à la minute visée.
+        /// </summary>
         void CommitSeek()
         {
             seekTimer.Stop();
             if (!(seekTarget is double target)) return;
             seekTarget = null;
             if (closed || current == null || current.IsLive || !opened) return;
-            try
+            var session = player.PlaybackSession;
+            // Cible dans le flux en cours (replay rouvert plus loin : depuis le début de sa nouvelle adresse)
+            var local = target - replayShift;
+            if (session.CanSeek && local >= 0)
             {
-                player.PlaybackSession.Position = TimeSpan.FromSeconds(target);
-                lastPosition = target;
+                try
+                {
+                    session.Position = TimeSpan.FromSeconds(local);
+                    lastPosition = local;
+                }
+                catch (Exception) { }
             }
-            catch (Exception) { }
+            else if (current.IsReplay && ReplayAt(target, target > ShownPosition(), out var shift) is PlayItem again)
+            {
+                Start(again, shift);
+                return;
+            }
             UpdateVodInfo();
+        }
+
+        /// <summary>Position affichée, en secondes : celle du flux, plus le décalage d'un replay rouvert plus loin.</summary>
+        double ShownPosition() => replayShift + Math.Max(0, player.PlaybackSession.Position.TotalSeconds);
+
+        /// <summary>
+        /// Durée affichée : celle du flux (plus le décalage d'un replay rouvert plus loin) ; replay dont le flux ne la
+        /// donne pas (TS du serveur) : celle du programme, depuis la minute de son début. 0 si elle est inconnue.
+        /// </summary>
+        double ShownDuration()
+        {
+            var d = player.PlaybackSession.NaturalDuration.TotalSeconds;
+            if (d > 0 && !double.IsInfinity(d) && !double.IsNaN(d)) return replayShift + d;
+            var p = current != null && current.IsReplay ? current.Programme : null;
+            return p == null ? 0 : Math.Max(0, (p.Stop - MinuteOf(p.Start)).TotalSeconds);
+        }
+
+        /// <summary>
+        /// Replay : secondes déjà enregistrées par le serveur depuis le début de l'adresse d'origine (tout le programme
+        /// s'il est fini ; sinon jusqu'à une minute avant maintenant).
+        /// </summary>
+        double ReplayRecorded()
+        {
+            var p = current?.Programme;
+            if (p == null) return double.MaxValue;
+            var end = DateTimeOffset.UtcNow.AddMinutes(-1);
+            if (p.Stop < end) end = p.Stop;
+            return (end - MinuteOf(p.Start)).TotalSeconds;
+        }
+
+        /// <summary>Début de la minute : l'adresse d'un replay donne son début à la minute près.</summary>
+        static DateTimeOffset MinuteOf(DateTimeOffset d) => new DateTimeOffset(d.UtcTicks - d.UtcTicks % TimeSpan.TicksPerMinute, TimeSpan.Zero);
+
+        /// <summary>
+        /// Replay rouvert plus loin (ou plus tôt) : <paramref name="position"/> en secondes depuis le début de l'adresse
+        /// d'origine, arrondie à la minute d'avant, ou d'après pour une avance (on n'y recule jamais en avançant). Titre et
+        /// horaire restent ceux du programme entier. Null si la chaîne a quitté les listes, ou au-delà du programme.
+        /// </summary>
+        PlayItem ReplayAt(double position, bool forward, out double shift)
+        {
+            shift = 0;
+            var p = current?.Programme;
+            var ch = app.Channel(current?.ChannelId);
+            var repo = app.Repo;
+            if (p == null || ch == null || repo == null) return null;
+            position = Math.Max(0, position);
+            var origin = MinuteOf(p.Start);
+            var minutes = forward ? Math.Ceiling(position / 60) : Math.Floor(position / 60);
+            if (forward && origin.AddMinutes(minutes) >= p.Stop) minutes = Math.Floor(position / 60);
+            var at = origin.AddMinutes(minutes);
+            if (at >= p.Stop) return null;
+            var item = repo.ReplayItem(ch, new Programme(at, p.Stop, p.Title, p.Desc, p.Archive));
+            if (item == null) return null;
+            item.Programme = p;
+            shift = minutes * 60;
+            // Flux où l'on peut se déplacer : à la seconde près dans la minute (sinon, ignoré)
+            var within = position - shift;
+            item.StartAt = within > 5 ? within : (double?)null;
+            return item;
         }
 
         /// <summary>Avance ou recul en attente oublié (autre élément, erreur).</summary>
@@ -1454,6 +1607,77 @@ namespace FluxTV.Views
             var ch = request.Channels.FirstOrDefault(c => c.Num == n) ?? app.VisibleChannels().FirstOrDefault(c => c.Num == n);
             if (ch != null) return ch;
             return n <= request.Channels.Count && request.Channels.All(c => c.Num <= 0) ? request.Channels[n - 1] : null;
+        }
+
+        // ───────────────────────────── Replay ─────────────────────────────
+
+        void OnRestart(object sender, RoutedEventArgs e) => StartOver();
+
+        void OnBackToLive(object sender, RoutedEventArgs e) => EndReplay();
+
+        /// <summary>
+        /// « Depuis le début » (direct) : le programme en cours est rejoué depuis son début, comme un film ; la chaîne
+        /// reste à portée (Ⓑ ou « Retour au direct »). Rien n'est ajouté à l'historique ni aux reprises.
+        /// </summary>
+        void StartOver()
+        {
+            var p = RestartableProgramme();
+            var item = p != null ? app.Repo.ReplayItem(CurrentChannel, p) : null;
+            if (item == null)
+            {
+                UpdateRestartButton();
+                ShowFlash(Tr.T("Replay indisponible", "Replay unavailable"));
+                return;
+            }
+            var full = overlay == Overlay.Full;
+            Load(new PlayerRequest { Item = item });
+            // Commandes restées affichées : le focus sur Lecture/Pause (le bouton choisi a disparu avec le direct)
+            if (full) FocusDefaultButton();
+            else Focus(FocusState.Programmatic);
+        }
+
+        /// <summary>
+        /// Fin d'un replay lancé depuis le direct (Ⓑ, « Retour au direct », ou bout du replay) : retour à la chaîne, en
+        /// temps réel, dans la même liste de zapping.
+        /// </summary>
+        void EndReplay()
+        {
+            var back = liveRequest;
+            var item = liveItem;
+            if (back == null || item == null) return;
+            // Chaîne relue (programme en cours, format du direct actuel) ; telle quelle si elle a quitté les listes
+            var ch = app.Channel(item.Ref.Id);
+            var fresh = ch != null ? app.ItemFor(ch) : null;
+            var full = overlay == Overlay.Full;
+            ShowFlash(Tr.T("Retour au direct", "Back to live"));
+            Load(new PlayerRequest { Item = fresh ?? item, Channels = back.Channels, ChannelIndex = back.ChannelIndex });
+            // Le bouton choisi (commandes, message d'erreur) a disparu : focus sur les commandes, sinon sur le lecteur
+            if (full) FocusDefaultButton();
+            else Focus(FocusState.Programmatic);
+        }
+
+        /// <summary>
+        /// Replay : « Replay · France 2 » en titre ; dessous, le programme et son horaire, avec le jour s'il n'est pas
+        /// d'aujourd'hui (« Le Journal · hier 20:00–20:45 »).
+        /// </summary>
+        void ShowReplayTitle(PlayItem pi)
+        {
+            var channel = (app.Channel(pi.ChannelId)?.Name ?? pi.Ref?.Group)?.Trim();
+            TitleText.Text = string.IsNullOrEmpty(channel) ? "Replay" : "Replay · " + channel;
+            var p = pi.Programme;
+            var when = p == null ? "" : DayPrefix(p.Start) + Format.Hour(p.Start) + "–" + Format.Hour(p.Stop);
+            var name = (p?.Title ?? pi.Title)?.Trim();
+            SubtitleText.Text = string.IsNullOrEmpty(name) ? when : when.Length == 0 ? name : name + " · " + when;
+        }
+
+        /// <summary>Jour d'un replay devant son horaire : rien pour aujourd'hui, « hier », sinon « lun. 30 nov. ».</summary>
+        static string DayPrefix(DateTimeOffset start)
+        {
+            var local = start.ToLocalTime();
+            var today = DateTimeOffset.Now.Date;
+            if (local.Date == today) return "";
+            if (local.Date == today.AddDays(-1)) return Tr.T("hier ", "yesterday ");
+            return local.ToString(Tr.T("ddd d MMM ", "ddd, MMM d "), Tr.Culture);
         }
 
         // ───────────────────────────── Séries : épisode suivant ─────────────────────────────
