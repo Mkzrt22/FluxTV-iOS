@@ -178,7 +178,8 @@ namespace FluxTV.Views
                 var all = IsSeries ? await repo.SeriesCategoriesAsync() : await repo.VodCategoriesAsync();
                 if (!ReferenceEquals(repo, app.Repo)) return;
                 hiddenCategories = new HashSet<string>(all.Where(c => app.Settings.HideAdult && c.IsAdult).Select(c => c.Id));
-                categories = MakeCategories(app.Visible(all));
+                // Genre donné : une catégorie de séries masquée ne cache pas celle des films du même nom (playlist M3U)
+                categories = MakeCategories(app.Visible(all, Kind));
                 Categories.ItemsSource = categories;
                 shownFor = key;
                 var after = follow != null ? categories.FirstOrDefault(c => c.Id == follow) : null;

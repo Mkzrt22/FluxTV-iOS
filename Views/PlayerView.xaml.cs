@@ -623,7 +623,15 @@ namespace FluxTV.Views
                 // Film ou épisode : position gardée, la lecture reprendra là où elle s'est arrêtée
                 var at = CurrentPosition();
                 SaveProgress();
-                if (at > 0) current = current.With(at);
+                // Replay : rouvert à la minute de l'échec (un flux TS du serveur ne repart pas d'une position donnée)
+                var shown = replayShift + at;
+                if (current.IsReplay && ReplayAt(shown, shown, out var shift) is PlayItem again)
+                {
+                    current = again;
+                    replayShift = shift;
+                    currentUrl = startUrl = retryBaseUrl = again.Url;
+                }
+                else if (at > 0) current = current.With(at);
             }
             opened = false;
             attempting = false;
@@ -1268,8 +1276,13 @@ namespace FluxTV.Views
             var duration = ShownDuration();
             var target = Math.Max(0, (seekTarget ?? actual) + delta);
             if (duration > 0) target = Math.Min(target, Math.Max(0, duration - 2));
-            // Replay d'un programme encore en cours : pas au-delà de ce que le serveur a déjà enregistré
-            if (current.IsReplay) target = Math.Min(target, Math.Max(0, ReplayRecorded()));
+            // Replay d'un programme encore en cours : pas au-delà de ce que le serveur a déjà enregistré ; une avance
+            // depuis une position déjà au plus loin n'y ramène pas en arrière
+            if (current.IsReplay)
+            {
+                var limit = Math.Max(0, ReplayRecorded());
+                if (target > limit) target = delta > 0 ? Math.Max(limit, seekTarget ?? actual) : limit;
+            }
             seekTarget = target;
             seekTimer.Stop();
             seekTimer.Start();
@@ -1289,6 +1302,7 @@ namespace FluxTV.Views
             seekTarget = null;
             if (closed || current == null || current.IsLive || !opened) return;
             var session = player.PlaybackSession;
+            var shown = ShownPosition();
             // Cible dans le flux en cours (replay rouvert plus loin : depuis le début de sa nouvelle adresse)
             var local = target - replayShift;
             if (session.CanSeek && local >= 0)
@@ -1300,7 +1314,7 @@ namespace FluxTV.Views
                 }
                 catch (Exception) { }
             }
-            else if (current.IsReplay && ReplayAt(target, target > ShownPosition(), out var shift) is PlayItem again)
+            else if (current.IsReplay && Math.Abs(target - shown) >= 1 && ReplayAt(target, shown, out var shift) is PlayItem again)
             {
                 Start(again, shift);
                 return;
@@ -1340,21 +1354,29 @@ namespace FluxTV.Views
         static DateTimeOffset MinuteOf(DateTimeOffset d) => new DateTimeOffset(d.UtcTicks - d.UtcTicks % TimeSpan.TicksPerMinute, TimeSpan.Zero);
 
         /// <summary>
-        /// Replay rouvert plus loin (ou plus tôt) : <paramref name="position"/> en secondes depuis le début de l'adresse
-        /// d'origine, arrondie à la minute d'avant, ou d'après pour une avance (on n'y recule jamais en avançant). Titre et
-        /// horaire restent ceux du programme entier. Null si la chaîne a quitté les listes, ou au-delà du programme.
+        /// Replay rouvert à une autre minute : <paramref name="target"/> et <paramref name="from"/> (position actuelle) en
+        /// secondes depuis le début de l'adresse d'origine. La minute d'avant la cible ; pour une avance, celle d'après
+        /// tant qu'elle reste dans ce que le serveur a enregistré, et jamais une minute qui ramènerait en arrière (null :
+        /// pas d'avance possible). Titre et horaire restent ceux du programme entier. Null aussi si la chaîne a quitté
+        /// les listes, ou au-delà du programme.
         /// </summary>
-        PlayItem ReplayAt(double position, bool forward, out double shift)
+        PlayItem ReplayAt(double target, double from, out double shift)
         {
             shift = 0;
             var p = current?.Programme;
             var ch = app.Channel(current?.ChannelId);
             var repo = app.Repo;
             if (p == null || ch == null || repo == null) return null;
-            position = Math.Max(0, position);
+            target = Math.Max(0, target);
             var origin = MinuteOf(p.Start);
-            var minutes = forward ? Math.Ceiling(position / 60) : Math.Floor(position / 60);
-            if (forward && origin.AddMinutes(minutes) >= p.Stop) minutes = Math.Floor(position / 60);
+            var minutes = Math.Floor(target / 60);
+            if (target > from)
+            {
+                var limit = Math.Min((p.Stop - origin).TotalSeconds, ReplayRecorded());
+                var up = Math.Ceiling(target / 60);
+                if (up * 60 <= limit) minutes = up;
+                if (minutes * 60 <= from) return null;
+            }
             var at = origin.AddMinutes(minutes);
             if (at >= p.Stop) return null;
             var item = repo.ReplayItem(ch, new Programme(at, p.Stop, p.Title, p.Desc, p.Archive));
@@ -1362,7 +1384,7 @@ namespace FluxTV.Views
             item.Programme = p;
             shift = minutes * 60;
             // Flux où l'on peut se déplacer : à la seconde près dans la minute (sinon, ignoré)
-            var within = position - shift;
+            var within = target - shift;
             item.StartAt = within > 5 ? within : (double?)null;
             return item;
         }

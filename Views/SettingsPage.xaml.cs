@@ -19,8 +19,6 @@ namespace FluxTV.Views
         static readonly string[] Formats = { "auto", "m3u8", "ts" };
         /// <summary>Mémoire tampon du direct, en secondes (0 : celle du flux).</summary>
         static readonly int[] Buffers = { 0, 3, 8, 15 };
-        /// <summary>Code parental tapé sur cette page : les réglages protégés ne le redemandent pas pendant ce temps.</summary>
-        static readonly TimeSpan UnlockTime = TimeSpan.FromMinutes(2);
 
         readonly AppState app = AppState.Current;
         bool loading;
@@ -34,8 +32,6 @@ namespace FluxTV.Views
         bool refreshing;
         /// <summary>Pavé du code parental ouvert depuis cette page (une demande à la fois).</summary>
         bool pinBusy;
-        /// <summary>Jusqu'à quand le code, tapé à l'instant sur cette page, n'est pas redemandé (oublié en quittant la page).</summary>
-        DateTime unlockedUntil;
         /// <summary>Lignes affichées des catégories masquées : leurs clés et leurs boutons « Réafficher », dans l'ordre.</summary>
         readonly List<string> hiddenKeys = new List<string>();
         readonly List<Button> hiddenButtons = new List<Button>();
@@ -82,12 +78,7 @@ namespace FluxTV.Views
                 Support.Changed += FillSupport;
                 FillSupport();
             };
-            Unloaded += (s, e) =>
-            {
-                Support.Changed -= FillSupport;
-                // En revenant sur la page, le code parental sera de nouveau demandé
-                unlockedUntil = default(DateTime);
-            };
+            Unloaded += (s, e) => Support.Changed -= FillSupport;
             RemoveButton.LostFocus += (s, e) =>
             {
                 confirmRemove = false;
@@ -490,18 +481,6 @@ namespace FluxTV.Views
 
         // ───────────────────────────── Contrôle parental ─────────────────────────────
 
-        /// <summary>
-        /// Réglage protégé : le code parental est demandé s'il existe, sauf s'il vient d'être tapé sur cette page (pas
-        /// redemandé pendant 2 min, le temps de plusieurs changements). True si l'on peut continuer.
-        /// </summary>
-        async Task<bool> UnlockAsync(string reason)
-        {
-            if (!app.Parental.HasPin || DateTime.UtcNow < unlockedUntil) return true;
-            if (!await PinPad.AskAsync(reason)) return false;
-            unlockedUntil = DateTime.UtcNow + UnlockTime;
-            return true;
-        }
-
         /// <summary>État du code (« Code actif » ou « Aucun code »), ses boutons, et les catégories masquées.</summary>
         void FillParental()
         {
@@ -534,7 +513,6 @@ namespace FluxTV.Views
             try
             {
                 if (!await PinPad.CreateAsync()) return;
-                unlockedUntil = DateTime.UtcNow + UnlockTime;
                 // « Créer un code » laisse sa place à « Changer le code », qui prend le focus
                 PinChangeButton.Visibility = Visibility.Visible;
                 FocusShown(PinChangeButton);
@@ -552,7 +530,6 @@ namespace FluxTV.Views
             try
             {
                 if (!await PinPad.ChangeAsync()) return;
-                unlockedUntil = DateTime.UtcNow + UnlockTime;
                 FillParental();
                 app.Toast(Tr.T("Code parental changé", "Parental PIN changed"));
             }
@@ -567,7 +544,6 @@ namespace FluxTV.Views
             try
             {
                 if (!await PinPad.RemoveAsync()) return;
-                unlockedUntil = default(DateTime);
                 // « Changer » et « Supprimer » laissent la place à « Créer un code », qui prend le focus
                 PinCreateButton.Visibility = Visibility.Visible;
                 FocusShown(PinCreateButton);
@@ -595,7 +571,7 @@ namespace FluxTV.Views
                 }
                 pinBusy = true;
                 bool allowed;
-                try { allowed = await UnlockAsync(Tr.T("Pour afficher les contenus pour adultes.", "To show adult content.")); }
+                try { allowed = await PinPad.AskAsync(Tr.T("Pour afficher les contenus pour adultes.", "To show adult content.")); }
                 finally { pinBusy = false; }
                 if (!allowed)
                 {
@@ -686,7 +662,7 @@ namespace FluxTV.Views
             pinBusy = true;
             try
             {
-                if (!await UnlockAsync(Tr.T("Pour réafficher «\u00A0" + c.Name + "\u00A0».", "To unhide “" + c.Name + "”."))) return;
+                if (!await PinPad.AskAsync(Tr.T("Pour réafficher «\u00A0" + c.Name + "\u00A0».", "To unhide “" + c.Name + "”."))) return;
                 var shown = app.ShowCategory(c.Key);
                 // Listes refaites partout (app.ShowCategory) ; ici, la ligne disparaît et le focus passe à sa voisine
                 FillHidden();
