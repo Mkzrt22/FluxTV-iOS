@@ -93,7 +93,8 @@ namespace FluxTV.UI
 
         void OnContainerChanging(ListViewBase sender, ContainerContentChangingEventArgs args)
         {
-            if (args.InRecycleQueue) return;
+            // Modèles rendus par phases (x:Phase) : l'évènement revient à chaque phase, la carte n'est signalée qu'une fois
+            if (args.InRecycleQueue || args.Phase != 0) return;
             if (args.Item is CardItem item) Realized?.Invoke(item);
         }
     }

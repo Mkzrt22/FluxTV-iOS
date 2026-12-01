@@ -1,4 +1,6 @@
+using FluxTV.Core;
 using Windows.UI.Xaml;
+using Windows.UI.Xaml.Automation;
 using Windows.UI.Xaml.Controls;
 using Windows.UI.Xaml.Media;
 
@@ -85,6 +87,10 @@ namespace FluxTV.UI
             }
             badge.Background = Tv.Brush(color);
             keyText.Text = b == "Menu" ? "☰" : b == "Vue" ? "⧉" : b;
+            // Narrateur : les symboles ☰ et ⧉ sont lus sous le nom des boutons de la manette
+            if (b == "Menu") AutomationProperties.SetName(keyText, "Menu");
+            else if (b == "Vue") AutomationProperties.SetName(keyText, Tr.T("Affichage", "View"));
+            else keyText.ClearValue(AutomationProperties.NameProperty);
         }
     }
 }

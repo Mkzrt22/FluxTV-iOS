@@ -169,7 +169,8 @@ namespace FluxTV.UI
 
         static void OnContainerChanging(ListViewBase sender, ContainerContentChangingEventArgs args)
         {
-            if (args.InRecycleQueue) return;
+            // Une fois par élément : l'évènement revient à chaque phase des modèles rendus par phases (x:Phase)
+            if (args.InRecycleQueue || args.Phase != 0) return;
             var c = args.ItemContainer;
             c.SetValue(MarginsProperty, GetMargins(sender));
         }

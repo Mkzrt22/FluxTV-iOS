@@ -1,5 +1,7 @@
 using System;
 using Windows.UI.Xaml;
+using Windows.UI.Xaml.Automation;
+using Windows.UI.Xaml.Automation.Peers;
 using Windows.UI.Xaml.Controls;
 using Windows.UI.Xaml.Media;
 using Windows.UI.Xaml.Media.Animation;
@@ -10,13 +12,21 @@ namespace FluxTV.UI
     /// <summary>
     /// Image distante (affiche, logo, vignette) : coins arrondis, apparition en fondu, icône de remplacement
     /// tant que l'image manque ou si elle est illisible. Décodée à la taille affichée (mémoire de la console).
+    /// Nouvelle adresse (carte recyclée pour un autre contenu) : le téléchargement de l'ancienne image est abandonné
+    /// et l'icône d'attente revient jusqu'à l'arrivée de la nouvelle. Image arrivée presque aussitôt (déjà en cache) :
+    /// affichée d'un coup, sans fondu qui ferait clignoter la carte.
     /// </summary>
     public sealed class RemoteImage : Grid
     {
+        /// <summary>Délai (ms) en deçà duquel l'image s'affiche sans fondu.</summary>
+        const int InstantMs = 80;
+
         readonly TextBlock glyph;
         readonly Border picture;
         ImageBrush brush;
+        BitmapImage bitmap;
         Storyboard fade;
+        int loadStartedAt;
 
         /// <summary>Image affichée : sa largeur et sa hauteur d'origine (affiche verticale ou image large).</summary>
         public event Action<RemoteImage, int, int> Opened;
@@ -33,8 +43,10 @@ namespace FluxTV.UI
                 Opacity = 0.35,
                 Foreground = Palette.TextDim,
                 IsTextScaleFactorEnabled = false,
-                Text = "",
+                Text = "",
             };
+            // Icône décorative (caractère de police d'icônes) : le Narrateur lit le nom de la carte, pas ce caractère
+            AutomationProperties.SetAccessibilityView(glyph, AccessibilityView.Raw);
             picture = new Border { Opacity = 0 };
             Children.Add(glyph);
             Children.Add(picture);
@@ -72,6 +84,20 @@ namespace FluxTV.UI
             set => SetValue(DecodeWidthProperty, value);
         }
 
+        public static readonly DependencyProperty DecodeHeightProperty = DependencyProperty.Register(
+            nameof(DecodeHeight), typeof(int), typeof(RemoteImage), new PropertyMetadata(0));
+
+        /// <summary>
+        /// Hauteur de décodage en pixels effectifs (0 = non utilisée), pour une zone dont la hauteur est la contrainte
+        /// (image large dans une zone haute, logo de hauteur fixe). Ignorée si <see cref="DecodeWidth"/> est donnée :
+        /// une seule dimension est transmise au décodeur, qui garde ainsi les proportions de l'image.
+        /// </summary>
+        public int DecodeHeight
+        {
+            get => (int)GetValue(DecodeHeightProperty);
+            set => SetValue(DecodeHeightProperty, value);
+        }
+
         public static readonly DependencyProperty RadiusProperty = DependencyProperty.Register(
             nameof(Radius), typeof(CornerRadius), typeof(RemoteImage), new PropertyMetadata(new CornerRadius(0), (d, e) =>
                 ((RemoteImage)d).picture.CornerRadius = (CornerRadius)e.NewValue));
@@ -83,7 +109,7 @@ namespace FluxTV.UI
         }
 
         public static readonly DependencyProperty GlyphProperty = DependencyProperty.Register(
-            nameof(Glyph), typeof(string), typeof(RemoteImage), new PropertyMetadata("", (d, e) =>
+            nameof(Glyph), typeof(string), typeof(RemoteImage), new PropertyMetadata("", (d, e) =>
                 ((RemoteImage)d).glyph.Text = (string)e.NewValue ?? ""));
 
         /// <summary>Icône (Segoe MDL2) affichée sans image.</summary>
@@ -107,35 +133,36 @@ namespace FluxTV.UI
         {
             fade?.Stop();
             fade = null;
-            if (brush != null)
-            {
-                brush.ImageOpened -= OnOpened;
-                brush.ImageFailed -= OnFailed;
-                brush = null;
-            }
-            picture.Background = null;
+            Release();
             picture.Opacity = 0;
             glyph.Visibility = Visibility.Visible;
 
             var url = Url?.Trim();
             if (string.IsNullOrEmpty(url) || !Uri.TryCreate(url, UriKind.Absolute, out var uri)) return;
-            var bitmap = new BitmapImage();
+            var image = new BitmapImage();
             if (DecodeWidth > 0)
             {
-                bitmap.DecodePixelType = DecodePixelType.Logical;
-                bitmap.DecodePixelWidth = DecodeWidth;
+                image.DecodePixelType = DecodePixelType.Logical;
+                image.DecodePixelWidth = DecodeWidth;
+            }
+            else if (DecodeHeight > 0)
+            {
+                image.DecodePixelType = DecodePixelType.Logical;
+                image.DecodePixelHeight = DecodeHeight;
             }
             try
             {
-                bitmap.UriSource = uri;
+                image.UriSource = uri;
             }
             catch (Exception)
             {
                 return;
             }
+            bitmap = image;
+            loadStartedAt = Environment.TickCount;
             brush = new ImageBrush
             {
-                ImageSource = bitmap,
+                ImageSource = image,
                 Stretch = ImageStretch,
                 AlignmentX = AlignmentX.Center,
                 AlignmentY = AlignmentY.Center,
@@ -145,17 +172,51 @@ namespace FluxTV.UI
             picture.Background = brush;
         }
 
+        /// <summary>
+        /// Détache l'image précédente. Si elle se télécharge encore (carte recyclée avant son arrivée), le téléchargement
+        /// est abandonné ; si elle était affichée, sa mémoire est rendue sans attendre le ramasse-miettes.
+        /// </summary>
+        void Release()
+        {
+            if (brush != null)
+            {
+                brush.ImageOpened -= OnOpened;
+                brush.ImageFailed -= OnFailed;
+                brush = null;
+            }
+            picture.Background = null;
+            if (bitmap == null) return;
+            var old = bitmap;
+            bitmap = null;
+            try
+            {
+                old.UriSource = null;
+            }
+            catch (Exception)
+            {
+                // Image déjà détachée : rien à abandonner
+            }
+        }
+
         void OnOpened(object sender, RoutedEventArgs e)
         {
             if (!ReferenceEquals(sender, brush)) return;
             glyph.Visibility = Visibility.Collapsed;
-            var anim = new DoubleAnimation { To = 1, Duration = TimeSpan.FromMilliseconds(220) };
-            Storyboard.SetTarget(anim, picture);
-            Storyboard.SetTargetProperty(anim, "Opacity");
-            fade = new Storyboard();
-            fade.Children.Add(anim);
-            fade.Completed += (s, a) => picture.Opacity = 1;
-            fade.Begin();
+            // Écart calculé sans débordement : juste même quand le compteur de millisecondes repasse par zéro
+            if (unchecked(Environment.TickCount - loadStartedAt) < InstantMs)
+            {
+                picture.Opacity = 1;
+            }
+            else
+            {
+                var anim = new DoubleAnimation { To = 1, Duration = TimeSpan.FromMilliseconds(220) };
+                Storyboard.SetTarget(anim, picture);
+                Storyboard.SetTargetProperty(anim, "Opacity");
+                fade = new Storyboard();
+                fade.Children.Add(anim);
+                fade.Completed += (s, a) => picture.Opacity = 1;
+                fade.Begin();
+            }
             if (brush.ImageSource is BitmapImage b) Opened?.Invoke(this, b.PixelWidth, b.PixelHeight);
         }
 

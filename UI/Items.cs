@@ -1,12 +1,42 @@
+using System;
 using System.Collections.Generic;
 using System.ComponentModel;
 using System.Runtime.CompilerServices;
+using System.Text;
 using FluxTV.Core;
 using Windows.UI.Xaml;
 using Windows.UI.Xaml.Media;
 
 namespace FluxTV.UI
 {
+    /// <summary>
+    /// Nom d'un élément de liste lu par le Narrateur : une liste affiche ses éléments par modèle, et le Narrateur lit
+    /// alors le ToString() de l'élément (sinon le nom de sa classe).
+    /// </summary>
+    static class Spoken
+    {
+        /// <summary>Morceaux non vides séparés par des virgules (pauses naturelles), « · » de l'affichage compris.</summary>
+        public static string Join(params string[] parts)
+        {
+            var sb = new StringBuilder();
+            foreach (var p in parts)
+            {
+                if (string.IsNullOrWhiteSpace(p)) continue;
+                if (sb.Length > 0) sb.Append(", ");
+                sb.Append(p.Trim().Replace(" · ", ", "));
+            }
+            return sb.ToString();
+        }
+
+        public static string Channel(string number) =>
+            string.IsNullOrEmpty(number) ? null : Tr.T("chaîne ", "channel ") + number;
+
+        public static string Progress(double fraction) =>
+            string.Format(Tr.T("regardé à {0} %", "{0}% watched"), (int)Math.Round(fraction * 100));
+
+        public static string Watched => Tr.T("déjà vu", "watched");
+    }
+
     /// <summary>Élément affiché dont certaines valeurs changent après coup (guide TV, reprise…).</summary>
     public abstract class Bindable : INotifyPropertyChanged
     {
@@ -87,6 +117,15 @@ namespace FluxTV.UI
             Progress = o.Progress;
             Watched = o.Watched;
         }
+
+        /// <summary>Nom lu par le Narrateur : titre, numéro de chaîne, sous-titre, badge, avancement, « vu ».</summary>
+        public override string ToString() => Spoken.Join(
+            Title,
+            Kind == CardKind.Channel ? Spoken.Channel(Number) : null,
+            subtitle,
+            Badge,
+            HasProgress && !LiveProgress ? Spoken.Progress(progress) : null,
+            watched ? Spoken.Watched : null);
     }
 
     /// <summary>Catégorie (liste du direct, du catalogue) ou saison d'une série.</summary>
@@ -113,6 +152,9 @@ namespace FluxTV.UI
 
         public Brush NameBrush => isCurrent ? Palette.Text : Palette.TextDim;
         public Brush ChipBrush => isCurrent ? Palette.AccentSoft : Palette.Glass;
+
+        /// <summary>Nom lu par le Narrateur : nom, nombre d'éléments, catégorie (ou saison) affichée.</summary>
+        public override string ToString() => Spoken.Join(Name, count, isCurrent ? Tr.T("sélectionnée", "selected") : null);
     }
 
     /// <summary>Chaîne de la liste du direct ou du panneau des chaînes du lecteur, avec son programme en cours.</summary>
@@ -155,6 +197,14 @@ namespace FluxTV.UI
 
         /// <summary>Numéro affiché dans la ligne (remplacé par l'indicateur de lecture sur la chaîne en cours).</summary>
         public bool ShowsNumber => !isPlaying;
+
+        /// <summary>Nom lu par le Narrateur : nom, numéro, lecture en cours, programme en cours, favori.</summary>
+        public override string ToString() => Spoken.Join(
+            Name,
+            Spoken.Channel(Number),
+            isPlaying ? Tr.T("en cours de lecture", "now playing") : null,
+            HasNow ? Tr.T("en ce moment : ", "now: ") + nowTitle : null,
+            isFavorite ? Tr.T("dans tes favoris", "in your favorites") : null);
     }
 
     /// <summary>Épisode d'une série.</summary>
@@ -186,6 +236,15 @@ namespace FluxTV.UI
 
         bool watched;
         public bool Watched { get => watched; set => Set(ref watched, value); }
+
+        /// <summary>Nom lu par le Narrateur : numéro, titre, durée, avancement, « vu », puis le résumé.</summary>
+        public override string ToString() => Spoken.Join(
+            Label,
+            Title,
+            Duration,
+            HasProgress ? Spoken.Progress(progress) : null,
+            watched ? Spoken.Watched : null,
+            Plot);
     }
 
     /// <summary>Choix d'un panneau du lecteur (piste audio, sous-titres, chaîne…).</summary>
@@ -198,5 +257,8 @@ namespace FluxTV.UI
 
         bool isCurrent;
         public bool IsCurrent { get => isCurrent; set => Set(ref isCurrent, value); }
+
+        /// <summary>Nom lu par le Narrateur : choix, précision, choix en cours.</summary>
+        public override string ToString() => Spoken.Join(Title, Detail, isCurrent ? Tr.T("sélection actuelle", "current choice") : null);
     }
 }

@@ -448,6 +448,8 @@
     </Style>
 
     <!-- ───────────────────────────── Listes ───────────────────────────── -->
+    <!-- Les trois styles de listes retirent les transitions des éléments (ItemContainerTransitions vide) : l'animation
+         d'entrée des cartes se rejouait à chaque remplissage (rangée refaite, catégorie changée, panneau rouvert). -->
     <!-- Rangée horizontale de cartes (accueil, recherche, épisodes) -->
     <Style x:Key="RowListStyle" TargetType="ListView">
         <Setter Property="SelectionMode" Value="None" />
@@ -456,6 +458,11 @@
         <Setter Property="IsSwipeEnabled" Value="False" />
         <Setter Property="UseSystemFocusVisuals" Value="False" />
         <Setter Property="TabNavigation" Value="Once" />
+        <Setter Property="ItemContainerTransitions">
+            <Setter.Value>
+                <TransitionCollection />
+            </Setter.Value>
+        </Setter>
         <Setter Property="ScrollViewer.HorizontalScrollMode" Value="Enabled" />
         <Setter Property="ScrollViewer.HorizontalScrollBarVisibility" Value="Hidden" />
         <Setter Property="ScrollViewer.VerticalScrollMode" Value="Disabled" />
@@ -479,13 +486,20 @@
         <Setter Property="IsSwipeEnabled" Value="False" />
         <Setter Property="UseSystemFocusVisuals" Value="False" />
         <Setter Property="TabNavigation" Value="Once" />
+        <Setter Property="ItemContainerTransitions">
+            <Setter.Value>
+                <TransitionCollection />
+            </Setter.Value>
+        </Setter>
         <Setter Property="ScrollViewer.VerticalScrollBarVisibility" Value="Hidden" />
         <Setter Property="ScrollViewer.HorizontalScrollMode" Value="Disabled" />
         <Setter Property="ScrollViewer.HorizontalScrollBarVisibility" Value="Disabled" />
         <Setter Property="ScrollViewer.IsVerticalRailEnabled" Value="False" />
     </Style>
 
-    <!-- Grille de catalogue (films, séries) -->
+    <!-- Grille de catalogue (films, séries). Panneau = celui d'une GridView par défaut, avec une réserve d'affiches
+         préparées hors de l'écran ramenée de 2 écrans à 1 au-dessus et au-dessous (CacheLength 4 → 2) : moitié moins
+         d'images décodées en mémoire pour la console, assez pour descendre rangée par rangée sans attente. -->
     <Style x:Key="CatalogGridStyle" TargetType="GridView">
         <Setter Property="SelectionMode" Value="None" />
         <Setter Property="IsItemClickEnabled" Value="True" />
@@ -493,6 +507,18 @@
         <Setter Property="IsSwipeEnabled" Value="False" />
         <Setter Property="UseSystemFocusVisuals" Value="False" />
         <Setter Property="TabNavigation" Value="Once" />
+        <Setter Property="ItemContainerTransitions">
+            <Setter.Value>
+                <TransitionCollection />
+            </Setter.Value>
+        </Setter>
+        <Setter Property="ItemsPanel">
+            <Setter.Value>
+                <ItemsPanelTemplate>
+                    <ItemsWrapGrid Orientation="Horizontal" CacheLength="2" />
+                </ItemsPanelTemplate>
+            </Setter.Value>
+        </Setter>
         <Setter Property="ScrollViewer.VerticalScrollBarVisibility" Value="Hidden" />
         <Setter Property="ScrollViewer.IsVerticalRailEnabled" Value="False" />
     </Style>
@@ -694,30 +720,41 @@
     </Style>
 
     <!-- ───────────────────────────── Modèles des cartes ───────────────────────────── -->
+    <!-- Rendu par phases dans les listes (x:Phase, liaisons x:Bind des modèles typés) : titre d'abord (phase 0), puis
+         l'image (1), puis sous-titre, badges et avancement (2). Une liste qui défile vite montre donc au moins le titre de
+         chaque carte, et ne lance le téléchargement d'une image que pour une carte restée à l'écran ; un élément en
+         attente de sa phase est masqué, une carte recyclée ne montre jamais les valeurs de son contenu précédent.
+         Narrateur : le nom d'une carte est le ToString() de son élément (UI/Items.cs) ; les icônes et barres
+         d'avancement des modèles, déjà dites dans ce nom, lui sont masquées (AccessibilityView="Raw"). -->
 
     <!-- Affiche de film ou de série (2:3) : titre sur 2 lignes au plus, coupé entre deux mots. Zone de texte de hauteur
          fixe : toutes les cartes ont la même hauteur (la grille du catalogue prend la taille de la première carte). -->
     <DataTemplate x:Key="PosterTemplate" x:DataType="ui:CardItem">
         <StackPanel Width="116">
             <Grid Height="174">
-                <ui:RemoteImage Url="{x:Bind Image}" ImageStretch="UniformToFill" DecodeWidth="116" Radius="10" Glyph="&#xE8B2;" />
+                <ui:RemoteImage Url="{x:Bind Image}" ImageStretch="UniformToFill" DecodeWidth="116" Radius="10" Glyph="&#xE8B2;"
+                                x:Phase="1" />
                 <Border Height="60" VerticalAlignment="Bottom" CornerRadius="0,0,10,10" Background="{StaticResource ShadeBottom}"
-                        Visibility="{x:Bind HasProgress, Mode=OneWay}" />
+                        Visibility="{x:Bind HasProgress, Mode=OneWay}" x:Phase="2" />
                 <ProgressBar Style="{StaticResource ThinProgress}" Value="{x:Bind Progress, Mode=OneWay}" VerticalAlignment="Bottom"
-                             Margin="8,0,8,8" Visibility="{x:Bind HasProgress, Mode=OneWay}" />
+                             Margin="8,0,8,8" Visibility="{x:Bind HasProgress, Mode=OneWay}" x:Phase="2"
+                             AutomationProperties.AccessibilityView="Raw" />
                 <Border Visibility="{x:Bind Watched, Mode=OneWay}" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="6"
-                        Width="22" Height="22" CornerRadius="11" Background="{StaticResource OkBrush}">
-                    <TextBlock Text="&#xE73E;" Style="{StaticResource IconText}" FontSize="11" Foreground="{StaticResource AbyssBrush}" />
+                        Width="22" Height="22" CornerRadius="11" Background="{StaticResource OkBrush}" x:Phase="2">
+                    <TextBlock Text="&#xE73E;" Style="{StaticResource IconText}" FontSize="11" Foreground="{StaticResource AbyssBrush}"
+                               AutomationProperties.AccessibilityView="Raw" />
                 </Border>
                 <Border Visibility="{x:Bind HasBadge}" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="6"
-                        Padding="6,2" CornerRadius="6" Background="#CC04040D" BorderBrush="{StaticResource StrokeBrush}" BorderThickness="1">
-                    <TextBlock Text="{x:Bind Badge}" Style="{StaticResource FaintText}" FontSize="11" Foreground="{StaticResource TextBrush}" CharacterSpacing="60" />
+                        Padding="6,2" CornerRadius="6" Background="#CC04040D" BorderBrush="{StaticResource StrokeBrush}" BorderThickness="1"
+                        x:Phase="2">
+                    <TextBlock Text="{x:Bind Badge}" Style="{StaticResource FaintText}" FontSize="11" Foreground="{StaticResource TextBrush}" CharacterSpacing="60"
+                               x:Phase="2" />
                 </Border>
             </Grid>
             <StackPanel Height="62" Margin="2,8,2,0">
                 <TextBlock Text="{x:Bind Title}" Style="{StaticResource CardTitleText}" TextWrapping="WrapWholeWords" MaxLines="2"
                            TextTrimming="WordEllipsis" />
-                <TextBlock Text="{x:Bind Subtitle, Mode=OneWay}" Style="{StaticResource CardSubText}" Margin="0,1,0,0" />
+                <TextBlock Text="{x:Bind Subtitle, Mode=OneWay}" Style="{StaticResource CardSubText}" Margin="0,1,0,0" x:Phase="2" />
             </StackPanel>
         </StackPanel>
     </DataTemplate>
@@ -726,20 +763,22 @@
     <DataTemplate x:Key="WideTemplate" x:DataType="ui:CardItem">
         <StackPanel Width="192">
             <Grid Height="108">
+                <!-- Fond des logos : en phase 0, il tient lieu de cadre d'attente jusqu'à l'image -->
                 <Border CornerRadius="10" Background="{StaticResource Surface2Brush}" Visibility="{x:Bind IsLogo}" />
                 <ui:RemoteImage Url="{x:Bind Image}" ImageStretch="{x:Bind ImageStretch}" ImagePadding="{x:Bind ImagePadding}"
-                                DecodeWidth="192" Radius="10" Glyph="&#xE714;" />
+                                DecodeWidth="192" Radius="10" Glyph="&#xE714;" x:Phase="1" />
                 <Border Height="54" VerticalAlignment="Bottom" CornerRadius="0,0,10,10" Background="{StaticResource ShadeBottom}"
-                        Visibility="{x:Bind HasProgress, Mode=OneWay}" />
+                        Visibility="{x:Bind HasProgress, Mode=OneWay}" x:Phase="2" />
                 <ProgressBar Style="{StaticResource ThinProgress}" Value="{x:Bind Progress, Mode=OneWay}" VerticalAlignment="Bottom"
-                             Foreground="{x:Bind ProgressBrush}" Margin="10,0,10,9" Visibility="{x:Bind HasProgress, Mode=OneWay}" />
+                             Foreground="{x:Bind ProgressBrush}" Margin="10,0,10,9" Visibility="{x:Bind HasProgress, Mode=OneWay}"
+                             x:Phase="2" AutomationProperties.AccessibilityView="Raw" />
                 <Border Visibility="{x:Bind HasNumber}" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="7"
-                        Padding="7,1" CornerRadius="6" Background="#CC04040D">
-                    <TextBlock Text="{x:Bind Number}" Style="{StaticResource FaintText}" Foreground="{StaticResource TextBrush}" />
+                        Padding="7,1" CornerRadius="6" Background="#CC04040D" x:Phase="2">
+                    <TextBlock Text="{x:Bind Number}" Style="{StaticResource FaintText}" Foreground="{StaticResource TextBrush}" x:Phase="2" />
                 </Border>
             </Grid>
             <TextBlock Text="{x:Bind Title}" Style="{StaticResource CardTitleText}" Margin="2,8,2,0" />
-            <TextBlock Text="{x:Bind Subtitle, Mode=OneWay}" Style="{StaticResource CardSubText}" Margin="2,1,2,0" />
+            <TextBlock Text="{x:Bind Subtitle, Mode=OneWay}" Style="{StaticResource CardSubText}" Margin="2,1,2,0" x:Phase="2" />
         </StackPanel>
     </DataTemplate>
 
@@ -773,23 +812,24 @@
             <TextBlock Text="{x:Bind Number}" Style="{StaticResource FaintText}" VerticalAlignment="Center"
                        Visibility="{x:Bind ShowsNumber, Mode=OneWay}" />
             <TextBlock Text="&#xE768;" Style="{StaticResource IconText}" FontSize="14" Foreground="{StaticResource AccentBrightBrush}"
-                       HorizontalAlignment="Left" Visibility="{x:Bind IsPlaying, Mode=OneWay}" />
+                       HorizontalAlignment="Left" Visibility="{x:Bind IsPlaying, Mode=OneWay}" AutomationProperties.AccessibilityView="Raw" />
             <Grid Grid.Column="1" Width="84" Height="50" HorizontalAlignment="Left">
                 <Border CornerRadius="10" Background="{StaticResource GlassBrush}" />
-                <ui:RemoteImage Url="{x:Bind Logo}" ImageStretch="Uniform" DecodeWidth="84" Radius="0" Margin="6,5" Glyph="&#xE7F4;" />
+                <ui:RemoteImage Url="{x:Bind Logo}" ImageStretch="Uniform" DecodeWidth="84" Radius="0" Margin="6,5" Glyph="&#xE7F4;"
+                                x:Phase="1" />
                 <Border CornerRadius="10" BorderBrush="{StaticResource AccentBrightBrush}" BorderThickness="1.5"
                         Visibility="{x:Bind IsPlaying, Mode=OneWay}" />
             </Grid>
             <StackPanel Grid.Column="2" VerticalAlignment="Center" Margin="4,0,8,0">
                 <TextBlock Text="{x:Bind Name}" Style="{StaticResource LabelText}" />
                 <TextBlock Text="{x:Bind NowTitle, Mode=OneWay}" Style="{StaticResource CardSubText}" Margin="0,1,0,0"
-                           Visibility="{x:Bind HasNow, Mode=OneWay}" />
+                           Visibility="{x:Bind HasNow, Mode=OneWay}" x:Phase="2" />
                 <ProgressBar Style="{StaticResource ThinProgress}" Height="3" MinHeight="3" Value="{x:Bind Progress, Mode=OneWay}"
                              Foreground="{StaticResource OnAirBrush}" Margin="0,4,0,0" Width="120" HorizontalAlignment="Left"
-                             Visibility="{x:Bind HasNow, Mode=OneWay}" />
+                             Visibility="{x:Bind HasNow, Mode=OneWay}" x:Phase="2" AutomationProperties.AccessibilityView="Raw" />
             </StackPanel>
             <TextBlock Grid.Column="3" Text="&#xE735;" Style="{StaticResource IconText}" FontSize="13" Foreground="{StaticResource GoldBrush}"
-                       Visibility="{x:Bind IsFavorite, Mode=OneWay}" Margin="0,0,2,0" />
+                       Visibility="{x:Bind IsFavorite, Mode=OneWay}" Margin="0,0,2,0" x:Phase="2" AutomationProperties.AccessibilityView="Raw" />
         </Grid>
     </DataTemplate>
 
@@ -798,23 +838,27 @@
     <DataTemplate x:Key="EpisodeTemplate" x:DataType="ui:EpisodeItem">
         <StackPanel Width="200">
             <Grid Height="112">
-                <ui:RemoteImage Url="{x:Bind Image}" ImageStretch="UniformToFill" DecodeWidth="200" Radius="10" Glyph="&#xE714;" />
+                <ui:RemoteImage Url="{x:Bind Image}" ImageStretch="UniformToFill" DecodeWidth="200" Radius="10" Glyph="&#xE714;"
+                                x:Phase="1" />
                 <Border Height="56" VerticalAlignment="Bottom" CornerRadius="0,0,10,10" Background="{StaticResource ShadeBottom}" />
+                <!-- Numéro de l'épisode (S01E04) : il fait partie du titre, phase 0 -->
                 <TextBlock Text="{x:Bind Label}" Style="{StaticResource FaintText}" Foreground="{StaticResource TextBrush}"
                            VerticalAlignment="Bottom" Margin="10,0,0,16" />
                 <TextBlock Text="{x:Bind Duration}" Style="{StaticResource FaintText}" Foreground="{StaticResource TextDimBrush}"
-                           HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="0,0,10,16" />
+                           HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="0,0,10,16" x:Phase="2" />
                 <ProgressBar Style="{StaticResource ThinProgress}" Value="{x:Bind Progress, Mode=OneWay}" VerticalAlignment="Bottom"
-                             Margin="10,0,10,7" Visibility="{x:Bind HasProgress, Mode=OneWay}" />
+                             Margin="10,0,10,7" Visibility="{x:Bind HasProgress, Mode=OneWay}" x:Phase="2"
+                             AutomationProperties.AccessibilityView="Raw" />
                 <Border Visibility="{x:Bind Watched, Mode=OneWay}" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="7"
-                        Width="22" Height="22" CornerRadius="11" Background="{StaticResource OkBrush}">
-                    <TextBlock Text="&#xE73E;" Style="{StaticResource IconText}" FontSize="11" Foreground="{StaticResource AbyssBrush}" />
+                        Width="22" Height="22" CornerRadius="11" Background="{StaticResource OkBrush}" x:Phase="2">
+                    <TextBlock Text="&#xE73E;" Style="{StaticResource IconText}" FontSize="11" Foreground="{StaticResource AbyssBrush}"
+                               AutomationProperties.AccessibilityView="Raw" />
                 </Border>
             </Grid>
             <StackPanel Height="58" Margin="2,8,2,0">
                 <TextBlock Text="{x:Bind Title}" Style="{StaticResource CardTitleText}" />
                 <TextBlock Text="{x:Bind Plot}" Style="{StaticResource CardSubText}" Margin="0,1,0,0"
-                           TextWrapping="WrapWholeWords" MaxLines="2" TextTrimming="WordEllipsis" />
+                           TextWrapping="WrapWholeWords" MaxLines="2" TextTrimming="WordEllipsis" x:Phase="2" />
             </StackPanel>
         </StackPanel>
     </DataTemplate>
@@ -835,7 +879,7 @@
                 <ColumnDefinition Width="*" />
             </Grid.ColumnDefinitions>
             <TextBlock Text="&#xE73E;" Style="{StaticResource IconText}" FontSize="13" Foreground="{StaticResource AccentBrightBrush}"
-                       HorizontalAlignment="Left" Visibility="{x:Bind IsCurrent, Mode=OneWay}" />
+                       HorizontalAlignment="Left" Visibility="{x:Bind IsCurrent, Mode=OneWay}" AutomationProperties.AccessibilityView="Raw" />
             <StackPanel Grid.Column="1" VerticalAlignment="Center">
                 <TextBlock Text="{x:Bind Title}" Style="{StaticResource LabelText}" />
                 <TextBlock Text="{x:Bind Detail}" Style="{StaticResource CardSubText}" Visibility="{x:Bind HasDetail}" />
