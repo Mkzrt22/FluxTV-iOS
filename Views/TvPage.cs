@@ -45,8 +45,11 @@ namespace FluxTV.Views
             return (element, ItemOf(element));
         }
 
-        /// <summary>Redonne un focus capturé ; false s'il n'est plus là (la page choisit alors avec FocusDefault).</summary>
-        public bool Refocus((object Element, object Item) saved) => RestoreFocus(saved.Element, saved.Item);
+        /// <summary>
+        /// Redonne un focus capturé (fermeture du lecteur) ; false s'il n'est plus là (la page choisit alors avec
+        /// FocusDefault). Une page peut viser autre chose (le Direct : la chaîne regardée en dernier).
+        /// </summary>
+        public virtual bool Refocus((object Element, object Item) saved) => RestoreFocus(saved.Element, saved.Item);
 
         protected override void OnNavigatedFrom(NavigationEventArgs e)
         {

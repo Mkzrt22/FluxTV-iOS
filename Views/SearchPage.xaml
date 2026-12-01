@@ -14,6 +14,7 @@
                 <TextBlock Text="{ui:T Fr='Rechercher', En='Search'}" Style="{StaticResource TitleText}" />
                 <Grid Margin="0,14,48,0" HorizontalAlignment="Left" Width="540">
                     <TextBox x:Name="Query" Style="{StaticResource FieldBox}" PlaceholderText="{ui:T Fr='Chaîne, film, série…', En='Channel, movie, series…'}" InputScope="Search"
+                             AutomationProperties.Name="{ui:T Fr='Rechercher', En='Search'}"
                              TextChanged="OnQueryChanged" KeyDown="OnQueryKeyDown" GotFocus="OnQueryFocus" Padding="40,9,8,0" />
                     <TextBlock Text="&#xE721;" Style="{StaticResource IconText}" FontSize="15" Foreground="{StaticResource TextFaintBrush}"
                                HorizontalAlignment="Left" Margin="14,0,0,0" IsHitTestVisible="False" />
@@ -23,6 +24,14 @@
                     <ProgressRing x:Name="StateRing" Width="20" Height="20" Foreground="{StaticResource AccentBrightBrush}" Margin="0,0,12,0" />
                     <TextBlock x:Name="StateText" Style="{StaticResource DimText}" VerticalAlignment="Center"
                                Text="{ui:T Fr='Appuie sur Ⓐ pour écrire avec le clavier de la console.', En='Press Ⓐ to type with the console keyboard.'}" />
+                </StackPanel>
+
+                <!-- Champ vide : dernières recherches (la plus récente d'abord), relancées d'un appui sur Ⓐ, retirées avec ☰ -->
+                <StackPanel x:Name="RecentPanel" Visibility="Collapsed">
+                    <TextBlock Text="{ui:T Fr='Dernières recherches', En='Recent searches'}" Style="{StaticResource SectionText}" Margin="0,22,0,0" />
+                    <ListView x:Name="RecentList" Style="{StaticResource RowListStyle}" ItemContainerStyle="{StaticResource ChipItemStyle}"
+                              ItemTemplate="{StaticResource SeasonTemplate}" ItemClick="OnRecentClick" KeyDown="OnRecentKeyDown"
+                              Margin="-8,10,0,0" Padding="8,6,48,6" ui:TvScroll.Margins="16,50,72,44" />
                 </StackPanel>
 
                 <ui:CardRow x:Name="ChannelsRow" Title="{ui:T Fr='Chaînes', En='Channels'}" CardTemplate="{StaticResource WideTemplate}" ShowCount="True" />
@@ -44,6 +53,7 @@
         <StackPanel Orientation="Horizontal" HorizontalAlignment="Left" VerticalAlignment="Bottom" Margin="0,0,0,32" IsHitTestVisible="False">
             <ui:Hint x:Name="OpenHint" Key="A" Text="{ui:T Fr='Écrire', En='Type'}" />
             <ui:Hint x:Name="FavoriteHint" Key="Y" Text="{ui:T Fr='Favori', En='Favorite'}" Visibility="Collapsed" />
+            <ui:Hint x:Name="RemoveHint" Key="Menu" Text="{ui:T Fr='Retirer', En='Remove'}" Visibility="Collapsed" />
             <ui:Hint Key="B" Text="Menu" />
         </StackPanel>
     </Grid>

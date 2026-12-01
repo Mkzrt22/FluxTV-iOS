@@ -5,13 +5,19 @@ using System.Threading.Tasks;
 using FluxTV.Core;
 using FluxTV.Services;
 using FluxTV.UI;
+using Windows.System;
 using Windows.UI.Xaml;
+using Windows.UI.Xaml.Automation;
 using Windows.UI.Xaml.Controls;
+using Windows.UI.Xaml.Input;
 using Windows.UI.Xaml.Navigation;
 
 namespace FluxTV.Views
 {
-    /// <summary>Fiche d'un film : résumé, distribution, lecture ou reprise, favori, vu.</summary>
+    /// <summary>
+    /// Fiche d'un film : résumé, distribution, lecture ou reprise, favori, vu, bande-annonce. Ⓨ : favori ; Ⓧ : depuis le
+    /// début (s'il y a une reprise).
+    /// </summary>
     public sealed partial class MovieDetailPage : TvPage
     {
         readonly AppState app = AppState.Current;
@@ -34,6 +40,8 @@ namespace FluxTV.Views
             RestartButton.GotFocus += (s, e) => UpdateHint();
             FavoriteButton.GotFocus += (s, e) => UpdateHint();
             WatchedButton.GotFocus += (s, e) => UpdateHint();
+            TrailerButton.GotFocus += (s, e) => UpdateHint();
+            KeyDown += OnPageKeyDown;
         }
 
         protected override void OnNavigatedTo(NavigationEventArgs e)
@@ -85,10 +93,13 @@ namespace FluxTV.Views
             PlotText.Text = info?.Plot ?? "";
             PlotText.Visibility = string.IsNullOrWhiteSpace(info?.Plot) ? Visibility.Collapsed : Visibility.Visible;
             var credits = new List<string>();
-            if (!string.IsNullOrWhiteSpace(info?.Director)) credits.Add(Tr.T("Réalisation\u00A0: ", "Director: ") + info.Director);
-            if (!string.IsNullOrWhiteSpace(info?.Cast)) credits.Add(Tr.T("Avec\u00A0: ", "Starring: ") + info.Cast);
+            if (!string.IsNullOrWhiteSpace(info?.Director)) credits.Add(Tr.T("Réalisation : ", "Director: ") + info.Director);
+            if (!string.IsNullOrWhiteSpace(info?.Cast)) credits.Add(Tr.T("Avec : ", "Starring: ") + info.Cast);
             CreditsText.Text = string.Join("\n", credits);
             CreditsText.Visibility = credits.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+
+            // Bande-annonce : seulement si la fiche du fournisseur en donne une
+            TrailerButton.Visibility = TrailerUri(info?.Trailer) != null ? Visibility.Visible : Visibility.Collapsed;
 
             var poster = info?.Cover ?? movie.Poster;
             Poster.Url = poster;
@@ -128,6 +139,8 @@ namespace FluxTV.Views
             }
             else
             {
+                // Le focus ne reste pas sur « Depuis le début » qui disparaît
+                if (RestartButton.FocusState != FocusState.Unfocused) PlayButton.Focus(FocusState.Keyboard);
                 PlayText.Text = Tr.T("Lecture", "Play");
                 RestartButton.Visibility = Visibility.Collapsed;
                 ResumePanel.Visibility = Visibility.Collapsed;
@@ -137,22 +150,56 @@ namespace FluxTV.Views
             FavoriteGlyph.Foreground = fav ? Palette.Gold : Palette.Text;
             var watched = app.Library.IsWatched(movie.Id);
             WatchedGlyph.Foreground = watched ? Tv.Brush(0xFF34D399) : Palette.Text;
+            // Narrateur : les boutons ronds n'ont qu'une icône
+            AutomationProperties.SetName(PlayButton, PlayText.Text);
+            AutomationProperties.SetName(FavoriteButton, FavoriteAction(fav));
+            AutomationProperties.SetName(WatchedButton, WatchedAction(watched));
             UpdateHint();
         }
 
-        /// <summary>Aide Ⓐ de la barre du bas : ce que fait le bouton sous le focus (Favori et Vu n'ont qu'une icône).</summary>
+        static string FavoriteAction(bool favorite) =>
+            favorite ? Tr.T("Retirer des favoris", "Remove from favorites") : Tr.T("Ajouter aux favoris", "Add to favorites");
+
+        static string WatchedAction(bool watched) =>
+            watched ? Tr.T("Marquer comme non vu", "Mark as unwatched") : Tr.T("Marquer comme vu", "Mark as watched");
+
+        /// <summary>
+        /// Aides de la barre du bas : Ⓐ dit ce que fait le bouton sous le focus (Favori, Vu et Bande-annonce n'ont qu'une
+        /// icône) ; Ⓧ (depuis le début, s'il y a une reprise) et Ⓨ (favori) valent partout, sans répéter Ⓐ.
+        /// </summary>
         void UpdateHint()
         {
             if (movie == null) return;
-            var focused = Windows.UI.Xaml.Input.FocusManager.GetFocusedElement();
+            var focused = FocusManager.GetFocusedElement();
             if (ReferenceEquals(focused, FavoriteButton))
-                OpenHint.Text = app.Library.IsFavorite(movie.Id) ? Tr.T("Retirer des favoris", "Remove from favorites") : Tr.T("Ajouter aux favoris", "Add to favorites");
+                OpenHint.Text = FavoriteAction(app.Library.IsFavorite(movie.Id));
             else if (ReferenceEquals(focused, WatchedButton))
-                OpenHint.Text = app.Library.IsWatched(movie.Id) ? Tr.T("Marquer comme non vu", "Mark as unwatched") : Tr.T("Marquer comme vu", "Mark as watched");
+                OpenHint.Text = WatchedAction(app.Library.IsWatched(movie.Id));
             else if (ReferenceEquals(focused, RestartButton))
                 OpenHint.Text = Tr.T("Depuis le début", "From the start");
+            else if (ReferenceEquals(focused, TrailerButton))
+                OpenHint.Text = Tr.T("Bande-annonce", "Trailer");
             else
                 OpenHint.Text = PlayText.Text;
+            var resume = app.Library.Resume(movie.Id) != null;
+            RestartHint.Visibility = resume && !ReferenceEquals(focused, RestartButton) ? Visibility.Visible : Visibility.Collapsed;
+            FavoriteHint.Visibility = ReferenceEquals(focused, FavoriteButton) ? Visibility.Collapsed : Visibility.Visible;
+        }
+
+        /// <summary>Ⓨ : favori ; Ⓧ : depuis le début (s'il y a une reprise). Touche maintenue : une seule fois.</summary>
+        void OnPageKeyDown(object sender, KeyRoutedEventArgs e)
+        {
+            if (movie == null) return;
+            if (Keys.IsFavorite(e.Key))
+            {
+                e.Handled = true;
+                if (!e.KeyStatus.WasKeyDown) OnFavorite(this, null);
+            }
+            else if (Keys.IsX(e.Key) && app.Library.Resume(movie.Id) != null)
+            {
+                e.Handled = true;
+                if (!e.KeyStatus.WasKeyDown) OnRestart(this, null);
+            }
         }
 
         void OnPlay(object sender, RoutedEventArgs e) => app.Play(movie, group);
@@ -166,6 +213,42 @@ namespace FluxTV.Views
             var watched = !app.Library.IsWatched(movie.Id);
             app.Library.SetWatched(movie.Id, watched);
             app.Toast(watched ? Tr.T("Marqué comme vu", "Marked as watched") : Tr.T("Marqué comme non vu", "Marked as unwatched"));
+        }
+
+        /// <summary>Bande-annonce ouverte par Windows (YouTube ou le navigateur) ; sinon un message clair.</summary>
+        async void OnTrailer(object sender, RoutedEventArgs e)
+        {
+            var uri = TrailerUri(info?.Trailer);
+            if (uri == null) return;
+            var opened = false;
+            try
+            {
+                opened = await Launcher.LaunchUriAsync(uri);
+            }
+            catch (Exception ex)
+            {
+                Journal.Write("Bande-annonce : " + ex.Message);
+            }
+            if (!opened)
+                app.Toast(Tr.T("Impossible d’ouvrir la bande-annonce : ni YouTube ni le navigateur n’ont répondu.",
+                    "Couldn’t open the trailer: neither YouTube nor the browser responded."));
+        }
+
+        /// <summary>
+        /// Adresse de la bande-annonce : un identifiant YouTube (« zSWdZVtXT7E ») donne sa page YouTube ; une adresse
+        /// complète (avec ou sans « https:// ») est ouverte telle quelle. Null si rien d'utilisable.
+        /// </summary>
+        internal static Uri TrailerUri(string trailer)
+        {
+            var t = (trailer ?? "").Trim();
+            if (t.Length == 0) return null;
+            if (t.IndexOf("://", StringComparison.Ordinal) < 0 && (t.IndexOf('/') >= 0 || t.IndexOf('.') >= 0))
+                t = "https://" + t.TrimStart('/');
+            if (t.IndexOf("://", StringComparison.Ordinal) >= 0)
+                return Uri.TryCreate(t, UriKind.Absolute, out var u) && (u.Scheme == "https" || u.Scheme == "http") ? u : null;
+            // Identifiant YouTube : lettres et chiffres latins, « - » et « _ » (11 caractères en général)
+            if (t.Length < 8 || t.Length > 16 || !t.All(c => (c < 128 && char.IsLetterOrDigit(c)) || c == '-' || c == '_')) return null;
+            return new Uri("https://www.youtube.com/watch?v=" + t);
         }
     }
 }

@@ -75,10 +75,15 @@
             </StackPanel>
         </StackPanel>
 
-        <!-- Aides manette, en bas à gauche comme partout : Ⓨ seulement sur une chaîne -->
+        <!-- Aides manette, en bas à gauche comme partout : Ⓨ seulement sur une chaîne ; LB/RB (catégorie précédente /
+             suivante) dans les listes : deux pastilles côte à côte pour un seul libellé -->
         <StackPanel Grid.Row="2" Grid.ColumnSpan="5" Orientation="Horizontal" Margin="0,10,0,0" IsHitTestVisible="False">
             <ui:Hint x:Name="OpenHint" Key="A" Text="{ui:T Fr='Regarder', En='Watch'}" />
             <ui:Hint x:Name="FavoriteHint" Key="Y" Text="{ui:T Fr='Favori', En='Favorite'}" />
+            <StackPanel x:Name="CategoryHint" Orientation="Horizontal" Visibility="Collapsed">
+                <ui:Hint Key="LB" Margin="0,0,-2,0" />
+                <ui:Hint Key="RB" Text="{ui:T Fr='Catégories', En='Categories'}" />
+            </StackPanel>
             <ui:Hint Key="B" Text="Menu" />
         </StackPanel>
     </Grid>

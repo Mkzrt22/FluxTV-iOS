@@ -41,7 +41,8 @@
                         <TextBlock x:Name="CreditsText" Style="{StaticResource FaintText}" TextWrapping="WrapWholeWords" MaxLines="2"
                                    LineHeight="17" Margin="0,8,0,0" />
                         <StackPanel Orientation="Horizontal" Margin="0,18,0,0">
-                            <Button x:Name="PlayButton" Style="{StaticResource PrimaryButton}" Click="OnPlay" IsEnabled="False" GotFocus="OnTopFocus">
+                            <Button x:Name="PlayButton" Style="{StaticResource PrimaryButton}" Click="OnPlay" IsEnabled="False" GotFocus="OnTopFocus"
+                                    KeyDown="OnPlayKeyDown">
                                 <StackPanel Orientation="Horizontal">
                                     <TextBlock Text="&#xE768;" Style="{StaticResource IconText}" FontSize="14" Foreground="{StaticResource WhiteBrush}" />
                                     <TextBlock x:Name="PlayText" Text="{ui:T Fr='Lecture', En='Play'}" Margin="9,0,0,0" VerticalAlignment="Center" />
@@ -71,7 +72,8 @@
                         <TextBlock x:Name="StateText" Grid.Column="1" Style="{StaticResource DimText}" Text="{ui:T Fr='Chargement des épisodes…', En='Loading episodes…'}"
                                    VerticalAlignment="Center" TextWrapping="WrapWholeWords" MaxLines="3" />
                     </Grid>
-                    <Button x:Name="RetryButton" Style="{StaticResource PrimaryButton}" Margin="0,14,0,0" Click="OnRetry" Visibility="Collapsed" GotFocus="OnTopFocus">
+                    <Button x:Name="RetryButton" Style="{StaticResource PrimaryButton}" Margin="0,14,0,0" Click="OnRetry" Visibility="Collapsed" GotFocus="OnTopFocus"
+                            AutomationProperties.Name="{ui:T Fr='Réessayer', En='Retry'}">
                         <StackPanel Orientation="Horizontal">
                             <TextBlock Text="&#xE72C;" Style="{StaticResource IconText}" FontSize="14" Foreground="{StaticResource WhiteBrush}" />
                             <TextBlock Text="{ui:T Fr='Réessayer', En='Retry'}" Margin="8,0,0,0" VerticalAlignment="Center" />
@@ -84,10 +86,20 @@
                           ItemTemplate="{StaticResource SeasonTemplate}" ItemClick="OnSeasonClick" GotFocus="OnSeasonFocus"
                           Margin="-8,16,0,0" Padding="8,6,48,6" ui:TvScroll.Margins="16,20,72,44" Visibility="Collapsed" />
 
-                <!-- Épisodes de la saison : bien détachés des boutons au-dessus -->
-                <StackPanel x:Name="EpisodesHeader" Orientation="Horizontal" Margin="0,28,0,0" Visibility="Collapsed">
-                    <TextBlock x:Name="SeasonTitle" Style="{StaticResource SectionText}" />
-                    <TextBlock x:Name="SeasonCount" Style="{StaticResource FaintText}" VerticalAlignment="Bottom" Margin="10,0,0,2" />
+                <!-- Épisodes de la saison : bien détachés des boutons au-dessus ; « Saison vue » marque toute la saison comme vue
+                     (ou non vue si elle l'est déjà : coche verte) -->
+                <StackPanel x:Name="EpisodesHeader" Orientation="Horizontal" Margin="0,24,0,0" Visibility="Collapsed">
+                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                        <TextBlock x:Name="SeasonTitle" Style="{StaticResource SectionText}" />
+                        <TextBlock x:Name="SeasonCount" Style="{StaticResource FaintText}" VerticalAlignment="Bottom" Margin="10,0,0,2" />
+                    </StackPanel>
+                    <Button x:Name="SeasonWatchedButton" Style="{StaticResource ChipButton}" Margin="18,0,0,0" VerticalAlignment="Center"
+                            Click="OnSeasonWatched">
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock x:Name="SeasonWatchedGlyph" Text="&#xE73E;" Style="{StaticResource IconText}" FontSize="13" />
+                            <TextBlock Text="{ui:T Fr='Saison vue', En='Season watched'}" Margin="8,0,0,0" VerticalAlignment="Center" />
+                        </StackPanel>
+                    </Button>
                 </StackPanel>
                 <!-- Anneau du focus gardé hors de la bande de sécurité en bas (44), comme les rangées de l'accueil -->
                 <ListView x:Name="Episodes" Style="{StaticResource RowListStyle}" ItemContainerStyle="{StaticResource CardItemStyle}"
@@ -108,6 +120,7 @@
         <!-- Aides manette, en bas à gauche comme sur les autres écrans -->
         <StackPanel Orientation="Horizontal" HorizontalAlignment="Left" VerticalAlignment="Bottom" Margin="0,0,0,32" IsHitTestVisible="False">
             <ui:Hint x:Name="OpenHint" Key="A" Text="{ui:T Fr='Lecture', En='Play'}" />
+            <ui:Hint x:Name="RestartHint" Key="X" Text="{ui:T Fr='Depuis le début', En='From the start'}" Visibility="Collapsed" />
             <ui:Hint x:Name="WatchedHint" Key="Y" Text="{ui:T Fr='Vu / non vu', En='Watched / unwatched'}" Visibility="Collapsed" />
             <ui:Hint Key="B" Text="{ui:T Fr='Retour', En='Back'}" />
         </StackPanel>

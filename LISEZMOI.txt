@@ -51,14 +51,21 @@ menu « … » de FluxTV Player, « Uninstall ».
     Ⓨ  ajouter ou retirer des favoris (chaînes, films, séries)
     ☰  sur « Continuer à regarder » : retirer (appuyer deux fois)
     Ⓐ ou Ⓑ pendant l'animation de lancement : la passer
-  Direct
+  Écrans « TV en direct », « Films », « Séries », fiches et recherche
+    LB / RB  (TV en direct) catégorie précédente / suivante ; catégorie « Récentes »
+    Pastille de tri (Films, Séries) : ordre du fournisseur, ajouts récents, A → Z,
+        mieux notés (l'app s'en souvient)
+    Ⓧ  (fiche d'un film ou d'une série) lire depuis le début ce qui est commencé
+    Fiche d'une série : « Saison vue » ; fiche d'un film : « Bande-annonce »
+    Recherche : champ vide = dernières recherches (Ⓐ relance, ☰ retire)
+  Pendant la lecture d'une chaîne
     ⬆ ⬇ ou LB / RB  chaîne d'avant / d'après dans la liste
     ⧉  revenir à la chaîne regardée juste avant (encore ⧉ : retour)
     0 à 9 (télécommande multimédia, clavier)  numéro de chaîne : elle démarre
         1,5 s après le dernier chiffre (Ⓐ : tout de suite, Ⓑ : annuler)
     Ⓧ  liste des chaînes          Ⓐ  commandes, programme en cours et son résumé
     Ⓨ ou ☰  audio, sous-titres, format d'image, mise en veille
-  Films et séries
+  Pendant la lecture d'un film ou d'un épisode
     ⬅ ➡  reculer / avancer de 10 s (maintenir : 30 s, puis 1 min) ; la cible
           s'affiche sur la barre, un seul saut une fois les appuis finis
     LB / RB  −30 s / +30 s         LT / RT  −5 min / +5 min

@@ -42,7 +42,7 @@
                             <TextBlock x:Name="ProblemText" Style="{StaticResource CardSubText}" TextWrapping="WrapWholeWords" MaxLines="2" Margin="0,3,0,0" />
                         </StackPanel>
                         <Button x:Name="ProblemButton" Grid.Column="2" Style="{StaticResource ChipButton}" Click="OnProblemChangeSource"
-                                GotFocus="OnHeroFocus">
+                                GotFocus="OnHeroFocus" AutomationProperties.Name="{ui:T Fr='Changer de source', En='Change source'}">
                             <StackPanel Orientation="Horizontal">
                                 <TextBlock Text="&#xE8AB;" Style="{StaticResource IconText}" FontSize="13" />
                                 <TextBlock Text="{ui:T Fr='Changer de source', En='Change source'}" Margin="8,0,0,0" VerticalAlignment="Center" />
@@ -70,14 +70,15 @@
                             <TextBlock x:Name="LiveStateTitle" Style="{StaticResource SectionText}" TextWrapping="WrapWholeWords" MaxLines="2" />
                             <TextBlock x:Name="LiveStateText" Style="{StaticResource BodyText}" Margin="0,4,0,0" MaxLines="3" Visibility="Collapsed" />
                             <StackPanel x:Name="LiveActions" Orientation="Horizontal" Margin="0,14,0,0" Visibility="Collapsed">
-                                <Button x:Name="RetryButton" Style="{StaticResource PrimaryButton}" Click="OnRetry" GotFocus="OnHeroFocus">
+                                <Button x:Name="RetryButton" Style="{StaticResource PrimaryButton}" Click="OnRetry" GotFocus="OnHeroFocus"
+                                        AutomationProperties.Name="{ui:T Fr='Réessayer', En='Retry'}">
                                     <StackPanel Orientation="Horizontal">
                                         <TextBlock Text="&#xE72C;" Style="{StaticResource IconText}" FontSize="14" Foreground="{StaticResource WhiteBrush}" />
                                         <TextBlock Text="{ui:T Fr='Réessayer', En='Retry'}" Margin="8,0,0,0" VerticalAlignment="Center" />
                                     </StackPanel>
                                 </Button>
                                 <Button x:Name="ChangeSourceButton" Style="{StaticResource FluxButton}" Margin="12,0,0,0" Click="OnProblemChangeSource"
-                                        GotFocus="OnHeroFocus">
+                                        GotFocus="OnHeroFocus" AutomationProperties.Name="{ui:T Fr='Changer de source', En='Change source'}">
                                     <StackPanel Orientation="Horizontal">
                                         <TextBlock Text="&#xE8AB;" Style="{StaticResource IconText}" FontSize="14" />
                                         <TextBlock Text="{ui:T Fr='Changer de source', En='Change source'}" Margin="8,0,0,0" VerticalAlignment="Center" />

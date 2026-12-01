@@ -6,30 +6,36 @@ using FluxTV.Core;
 using FluxTV.Services;
 using FluxTV.UI;
 using Windows.UI.Xaml;
+using Windows.UI.Xaml.Automation;
 using Windows.UI.Xaml.Controls;
 using Windows.UI.Xaml.Input;
 
 namespace FluxTV.Views
 {
     /// <summary>
-    /// Catalogue de films ou de séries : catégories à gauche, affiches à droite, tri. Ⓨ : favori (la catégorie
-    /// « Favoris » suit tout de suite).
+    /// Catalogue de films ou de séries : catégories à gauche, affiches à droite, tri (mémorisé, commun aux films et aux
+    /// séries). Ⓨ : favori (la catégorie « Favoris » suit tout de suite, dans l'ordre d'ajout : pas de tri).
     /// </summary>
     public sealed partial class CatalogView : UserControl
     {
         const string FavoritesId = "\u0001fav";
         const string AllId = "\u0001all";
-        static string[] SortNames => new[] { Tr.T("Ajouts récents", "Recently added"), "A → Z", Tr.T("Mieux notés", "Top rated") };
+        /// <summary>Tris proposés, dans l'ordre de la pastille (valeurs du réglage CatalogSort).</summary>
+        static readonly string[] SortKeys = { "provider", "recent", "title", "rating" };
 
         readonly AppState app = AppState.Current;
         readonly DispatcherTimer categoryTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(420) };
         List<CategoryItem> categories = new List<CategoryItem>();
         List<CardItem> cards = new List<CardItem>();
+        /// <summary>Affiches de la catégorie dans l'ordre du fournisseur (base de chaque tri).</summary>
+        List<CardItem> loadedCards = new List<CardItem>();
         HashSet<string> hiddenCategories = new HashSet<string>();
         CategoryItem current;
         CategoryItem pending;
         string loadedFor;
-        int sortMode;
+        /// <summary>Source dont les listes sont affichées : rechargée, la page garde sa catégorie et son focus.</summary>
+        string shownFor;
+        string sortKey = SortKeys[0];
         int loadToken;
         bool shown;
         bool wantFocus;
@@ -42,7 +48,7 @@ namespace FluxTV.Views
         public CatalogView()
         {
             InitializeComponent();
-            SortText.Text = SortNames[0];
+            ApplySort(app.Settings.CatalogSort);
             categoryTimer.Tick += (s, e) =>
             {
                 categoryTimer.Stop();
@@ -67,6 +73,8 @@ namespace FluxTV.Views
             {
                 shown = true;
                 TitleText.Text = IsSeries ? Tr.T("Séries", "Series") : Tr.T("Films", "Movies");
+                // Tri changé sur l'autre onglet (le réglage est commun aux films et aux séries)
+                if (ApplySort(app.Settings.CatalogSort)) Resort();
                 if (loadedFor != app.Source?.CacheKey) _ = LoadAsync();
             };
             Unloaded += (s, e) => shown = false;
@@ -120,17 +128,32 @@ namespace FluxTV.Views
 
         // ───────────────────────────── Chargement ─────────────────────────────
 
+        /// <summary>
+        /// Catégories puis la catégorie de départ. Même source rechargée (listes mises à jour en arrière-plan ou
+        /// actualisées, filtre adultes) : rien n'est vidé d'abord, la catégorie affichée et l'affiche sous le focus
+        /// restent si elles existent encore.
+        /// </summary>
         async Task LoadAsync()
         {
             var repo = app.Repo;
             if (repo == null) return;
-            loadedFor = app.Source.CacheKey;
-            categories = new List<CategoryItem>();
-            cards = new List<CardItem>();
-            Categories.ItemsSource = null;
-            PosterGrid.ItemsSource = null;
-            CountText.Text = "";
-            ShowLoading(Tr.T("Chargement des catégories…", "Loading categories…"));
+            var key = app.Source.CacheKey;
+            var reload = shownFor == key && categories.Count > 0;
+            var keepCategory = reload ? current?.Id : null;
+            var focusedCard = Tv.FocusedItem(PosterGrid) as CardItem;
+            var keepCard = focusedCard?.Id ?? lastCardId;
+            var categoryFocused = Tv.FocusedItem(Categories) is CategoryItem;
+            loadedFor = key;
+            if (!reload)
+            {
+                categories = new List<CategoryItem>();
+                cards = new List<CardItem>();
+                loadedCards = cards;
+                Categories.ItemsSource = null;
+                PosterGrid.ItemsSource = null;
+                CountText.Text = "";
+                ShowLoading(Tr.T("Chargement des catégories…", "Loading categories…"));
+            }
             try
             {
                 var all = IsSeries ? await repo.SeriesCategoriesAsync() : await repo.VodCategoriesAsync();
@@ -138,29 +161,42 @@ namespace FluxTV.Views
                 hiddenCategories = new HashSet<string>(all.Where(c => app.Settings.HideAdult && c.IsAdult).Select(c => c.Id));
                 categories = MakeCategories(app.Visible(all));
                 Categories.ItemsSource = categories;
-                // Catégorie « nouveautés » si le fournisseur en a une, sinon la première
-                var start = categories.FirstOrDefault(c =>
-                {
-                    if (c.Id == FavoritesId || c.Id == AllId) return false;
-                    var f = TextTools.Fold(c.Name);
-                    return f.Contains("nouveau") || f.Contains("new") || f.Contains("recent") || f.Contains("dernier");
-                }) ?? categories.FirstOrDefault(c => c.Id != FavoritesId && c.Id != AllId) ?? categories.FirstOrDefault();
+                shownFor = key;
+                var start = (keepCategory != null ? categories.FirstOrDefault(c => c.Id == keepCategory) : null) ?? StartCategory();
                 if (start == null)
                 {
+                    current = null;
+                    cards = new List<CardItem>();
+                    loadedCards = cards;
+                    PosterGrid.ItemsSource = null;
+                    CountText.Text = "";
                     ShowMessage(Tr.T("Aucun contenu", "No content"), IsSeries
                         ? Tr.T("Ta source ne propose pas de séries.", "Your source has no series.")
                         : Tr.T("Ta source ne propose pas de films.", "Your source has no movies."), false);
                     return;
                 }
-                await ShowCategoryAsync(start);
+                if (categoryFocused) _ = Tv.FocusItemAsync(Categories, start);
+                // Même catégorie : l'ancienne grille reste affichée jusqu'à l'arrivée de la nouvelle
+                await ShowCategoryAsync(start, keepCard, quiet: start.Id == keepCategory);
             }
             catch (Exception e)
             {
                 loadedFor = null;
+                // Rechargement en échec : ce qui est affiché reste
+                if (reload && categories.Count > 0) return;
                 ShowMessage(IsSeries ? Tr.T("Impossible de charger les séries", "Couldn’t load series") : Tr.T("Impossible de charger les films", "Couldn’t load movies"),
                     FluxException.MessageOf(e), true);
             }
         }
+
+        /// <summary>Catégorie « nouveautés » si le fournisseur en a une, sinon la première.</summary>
+        CategoryItem StartCategory() =>
+            categories.FirstOrDefault(c =>
+            {
+                if (c.Id == FavoritesId || c.Id == AllId) return false;
+                var f = TextTools.Fold(c.Name);
+                return f.Contains("nouveau") || f.Contains("new") || f.Contains("recent") || f.Contains("dernier");
+            }) ?? categories.FirstOrDefault(c => c.Id != FavoritesId && c.Id != AllId) ?? categories.FirstOrDefault();
 
         ContentKind Kind => IsSeries ? ContentKind.Series : ContentKind.Movie;
 
@@ -177,16 +213,24 @@ namespace FluxTV.Views
         static CategoryItem FavoritesItem(int count) =>
             new CategoryItem { Id = FavoritesId, Name = Tr.T("Favoris", "Favorites"), Count = count.ToString() };
 
-        async Task ShowCategoryAsync(CategoryItem c)
+        /// <summary>
+        /// Affiches d'une catégorie. <paramref name="focusCardId"/> : affiche à reprendre si le focus était dans la grille ;
+        /// <paramref name="quiet"/> : la grille en place reste affichée pendant le chargement (même catégorie rechargée).
+        /// </summary>
+        async Task ShowCategoryAsync(CategoryItem c, string focusCardId = null, bool quiet = false)
         {
             if (current != null) current.IsCurrent = false;
             current = c;
             c.IsCurrent = true;
+            UpdateSortButton();
             var token = ++loadToken;
             var repo = app.Repo;
             var keepFocus = Tv.IsInside(FocusManager.GetFocusedElement() as DependencyObject, PosterGrid);
-            ShowLoading(Tr.T("Chargement…", "Loading…"));
-            PosterGrid.ItemsSource = null;
+            if (!quiet)
+            {
+                ShowLoading(Tr.T("Chargement…", "Loading…"));
+                PosterGrid.ItemsSource = null;
+            }
             try
             {
                 List<CardItem> list;
@@ -214,6 +258,9 @@ namespace FluxTV.Views
                     list = movies.Select(m => MovieCard(m, c)).ToList();
                 }
                 if (token != loadToken || !ReferenceEquals(repo, app.Repo)) return;
+                // Grille rechargée sous le focus : sa place est reprise après le remplacement
+                keepFocus = keepFocus || Tv.IsInside(FocusManager.GetFocusedElement() as DependencyObject, PosterGrid);
+                loadedCards = list;
                 cards = c.Id == FavoritesId ? list : Sorted(list);
                 PosterGrid.ItemsSource = cards;
                 if (c.Count == null) c.Count = cards.Count.ToString();
@@ -223,7 +270,11 @@ namespace FluxTV.Views
                 if (wantFocus || keepFocus)
                 {
                     wantFocus = false;
-                    Tv.Later(() => Tv.FocusIndex(PosterGrid, 0));
+                    var id = keepFocus ? focusCardId : null;
+                    Tv.Later(() =>
+                    {
+                        if (!FocusCard(id) && cards.Count == 0 && current != null) _ = Tv.FocusItemAsync(Categories, current);
+                    });
                 }
             }
             catch (Exception e)
@@ -233,20 +284,75 @@ namespace FluxTV.Views
             }
         }
 
+        // ───────────────────────────── Tri ─────────────────────────────
+
+        static string SortName(string key)
+        {
+            switch (key)
+            {
+                case "recent": return Tr.T("Ajouts récents", "Recently added");
+                case "title": return "A → Z";
+                case "rating": return Tr.T("Mieux notés", "Top rated");
+                default: return Tr.T("Ordre du fournisseur", "Provider order");
+            }
+        }
+
+        /// <summary>Tri du réglage (une valeur inconnue revient à l'ordre du fournisseur) ; true s'il a changé.</summary>
+        bool ApplySort(string key)
+        {
+            key = Array.IndexOf(SortKeys, key) >= 0 ? key : SortKeys[0];
+            var changed = key != sortKey;
+            sortKey = key;
+            SortText.Text = SortName(key);
+            AutomationProperties.SetName(SortButton, Tr.T("Tri : ", "Sort: ") + SortName(key));
+            return changed;
+        }
+
+        /// <summary>Pastille de tri inactive dans « Favoris » (toujours dans l'ordre d'ajout).</summary>
+        void UpdateSortButton()
+        {
+            var enabled = current == null || current.Id != FavoritesId;
+            if (SortButton.IsEnabled == enabled) return;
+            // Le focus ne reste pas sur une pastille qui devient inactive
+            if (!enabled && SortButton.FocusState != FocusState.Unfocused && current != null) _ = Tv.FocusItemAsync(Categories, current);
+            SortButton.IsEnabled = enabled;
+        }
+
         List<CardItem> Sorted(List<CardItem> list)
         {
-            switch (sortMode)
+            switch (sortKey)
             {
-                case 1:
+                case "title":
                     // Clés calculées une fois (listes de plusieurs milliers de titres)
                     var keyed = list.Select(x => (Key: TextTools.Fold(x.Title), Item: x)).ToList();
                     keyed.Sort((a, b) => TextTools.CompareFolded(a.Key, b.Key));
                     return keyed.Select(k => k.Item).ToList();
-                case 2:
+                case "rating":
                     return list.OrderByDescending(x => RatingOf(x)).ToList();
-                default:
+                case "recent":
                     return list.OrderByDescending(x => AddedOf(x)).ToList();
+                default:
+                    // Ordre du fournisseur : tel que reçu
+                    return list.ToList();
             }
+        }
+
+        /// <summary>Grille affichée triée à nouveau (même catégorie), le focus sur la même affiche s'il y était.</summary>
+        void Resort()
+        {
+            if (current == null || current.Id == FavoritesId || cards.Count == 0) return;
+            var focused = Tv.FocusedItem(PosterGrid) as CardItem;
+            cards = Sorted(loadedCards);
+            PosterGrid.ItemsSource = cards;
+            if (focused != null) Tv.Later(() => FocusCard(focused.Id));
+        }
+
+        void OnSort(object sender, RoutedEventArgs e)
+        {
+            var next = SortKeys[(Array.IndexOf(SortKeys, sortKey) + 1) % SortKeys.Length];
+            ApplySort(next);
+            app.Settings.CatalogSort = next;
+            Resort();
         }
 
         static double RatingOf(CardItem c) =>
@@ -255,6 +361,8 @@ namespace FluxTV.Views
         static DateTimeOffset AddedOf(CardItem c) =>
             c.Payload is Movie m ? m.Added ?? DateTimeOffset.MinValue
             : c.Payload is Series s ? s.LastModified ?? DateTimeOffset.MinValue : DateTimeOffset.MinValue;
+
+        // ───────────────────────────── Cartes ─────────────────────────────
 
         CardItem MovieCard(Movie m, CategoryItem c)
         {
@@ -365,15 +473,6 @@ namespace FluxTV.Views
             if (cards.Count > 0) Tv.FocusIndex(PosterGrid, 0);
         }
 
-        void OnSort(object sender, RoutedEventArgs e)
-        {
-            sortMode = (sortMode + 1) % SortNames.Length;
-            SortText.Text = SortNames[sortMode];
-            if (current == null || current.Id == FavoritesId || cards.Count == 0) return;
-            cards = Sorted(cards);
-            PosterGrid.ItemsSource = cards;
-        }
-
         void OnCardClick(object sender, ItemClickEventArgs e)
         {
             if (!(e.ClickedItem is CardItem card)) return;
@@ -451,6 +550,7 @@ namespace FluxTV.Views
             cards = IsSeries
                 ? favorites.Select(Series.FromRef).Select(x => SeriesCard(x, current)).ToList()
                 : favorites.Select(Movie.FromRef).Select(x => MovieCard(x, current)).ToList();
+            loadedCards = cards;
             PosterGrid.ItemsSource = cards;
             CountText.Text = current.Name + " · " + Count(cards.Count);
             if (cards.Count == 0) ShowEmpty(current);

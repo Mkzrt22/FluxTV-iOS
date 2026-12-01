@@ -7,6 +7,7 @@ using FluxTV.Core;
 using FluxTV.Services;
 using FluxTV.UI;
 using Windows.UI.Xaml;
+using Windows.UI.Xaml.Automation;
 using Windows.UI.Xaml.Controls;
 using Windows.UI.Xaml.Input;
 using Windows.UI.Xaml.Media;
@@ -28,6 +29,8 @@ namespace FluxTV.Views
         string moviesGroup;
         string seriesGroup;
         string rowsLoadedFor;
+        /// <summary>Source montrée par l'accueil : une autre vide les rangées, la même (listes mises à jour) les garde.</summary>
+        string homeSource;
         object heroTarget;
         /// <summary>Contenu mis en avant (film, reprise) : son image de fond éventuelle lui est attachée.</summary>
         string heroId;
@@ -48,6 +51,7 @@ namespace FluxTV.Views
         {
             InitializeComponent();
             NavigationCacheMode = NavigationCacheMode.Required;
+            homeSource = app.Source?.CacheKey;
             clock.Tick += (s, e) => Tick();
             foreach (var row in Rows)
             {
@@ -83,12 +87,20 @@ namespace FluxTV.Views
 
         void OnSourceChanged()
         {
-            // Nouvelle source : la carte retenue n'existe plus (listes actualisées, filtre adultes : elle reste)
-            if (rowsLoadedFor != null && rowsLoadedFor != app.Source?.CacheKey) focusMemory = null;
+            var key = app.Source?.CacheKey;
+            var newSource = key != homeSource;
+            homeSource = key;
             rowsLoadedFor = null;
-            latestMovies = new List<Movie>();
-            featuredSeries = new List<Series>();
-            backdrops.Clear();
+            // Nouvelle source : la carte retenue, les films et les séries de l'ancienne n'ont plus lieu d'être. Même source
+            // (listes mises à jour en arrière-plan ou actualisées, filtre adultes) : rien n'est vidé d'abord, les rangées
+            // sont refaites à l'arrivée des nouvelles listes et le focus reste sur la même carte
+            if (newSource)
+            {
+                focusMemory = null;
+                latestMovies = new List<Movie>();
+                featuredSeries = new List<Series>();
+                backdrops.Clear();
+            }
             if (shown)
             {
                 Refresh();
@@ -298,6 +310,9 @@ namespace FluxTV.Views
         {
             if (app.LiveLoading && app.Live == null)
             {
+                // « Réessayer » : le panneau garde ses boutons pendant le chargement, le focus y reste (il ne part plus
+                // sur le menu quand le bouton disparaît)
+                var keepActions = Tv.IsInside(FocusManager.GetFocusedElement() as DependencyObject, LiveActions);
                 LiveState.Visibility = Visibility.Visible;
                 LiveRing.IsActive = true;
                 LiveRing.Visibility = Visibility.Visible;
@@ -305,8 +320,8 @@ namespace FluxTV.Views
                 LiveStateTitle.Text = Tr.T("Chargement des chaînes…", "Loading channels…");
                 LiveStateText.Text = "";
                 LiveStateText.Visibility = Visibility.Collapsed;
-                LiveActions.Visibility = Visibility.Collapsed;
-                RetryButton.Visibility = Visibility.Collapsed;
+                LiveActions.Visibility = keepActions ? Visibility.Visible : Visibility.Collapsed;
+                RetryButton.Visibility = keepActions ? Visibility.Visible : Visibility.Collapsed;
             }
             else if (app.LiveError != null && app.Live == null)
             {
@@ -491,6 +506,10 @@ namespace FluxTV.Views
                 heroId = null;
                 Hero.Visibility = Visibility.Collapsed;
             }
+            // Narrateur : ce que fait le bandeau et ce qu'il montre (« Reprendre : Dune, Reste 42 min »)
+            if (Hero.Visibility == Visibility.Visible)
+                AutomationProperties.SetName(Hero, HeroAction.Text + Tr.T("\u00A0: ", ": ") + HeroTitle.Text
+                                                   + (string.IsNullOrEmpty(HeroSubtitle.Text) ? "" : ", " + HeroSubtitle.Text));
             // Bandeau sous le focus : l'aide Ⓐ dit ce qu'il fait
             if (ReferenceEquals(FocusManager.GetFocusedElement(), Hero)) OpenHint.Text = HeroAction.Text;
         }

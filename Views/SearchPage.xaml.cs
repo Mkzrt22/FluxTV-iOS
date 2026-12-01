@@ -5,6 +5,7 @@ using System.Threading.Tasks;
 using FluxTV.Core;
 using FluxTV.Services;
 using FluxTV.UI;
+using Windows.System;
 using Windows.UI.Xaml;
 using Windows.UI.Xaml.Controls;
 using Windows.UI.Xaml.Input;
@@ -12,10 +13,15 @@ using Windows.UI.Xaml.Navigation;
 
 namespace FluxTV.Views
 {
-    /// <summary>Recherche dans les chaînes, les films et les séries (accents et majuscules ignorés).</summary>
+    /// <summary>
+    /// Recherche dans les chaînes, les films et les séries (accents et majuscules ignorés), résultats classés : nom
+    /// égal à la recherche, puis qui commence par elle, puis un mot qui commence par elle, puis le reste (les plus
+    /// courts d'abord). Champ vide : les dernières recherches, relancées d'un appui.
+    /// </summary>
     public sealed partial class SearchPage : TvPage
     {
         const int MaxResults = 60;
+        const int MaxRecent = 8;
 
         readonly AppState app = AppState.Current;
         readonly DispatcherTimer debounce = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(450) };
@@ -25,9 +31,17 @@ namespace FluxTV.Views
         /// <summary>Noms des catégories (identifiant → nom), enregistrés avec les favoris et les reprises.</summary>
         Dictionary<string, string> movieGroups = new Dictionary<string, string>();
         Dictionary<string, string> seriesGroups = new Dictionary<string, string>();
+        List<CategoryItem> recent = new List<CategoryItem>();
         LiveCatalog channelsFor;
         string indexedFor;
         int token;
+        bool shown;
+        /// <summary>Listes changées pendant que la page était cachée : la recherche est refaite au retour.</summary>
+        bool stale;
+        /// <summary>Recherche choisie ou validée : le focus passe au premier résultat dès qu'il arrive.</summary>
+        bool focusResults;
+        /// <summary>Texte mis par l'app dans le champ (recherche déjà lancée : pas de seconde recherche différée).</summary>
+        string programmaticText;
 
         public SearchPage()
         {
@@ -47,20 +61,57 @@ namespace FluxTV.Views
                     if (c.Payload is LiveChannel ch) app.RequestProgrammes(ch);
                 };
             }
-            // Nouvelle source, listes actualisées ou contenus pour adultes masqués ou non : index refaits
-            app.SourceChanged += () =>
-            {
-                movies = null;
-                series = null;
-                channels = null;
-                indexedFor = null;
-                Query.Text = "";
-                ShowRows(new List<CardItem>(), new List<CardItem>(), new List<CardItem>());
-            };
+            app.SourceChanged += OnSourceChanged;
             GotFocus += OnPageFocus;
+            Loaded += (s, e) =>
+            {
+                shown = true;
+                if (stale) Rerun();
+                else if (Query.Text.Trim().Length < 2) ShowEmptyState();
+            };
+            Unloaded += (s, e) => shown = false;
+            ShowEmptyState();
         }
 
-        /// <summary>Aides manette du bas selon le focus : Ⓐ écrit dans le champ, ouvre ou lance un résultat ; Ⓨ favori sur un résultat.</summary>
+        /// <summary>
+        /// Nouvelle source : champ vidé (dernières recherches). Même source (listes actualisées ou mises à jour en
+        /// arrière-plan, contenus pour adultes masqués ou non) : la recherche reste et ses résultats sont refaits, tout
+        /// de suite si la page est affichée, sinon au retour sur la page.
+        /// </summary>
+        void OnSourceChanged()
+        {
+            var sameSource = indexedFor != null && indexedFor == app.Source?.CacheKey;
+            movies = null;
+            series = null;
+            channels = null;
+            indexedFor = null;
+            // Recherche en cours abandonnée : ses résultats viendraient des anciennes listes
+            ++token;
+            if (!sameSource)
+            {
+                debounce.Stop();
+                programmaticText = "";
+                Query.Text = "";
+                ShowRows(new List<CardItem>(), new List<CardItem>(), new List<CardItem>());
+                ShowEmptyState();
+                return;
+            }
+            if (shown) Rerun();
+            else stale = true;
+        }
+
+        /// <summary>Résultats refaits pour la recherche en cours, le focus gardé sur le même résultat.</summary>
+        void Rerun()
+        {
+            stale = false;
+            debounce.Stop();
+            _ = RunAsync(Query.Text);
+        }
+
+        /// <summary>
+        /// Aides manette du bas selon le focus : Ⓐ écrit dans le champ, relance une dernière recherche (☰ la retire),
+        /// ouvre ou lance un résultat ; Ⓨ favori sur un résultat.
+        /// </summary>
         void OnPageFocus(object sender, RoutedEventArgs e)
         {
             var focused = e.OriginalSource as DependencyObject;
@@ -71,11 +122,15 @@ namespace FluxTV.Views
                     card = Tv.ItemOf(row.ListView, focused) as CardItem;
                     break;
                 }
+            var onRecent = Tv.IsInside(focused, RecentList) && Tv.ItemOf(RecentList, focused) is CategoryItem;
             if (card != null)
                 OpenHint.Text = card.Kind == CardKind.Channel ? Tr.T("Regarder", "Watch") : Tr.T("Ouvrir", "Open");
+            else if (onRecent)
+                OpenHint.Text = Tr.T("Rechercher", "Search");
             else
                 OpenHint.Text = ReferenceEquals(focused, Query) ? Tr.T("Écrire", "Type") : Tr.T("Choisir", "Select");
             FavoriteHint.Visibility = card != null ? Visibility.Visible : Visibility.Collapsed;
+            RemoveHint.Visibility = onRecent ? Visibility.Visible : Visibility.Collapsed;
         }
 
         protected override void OnNavigatedTo(NavigationEventArgs e)
@@ -83,6 +138,7 @@ namespace FluxTV.Views
             base.OnNavigatedTo(e);
             if (e.Parameter is string q && q.Length > 0)
             {
+                programmaticText = q;
                 Query.Text = q;
                 debounce.Stop();
                 _ = RunAsync(q);
@@ -95,22 +151,116 @@ namespace FluxTV.Views
 
         void OnQueryChanged(object sender, TextChangedEventArgs e)
         {
+            // Texte mis par l'app (dernière recherche choisie) : la recherche est déjà lancée
+            if (programmaticText != null && Query.Text == programmaticText)
+            {
+                programmaticText = null;
+                return;
+            }
+            programmaticText = null;
             debounce.Stop();
             debounce.Start();
         }
 
         void OnQueryKeyDown(object sender, KeyRoutedEventArgs e)
         {
-            // Bas depuis le champ : premier résultat
+            // Entrée (touche « Rechercher » du clavier de la console) : recherche validée, gardée dans les dernières
+            if (e.Key == VirtualKey.Enter)
+            {
+                e.Handled = true;
+                var q = Clean(Query.Text);
+                if (q.Length < 2) return;
+                Remember(q);
+                focusResults = true;
+                debounce.Stop();
+                _ = RunAsync(Query.Text);
+                return;
+            }
+            // Bas depuis le champ : les dernières recherches, ou le premier résultat
             if (Keys.IsDown(e.Key))
             {
-                foreach (var row in new[] { ChannelsRow, MoviesRow, SeriesRow })
-                    if (row.Visibility == Visibility.Visible && row.FocusFirst())
-                    {
-                        e.Handled = true;
-                        return;
-                    }
+                if (RecentPanel.Visibility == Visibility.Visible && Tv.FocusIndex(RecentList, 0))
+                {
+                    e.Handled = true;
+                    return;
+                }
+                if (FocusFirstResult()) e.Handled = true;
             }
+        }
+
+        bool FocusFirstResult()
+        {
+            foreach (var row in new[] { ChannelsRow, MoviesRow, SeriesRow })
+                if (row.Visibility == Visibility.Visible && row.FocusFirst()) return true;
+            return false;
+        }
+
+        // ───────────────────────────── Dernières recherches ─────────────────────────────
+
+        /// <summary>Champ vide : l'invitation à écrire, et les dernières recherches s'il y en a.</summary>
+        void ShowEmptyState()
+        {
+            SetState(false, Tr.T("Appuie sur Ⓐ pour écrire avec le clavier de la console.", "Press Ⓐ to type with the console keyboard."));
+            recent = RecentSearches().Select(q => new CategoryItem { Id = q, Name = q }).ToList();
+            RecentList.ItemsSource = recent;
+            RecentPanel.Visibility = recent.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+        }
+
+        static string Clean(string s) =>
+            string.Join(" ", (s ?? "").Split(new[] { ' ', '\t', '\r', '\n', ' ' }, StringSplitOptions.RemoveEmptyEntries));
+
+        List<string> RecentSearches() =>
+            (app.Settings.RecentSearches ?? "").Split('\n').Select(Clean).Where(q => q.Length > 0).Take(MaxRecent).ToList();
+
+        /// <summary>
+        /// Recherche gardée en tête des dernières recherches, quand un résultat est ouvert ou la recherche validée (pas
+        /// à chaque lettre). La même recherche (accents, majuscules et espaces ignorés) n'y est qu'une fois ; 8 au plus.
+        /// </summary>
+        void Remember(string text)
+        {
+            var q = Clean(text);
+            // Essais automatiques (captures d'écran) : rien n'est enregistré
+            if (q.Length < 2 || app.TestMode) return;
+            var key = TextTools.Fold(q);
+            var list = new List<string> { q };
+            list.AddRange(RecentSearches().Where(r => TextTools.Fold(r) != key));
+            app.Settings.RecentSearches = string.Join("\n", list.Take(MaxRecent));
+        }
+
+        void Forget(string text)
+        {
+            var key = TextTools.Fold(Clean(text));
+            app.Settings.RecentSearches = string.Join("\n", RecentSearches().Where(r => TextTools.Fold(r) != key));
+        }
+
+        /// <summary>Ⓐ sur une dernière recherche : elle remplit le champ et se relance ; le focus passe au premier résultat.</summary>
+        void OnRecentClick(object sender, ItemClickEventArgs e)
+        {
+            if (!(e.ClickedItem is CategoryItem item)) return;
+            // Le focus quitte la pastille avant qu'elle disparaisse
+            Query.Focus(FocusState.Keyboard);
+            programmaticText = item.Name;
+            Query.Text = item.Name;
+            Query.SelectionStart = Query.Text.Length;
+            Remember(item.Name);
+            focusResults = true;
+            debounce.Stop();
+            _ = RunAsync(item.Name);
+        }
+
+        /// <summary>☰ sur une dernière recherche : elle est retirée (le focus passe à sa voisine, ou au champ).</summary>
+        void OnRecentKeyDown(object sender, KeyRoutedEventArgs e)
+        {
+            if (!Keys.IsMenu(e.Key) || !(Tv.ItemOf(RecentList, e.OriginalSource) is CategoryItem item)) return;
+            e.Handled = true;
+            // Touche maintenue : une seule recherche retirée
+            if (e.KeyStatus.WasKeyDown) return;
+            var index = recent.IndexOf(item);
+            Forget(item.Name);
+            ShowEmptyState();
+            if (recent.Count > 0) Tv.Later(() => Tv.FocusIndex(RecentList, Math.Min(Math.Max(0, index), recent.Count - 1)));
+            else Query.Focus(FocusState.Keyboard);
+            app.Toast(Tr.T("Retirée des dernières recherches", "Removed from recent searches"));
         }
 
         // ───────────────────────────── Recherche ─────────────────────────────
@@ -118,13 +268,16 @@ namespace FluxTV.Views
         async Task RunAsync(string text)
         {
             var mine = ++token;
-            var words = TextTools.QueryWords(text ?? "");
-            if (words.Count == 0 || (text ?? "").Trim().Length < 2)
+            var query = Clean(text);
+            var words = TextTools.QueryWords(query);
+            if (words.Count == 0 || query.Length < 2)
             {
+                focusResults = false;
                 ShowRows(new List<CardItem>(), new List<CardItem>(), new List<CardItem>());
-                SetState(false, Tr.T("Appuie sur Ⓐ pour écrire avec le clavier de la console.", "Press Ⓐ to type with the console keyboard."));
+                ShowEmptyState();
                 return;
             }
+            RecentPanel.Visibility = Visibility.Collapsed;
             var repo = app.Repo;
             if (repo == null) return;
             try
@@ -143,9 +296,10 @@ namespace FluxTV.Views
                     channelsFor = app.Live;
                     channels = await Task.Run(() => visible.Select(c => (TextTools.Fold(c.Name), c)).ToList());
                 }
-                var foundChannels = await Task.Run(() => channels.Where(c => TextTools.MatchesFolded(c.Key, words)).Take(MaxResults).Select(c => c.Item).ToList());
+                var index = channels;
+                var foundChannels = await Task.Run(() => Rank(index, words, query));
                 if (mine != token) return;
-                ChannelsRow.SetItems(foundChannels.Select(c => ChannelCard(c, foundChannels)).ToList());
+                SetRow(ChannelsRow, foundChannels.Items.Select(ChannelCard).ToList(), foundChannels.Total);
 
                 // Films et séries : listes complètes chargées une fois (contenus pour adultes masqués si demandé :
                 // catégorie pour adultes, ou contenu marqué comme tel par le fournisseur)
@@ -156,12 +310,14 @@ namespace FluxTV.Views
                     var cats = await repo.VodCategoriesAsync();
                     var hidden = HiddenIds(cats);
                     var all = await repo.AllMoviesAsync();
+                    if (mine != token) return;
                     movieGroups = GroupNames(cats);
                     movies = await Task.Run(() => all.Where(m => !hidden.Contains(m.CategoryId) && !(hide && m.IsAdult)).Select(m => (TextTools.Fold(m.Name), m)).ToList());
                 }
-                var foundMovies = await Task.Run(() => movies.Where(m => TextTools.MatchesFolded(m.Key, words)).Take(MaxResults).Select(m => m.Item).ToList());
+                var movieIndex = movies;
+                var foundMovies = await Task.Run(() => Rank(movieIndex, words, query));
                 if (mine != token) return;
-                MoviesRow.SetItems(foundMovies.Select(MovieCard).ToList());
+                SetRow(MoviesRow, foundMovies.Items.Select(MovieCard).ToList(), foundMovies.Total);
 
                 if (series == null)
                 {
@@ -169,20 +325,58 @@ namespace FluxTV.Views
                     var cats = await repo.SeriesCategoriesAsync();
                     var hidden = HiddenIds(cats);
                     var all = await repo.AllSeriesAsync();
+                    if (mine != token) return;
                     seriesGroups = GroupNames(cats);
                     series = await Task.Run(() => all.Where(s => !hidden.Contains(s.CategoryId) && !(hide && s.IsAdult)).Select(s => (TextTools.Fold(s.Name), s)).ToList());
                 }
-                var foundSeries = await Task.Run(() => series.Where(s => TextTools.MatchesFolded(s.Key, words)).Take(MaxResults).Select(s => s.Item).ToList());
+                var seriesIndex = series;
+                var foundSeries = await Task.Run(() => Rank(seriesIndex, words, query));
                 if (mine != token) return;
-                SeriesRow.SetItems(foundSeries.Select(SeriesCard).ToList());
+                SetRow(SeriesRow, foundSeries.Items.Select(SeriesCard).ToList(), foundSeries.Total);
 
-                var total = foundChannels.Count + foundMovies.Count + foundSeries.Count;
-                SetState(false, total == 0 ? Tr.T("Aucun résultat pour «\u00A0" + text.Trim() + "\u00A0».", "No results for “" + text.Trim() + "”.") : "");
+                var total = foundChannels.Items.Count + foundMovies.Items.Count + foundSeries.Items.Count;
+                SetState(false, total == 0 ? Tr.T("Aucun résultat pour « " + query + " ».", "No results for “" + query + "”.") : "");
+                // Recherche choisie ou validée : le focus passe du champ au premier résultat (s'il n'est pas allé ailleurs)
+                if (focusResults)
+                {
+                    focusResults = false;
+                    if (total > 0 && ReferenceEquals(FocusManager.GetFocusedElement(), Query)) Tv.Later(() => FocusFirstResult());
+                }
             }
             catch (Exception e)
             {
                 if (mine == token) SetState(false, FluxException.MessageOf(e));
             }
+        }
+
+        /// <summary>
+        /// Résultats classés (voir <see cref="SearchRank"/>) : un tri rapide garde ceux qui contiennent tous les mots,
+        /// puis seuls ceux-là sont classés. Au plus 60, et leur nombre avant la coupe.
+        /// </summary>
+        static (List<T> Items, int Total) Rank<T>(List<(string Key, T Item)> index, List<string> words, string query)
+        {
+            var top = SearchRank.Top(index.Where(x => TextTools.MatchesFolded(x.Key, words)), x => x.Key, query, MaxResults, out var total);
+            return (top.Select(x => x.Item).ToList(), total);
+        }
+
+        /// <summary>
+        /// Cartes d'une rangée remplacées, avec leur nombre (« 60+ » si la liste est coupée). Si le focus était sur une
+        /// de ses cartes et qu'elle a été refaite, il reste sur le même résultat (ou à la même place, ou sur le champ).
+        /// </summary>
+        void SetRow(CardRow row, List<CardItem> items, int total)
+        {
+            var focused = row.ContainsFocus ? Tv.FocusedItem(row.ListView) as CardItem : null;
+            var index = focused == null ? -1 : row.Items.IndexOf(focused);
+            row.SetItems(items);
+            // Le compteur de la rangée montre le nombre de cartes : « 60+ » quand il y avait plus de résultats
+            if (total > items.Count && items.Count > 0 && row.FindName("CountText") is TextBlock count) count.Text = items.Count + "+";
+            if (index < 0 || row.Items.Contains(focused)) return;
+            var i = items.FindIndex(c => c.Id == focused.Id);
+            if (i < 0) i = Math.Min(index, items.Count - 1);
+            Tv.Later(() =>
+            {
+                if (i < 0 || !Tv.FocusIndex(row.ListView, i)) Query.Focus(FocusState.Keyboard);
+            });
         }
 
         /// <summary>Catégories masquées (pour adultes, si demandé).</summary>
@@ -220,7 +414,7 @@ namespace FluxTV.Views
 
         // ───────────────────────────── Cartes ─────────────────────────────
 
-        CardItem ChannelCard(LiveChannel ch, List<LiveChannel> list)
+        CardItem ChannelCard(LiveChannel ch)
         {
             var now = app.NowNext(ch).Now;
             return new CardItem
@@ -261,8 +455,10 @@ namespace FluxTV.Views
             Image = s.Cover,
         };
 
+        /// <summary>Résultat ouvert : la recherche rejoint les dernières recherches.</summary>
         void OnInvoked(CardItem card)
         {
+            Remember(Query.Text);
             switch (card.Payload)
             {
                 case LiveChannel ch:

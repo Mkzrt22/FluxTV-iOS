@@ -6,6 +6,7 @@ using FluxTV.Core;
 using FluxTV.Services;
 using FluxTV.UI;
 using Windows.UI.Xaml;
+using Windows.UI.Xaml.Automation;
 using Windows.UI.Xaml.Controls;
 using Windows.UI.Xaml.Input;
 using Windows.UI.Xaml.Navigation;
@@ -13,8 +14,9 @@ using Windows.UI.Xaml.Navigation;
 namespace FluxTV.Views
 {
     /// <summary>
-    /// Fiche d'une série : reprise de l'épisode en cours, saisons, épisodes (vus, commencés). Fiche introuvable :
-    /// « Réessayer ».
+    /// Fiche d'une série : reprise de l'épisode en cours (« Reprendre S01E04 », « Épisode suivant · S01E05 »), saisons,
+    /// épisodes (vus, commencés), « Saison vue ». Ⓧ : épisode commencé repris depuis le début ; Ⓨ : épisode vu ou non.
+    /// Fiche introuvable : « Réessayer ».
     /// </summary>
     public sealed partial class SeriesDetailPage : TvPage
     {
@@ -51,24 +53,42 @@ namespace FluxTV.Views
         }
 
         /// <summary>
-        /// Aides manette du bas selon le focus : Ⓐ dit ce que fait l'élément (le bouton Favori n'a qu'une icône),
-        /// Ⓨ (vu / non vu) sur un épisode.
+        /// Aides manette du bas selon le focus : Ⓐ dit ce que fait l'élément (le bouton Favori n'a qu'une icône) ;
+        /// Ⓧ (depuis le début) sur un épisode commencé ou sur « Reprendre » ; Ⓨ (vu / non vu) sur un épisode.
         /// </summary>
         void UpdateHints()
         {
             var focused = FocusManager.GetFocusedElement() as DependencyObject;
-            var onEpisode = Tv.IsInside(focused, Episodes) && Tv.ItemOf(Episodes, focused) is EpisodeItem;
-            if (onEpisode)
+            var episode = Tv.IsInside(focused, Episodes) ? Tv.ItemOf(Episodes, focused) as EpisodeItem : null;
+            if (episode != null)
                 OpenHint.Text = Tr.T("Lecture", "Play");
             else if (Tv.IsInside(focused, Seasons) && Tv.ItemOf(Seasons, focused) is CategoryItem)
                 OpenHint.Text = Tr.T("Voir la saison", "Show season");
             else if (ReferenceEquals(focused, FavoriteButton))
-                OpenHint.Text = series != null && app.Library.IsFavorite(series.Id) ? Tr.T("Retirer des favoris", "Remove from favorites") : Tr.T("Ajouter aux favoris", "Add to favorites");
+                OpenHint.Text = FavoriteAction();
+            else if (ReferenceEquals(focused, SeasonWatchedButton))
+                OpenHint.Text = SeasonWatchedAction();
             else if (ReferenceEquals(focused, RetryButton))
                 OpenHint.Text = Tr.T("Réessayer", "Retry");
             else
                 OpenHint.Text = PlayText.Text;
-            WatchedHint.Visibility = onEpisode ? Visibility.Visible : Visibility.Collapsed;
+            RestartHint.Visibility = RestartTarget(focused) != null ? Visibility.Visible : Visibility.Collapsed;
+            WatchedHint.Visibility = episode != null ? Visibility.Visible : Visibility.Collapsed;
+        }
+
+        string FavoriteAction() =>
+            series != null && app.Library.IsFavorite(series.Id) ? Tr.T("Retirer des favoris", "Remove from favorites") : Tr.T("Ajouter aux favoris", "Add to favorites");
+
+        string SeasonWatchedAction() =>
+            SeasonWatched() ? Tr.T("Marquer la saison comme non vue", "Mark season as unwatched") : Tr.T("Marquer la saison comme vue", "Mark season as watched");
+
+        /// <summary>Épisode que Ⓧ relance depuis le début : l'épisode commencé sous le focus, ou celui de « Reprendre ».</summary>
+        Episode RestartTarget(DependencyObject focused)
+        {
+            if (details == null) return null;
+            if (Tv.IsInside(focused, Episodes))
+                return Tv.ItemOf(Episodes, focused) is EpisodeItem item && app.Library.Resume(item.Episode.Id) != null ? item.Episode : null;
+            return ReferenceEquals(focused, PlayButton) && next?.Resume != null ? next.Value.Episode : null;
         }
 
         protected override void OnNavigatedTo(NavigationEventArgs e)
@@ -176,8 +196,8 @@ namespace FluxTV.Views
             PlotText.Text = plot ?? "";
             PlotText.Visibility = string.IsNullOrWhiteSpace(plot) ? Visibility.Collapsed : Visibility.Visible;
             var credits = new List<string>();
-            if (!string.IsNullOrWhiteSpace(details?.Director)) credits.Add(Tr.T("Création\u00A0: ", "Created by: ") + details.Director);
-            if (!string.IsNullOrWhiteSpace(details?.Cast)) credits.Add(Tr.T("Avec\u00A0: ", "Starring: ") + details.Cast);
+            if (!string.IsNullOrWhiteSpace(details?.Director)) credits.Add(Tr.T("Création : ", "Created by: ") + details.Director);
+            if (!string.IsNullOrWhiteSpace(details?.Cast)) credits.Add(Tr.T("Avec : ", "Starring: ") + details.Cast);
             CreditsText.Text = string.Join("\n", credits);
             CreditsText.Visibility = credits.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
             Poster.Url = Cover;
@@ -207,6 +227,32 @@ namespace FluxTV.Views
                 item.Progress = app.Library.Resume(item.Episode.Id)?.Fraction ?? 0;
                 item.Watched = app.Library.IsWatched(item.Episode.Id);
             }
+            UpdateSeasonWatched();
+        }
+
+        /// <summary>Tous les épisodes de la saison affichée sont vus.</summary>
+        bool SeasonWatched() => episodes.Count > 0 && episodes.All(x => app.Library.IsWatched(x.Episode.Id));
+
+        /// <summary>« Saison vue » : coche verte quand toute la saison est vue ; son action dite au Narrateur.</summary>
+        void UpdateSeasonWatched()
+        {
+            SeasonWatchedButton.Visibility = episodes.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+            SeasonWatchedGlyph.Foreground = SeasonWatched() ? Tv.Brush(0xFF34D399) : Palette.Text;
+            AutomationProperties.SetName(SeasonWatchedButton, SeasonWatchedAction());
+        }
+
+        /// <summary>
+        /// Libellé de « Lecture » comme sur iPhone : « Reprendre S01E04 » (épisode commencé), « Lecture S01E01 » (rien vu),
+        /// « Épisode suivant · S01E05 », ou « Revoir depuis le début » quand tout est vu.
+        /// </summary>
+        string PlayLabel()
+        {
+            if (next == null) return Tr.T("Revoir depuis le début", "Watch again from the start");
+            var (ep, resume) = next.Value;
+            if (resume != null) return Tr.T("Reprendre ", "Resume ") + ep.Label;
+            var first = details?.AllEpisodes.FirstOrDefault();
+            if (first != null && first.Id == ep.Id) return Tr.T("Lecture ", "Play ") + ep.Label;
+            return Tr.T("Épisode suivant · ", "Next episode · ") + ep.Label;
         }
 
         void Refresh()
@@ -216,20 +262,15 @@ namespace FluxTV.Views
             if (details != null)
             {
                 next = app.Library.Data.NextEpisode(details.AllEpisodes);
-                if (next != null)
-                {
-                    var (ep, resume) = next.Value;
-                    PlayText.Text = (resume != null ? Tr.T("Reprendre ", "Resume ") : Tr.T("Lecture ", "Play ")) + ep.Label;
-                }
-                else
-                {
-                    PlayText.Text = Tr.T("Revoir depuis le début", "Watch again from the start");
-                }
+                PlayText.Text = PlayLabel();
+                AutomationProperties.SetName(PlayButton, PlayText.Text);
             }
             var fav = app.Library.IsFavorite(series.Id);
             FavoriteGlyph.Text = fav ? "" : "";
             FavoriteGlyph.Foreground = fav ? Palette.Gold : Palette.Text;
-            // Favori ajouté ou retiré, épisode à reprendre : l'aide Ⓐ suit
+            // Narrateur : le bouton Favori n'a qu'une icône
+            AutomationProperties.SetName(FavoriteButton, FavoriteAction());
+            // Favori ajouté ou retiré, épisode à reprendre : les aides suivent
             UpdateHints();
         }
 
@@ -245,6 +286,23 @@ namespace FluxTV.Views
         }
 
         void OnFavorite(object sender, RoutedEventArgs e) => app.ToggleFavorite(series.Ref(group));
+
+        /// <summary>« Saison vue » : toute la saison affichée vue, ou non vue si elle l'était déjà (un seul enregistrement).</summary>
+        void OnSeasonWatched(object sender, RoutedEventArgs e)
+        {
+            if (currentSeason == null || episodes.Count == 0) return;
+            var watched = !SeasonWatched();
+            foreach (var item in episodes)
+            {
+                if (watched) app.Library.Data.MarkWatched(item.Episode.Id);
+                else app.Library.Data.MarkUnwatched(item.Episode.Id);
+            }
+            app.Library.Flush();
+            app.Library.NotifyChanged();
+            app.Toast(watched
+                ? currentSeason.Name + Tr.T(" : marquée comme vue", ": marked as watched")
+                : currentSeason.Name + Tr.T(" : marquée comme non vue", ": marked as unwatched"));
+        }
 
         void OnSeasonFocus(object sender, RoutedEventArgs e)
         {
@@ -267,17 +325,33 @@ namespace FluxTV.Views
                 app.Play(item.Episode, series, details.AllEpisodes, Cover);
         }
 
-        /// <summary>Ⓨ : épisode vu ou non vu.</summary>
+        /// <summary>Ⓨ (ou ☰) : épisode vu ou non vu ; Ⓧ : épisode commencé repris depuis le début.</summary>
         void OnEpisodeKeyDown(object sender, KeyRoutedEventArgs e)
         {
-            if (!Keys.IsFavorite(e.Key) && !Keys.IsMenu(e.Key)) return;
+            var restart = Keys.IsX(e.Key);
+            if (!restart && !Keys.IsFavorite(e.Key) && !Keys.IsMenu(e.Key)) return;
             if (!(Tv.ItemOf(Episodes, e.OriginalSource) is EpisodeItem item)) return;
+            if (restart)
+            {
+                if (app.Library.Resume(item.Episode.Id) == null || details == null) return;
+                e.Handled = true;
+                if (!e.KeyStatus.WasKeyDown) app.Play(item.Episode, series, details.AllEpisodes, Cover, fromStart: true);
+                return;
+            }
             e.Handled = true;
             // Touche maintenue : une seule action, pas une rafale
             if (e.KeyStatus.WasKeyDown) return;
             var watched = !app.Library.IsWatched(item.Episode.Id);
             app.Library.SetWatched(item.Episode.Id, watched);
-            app.Toast((watched ? Tr.T("Vu\u00A0: ", "Watched: ") : Tr.T("Non vu\u00A0: ", "Unwatched: ")) + item.Label);
+            app.Toast((watched ? Tr.T("Vu : ", "Watched: ") : Tr.T("Non vu : ", "Unwatched: ")) + item.Label);
+        }
+
+        /// <summary>Ⓧ sur « Reprendre S01E04 » : cet épisode depuis le début.</summary>
+        void OnPlayKeyDown(object sender, KeyRoutedEventArgs e)
+        {
+            if (!Keys.IsX(e.Key) || details == null || next?.Resume == null) return;
+            e.Handled = true;
+            if (!e.KeyStatus.WasKeyDown) app.Play(next.Value.Episode, series, details.AllEpisodes, Cover, fromStart: true);
         }
     }
 }
