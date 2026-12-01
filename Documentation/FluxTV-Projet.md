@@ -1,0 +1,96 @@
+# FluxTV — mémoire de TOUT le projet (lue automatiquement par Claude Code)
+
+Le propriétaire (Kevin, « Kevin G » / « Kevin22 » sur le Microsoft Store) parle français et n'est pas
+développeur : réponds en français, simplement, et va au bout des tâches. Il travaille avec plusieurs comptes
+Claude : ce fichier est la mémoire commune. Mets-le à jour (et pousse-le) quand tu apprends ou changes
+quelque chose d'important. Contact public : fluxtv.support@gmail.com.
+
+## Le produit
+**FluxTV** : lecteur IPTV gratuit, sans pub, sans compte FluxTV, sans aucune collecte. Il **ne fournit aucun
+contenu** : l'utilisateur ajoute son compte **Xtream**, une **playlist M3U** (+ guide **XMLTV**), ou essaie le
+**mode Démonstration** (films libres de la Blender Foundation, mires publiques). Fonctions communes : direct
+avec programme en cours/suivant, guide, replay (Xtream), films et séries avec reprise à la minute, épisode
+suivant, favoris, recherche, audio/sous-titres, noms IPTV nettoyés (« FR| TF1 FHD » → « TF1 » + badge FHD),
+ajout de la source depuis le téléphone par QR code, français et anglais (langue demandée au 1er lancement).
+Design commun : nuit profonde, indigo et violet, polices **Sora** (titres) et **Manrope** (texte), interface
+« 10 pieds » pilotée à la manette / télécommande.
+
+## Les plateformes et où elles vivent
+Dépôt GitHub principal : **Mkzrt22/FluxTV-iOS** (public). Branches :
+
+| Branche | Contenu |
+|---|---|
+| `main` | **iPhone, iPad, Apple TV** (Swift/SwiftUI, moteur VLCKit) — version **1.2** |
+| `xbox` | **Xbox et PC Windows** (une seule app UWP C#/XAML, « FluxTV Player ») — version **1.5** |
+| `pages` | **site internet** (GitHub Pages) + fichiers à télécharger (APK, IPA) + JSON de mise à jour Android |
+| `appstore` | copie de `main` pour l'envoi App Store |
+| `ci`, `ci-appstore`, `ci-simulateurs`, `simulateur` | résultats des compilations iOS (journaux, captures) |
+| `ci-xbox` | résultats de la compilation Xbox (résumé, captures d'écran, kit de certification, paquet Store) |
+
+Autres dépôts : **Mkzrt22/mkzrt22.github.io** = adresses courtes (`/apk`, `/tiktok`, `/support`, `/soutenir`,
+`/qr`…, statistiques par réseau `?s=…`, `soutenir/dons.json` = moyens de don affichés en QR par l'app Android).
+
+**Android (Android TV, Google TV, Fire TV, téléphones et tablettes 7.1+) et FluxTV Home** : le code source
+n'est PAS dans les dépôts GitHub accessibles (il est chez le propriétaire). Ce qu'on sait :
+- version **8.3.0** (versionCode 46) ; APK publics `pages:fluxtv.apk` (≈ 3 Mo) et `pages:fluxtv-home.apk` ;
+  installation par l'appli Downloader avec l'adresse courte `mkzrt22.github.io/apk` ;
+- mise à jour automatique : `pages:maj/update-publique.json` (`versionCode`, `versionName`, `apkUrl`,
+  `sha256`, `notes`, `notes_en`, `force`) — à mettre à jour à chaque nouvel APK (empreinte SHA-256 exacte) ;
+- **FluxTV Home** remplace l'écran d'accueil de la box : télé en fond sans le son, films/séries, « Continuer à
+  regarder », applis de la box, numéro de chaîne à la télécommande, mode ambiance après 4 min ; il existe aussi
+  un **Assistant FluxTV Home** (Fire TV, Google TV) pour l'installer ;
+- particularités Android : téléchargement de films/épisodes hors ligne, compte intégré possible dans une APK
+  privée, QR codes de dons ; « bientôt sur Google Play ».
+Si on te demande de travailler sur Android : demande au propriétaire de mettre le code sur GitHub (dépôt
+privé de préférence) et de l'ajouter à la session.
+
+**PC Windows** : c'est la même app que Xbox (famille `Windows.Universal`), au clavier/souris/manette, publiée
+sur le Microsoft Store (« Signée par Microsoft »).
+
+## Site internet (branche `pages`, https://mkzrt22.github.io/FluxTV-iOS/)
+Pages : accueil (FR) et `en/`, `assistance/` + `en/help/`, `confidentialite/` + `en/privacy/`,
+`mentions-legales/` + `en/legal/`, `stats/` (compteur Abacus `abacus.jasoncameron.dev`), `maj/`. Contenu :
+téléchargements par plateforme (Xbox et PC : Microsoft Store ; Android : APK 8.3.0 ; iPhone/iPad/Apple TV :
+IPA 1.2 avec Sideloadly en attendant l'App Store), FluxTV Home, FAQ, dons (Ko-fi, Ethereum, Solana), réseaux
+(TikTok, Instagram, YouTube). Toujours FR + EN. Les politiques de confidentialité des stores pointent ici :
+les garder à jour quand une app change ce qu'elle contacte.
+
+## iPhone, iPad, Apple TV (branche `main`)
+- Swift / SwiftUI, une seule app pour iOS et tvOS ; lecteur **VLC** (VLCKit) : MPEG-TS, HLS, MKV/AVI/MP4,
+  AC3/E-AC3/DTS. Cœur testé à part : `cd Core && swift test`.
+- Projet `project.yml` / `FluxTV.xcodeproj` ; `Preparer.command` (Mac : télécharge VLC, règle l'équipe),
+  `Fabriquer-IPA.command`, `Ajouter-Compte.py` (copie perso avec compte intégré — à ne jamais partager).
+- CI sur Mac GitHub (`.github/workflows/`) : `build.yml` (IPA non signées → branche `ci`, release
+  « version-test »), `simulateurs.yml` (essais sur simulateurs), `appstore-preparation.yml` (captures, archive),
+  `appstore-envoi.yml` (envoi App Store Connect : jamais automatique, lancé à la main avec `ENVOYER`, ou
+  `VERIFIER` pour tester la clé ; clé d'API dans les secrets du dépôt).
+- `AppStore/` : fiche FR/EN (`Fiche-App-Store.md`), notes pour Apple, mode d'emploi de l'envoi, captures,
+  guide interactif (`Guide/guide.py`), confidentialité. README.md = mode d'emploi complet.
+
+## Xbox et PC Windows (branche `xbox`)
+Tout est détaillé dans `CLAUDE.md` et `Documentation/Audit-Xbox-1.4.md` de la branche `xbox`. En bref :
+- UWP C# 9 / XAML, .NET Native, Windows 10 1809 (17763) min., identité `Kevin22.FluxTVPlayer`, éditeur
+  `CN=05FD659D-6D1F-4B5B-ADB5-C9C3AED73597` ; installation directe en mode développeur (Device Portal) ou Store.
+- Chaque envoi sur `xbox` → CI Windows (`.github/workflows/xbox.yml`) : compilation, installation, captures
+  FR/EN, kit de certification, tests du cœur (72), paquet Store → branche `ci-xbox` + release `xbox-test`.
+- Vérification sans Windows : `bash Outils/verification/verifier.sh` ; tests : `cd Tests && dotnet run -c Release`.
+- Audit de la 1.4 puis 4 lots faits en décembre 2026 (fiabilité, visuel, confort, guide TV + replay + contrôle
+  parental + démo enrichie). Restes possibles : plusieurs sources, User-Agent des flux non HLS, moteur de
+  secours, contraste élevé, essai sur console Retail avant soumission, « Nouveautés 1.5 ».
+
+## Clés et secrets (JAMAIS dans le dépôt : il est public)
+- Xbox : certificat de signature dans les secrets GitHub `XBOX_PFX_BASE64` / `XBOX_PFX_PASSWORD` (le fichier
+  `.pfx` est chez le propriétaire ; l'ancien certificat publié par erreur est révoqué de fait, ne plus
+  l'utiliser). Sans secrets, la CI fabrique un certificat temporaire.
+- iOS : clé d'API App Store Connect dans les secrets du dépôt (voir `AppStore/Envoi-App-Store.md`).
+- Comptes IPTV personnels : seulement dans les copies « perso », jamais sur GitHub (`.gitignore`).
+Ne demande jamais un secret dans la conversation ; ne l'écris jamais dans un fichier du dépôt.
+
+## Règles communes à toutes les apps
+- Textes toujours FR + EN, tutoiement, apostrophe ’, espaces insécables avant « : ; ! ? » et dans « ».
+- Lisible à 3 m, zone de sécurité télé, focus toujours visible, aides manette/télécommande à l'écran.
+- Confidentialité : aucune collecte, identifiants chiffrés sur l'appareil, rien de sensible dans les journaux.
+- Contenus de démo : uniquement libres (Blender Foundation CC-BY) et flux de test publics vérifiés.
+- Commits en français, dans le style de l'historique de la branche ; pas de pull request sans demande.
+- Plusieurs sessions en parallèle : chacune sa liste de fichiers et sa branche de travail ; une seule session
+  fusionne dans `xbox` / `main` après vérification.

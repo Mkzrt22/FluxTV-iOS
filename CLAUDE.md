@@ -1,5 +1,8 @@
 # FluxTV Player pour Xbox — mémoire du projet (lue automatiquement par Claude Code)
 
+> Vue d'ensemble de TOUT FluxTV (site, Android, FluxTV Home, iPhone, Apple TV, Xbox, PC) :
+> `Documentation/FluxTV-Projet.md` (copie du `CLAUDE.md` de la branche `main`, à garder identique).
+
 Le propriétaire (Kevin, « Kevin22 » sur le Store) parle français et n'est pas développeur : réponds en
 français, simplement, sans jargon, et va au bout des tâches. Il travaille avec plusieurs comptes Claude en
 parallèle : respecte toujours la liste de fichiers qu'on te confie et ne touche pas au reste.
