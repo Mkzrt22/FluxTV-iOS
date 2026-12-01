@@ -40,6 +40,23 @@ namespace FluxTV.Services
         public string LiveFormat { get => Get("liveFormat", "auto"); set => Put("liveFormat", value); }
         /// <summary>Animation de lancement déjà vue en entier : ensuite, seulement sa version courte.</summary>
         public bool IntroSeen { get => Get("introSeen", false); set => Put("introSeen", value); }
+
+        /// <summary>Fréquence de l'écran aussi calée sur les chaînes en direct (la télé se resynchronise au zapping).</summary>
+        public bool MatchFrameRateLive { get => Get("matchFrameRateLive", false); set => Put("matchFrameRateLive", value); }
+        /// <summary>Au lancement, la dernière chaîne regardée démarre directement (sinon : l'accueil).</summary>
+        public bool StartOnLastChannel { get => Get("startOnLastChannel", false); set => Put("startOnLastChannel", value); }
+        /// <summary>Langue audio préférée (code de langue comme « fr », « en ») ; vide = piste par défaut du flux.</summary>
+        public string PreferredAudioLanguage { get => Get("prefAudioLang", ""); set => Put("prefAudioLang", value ?? ""); }
+        /// <summary>Sous-titres préférés : vide = aucun choix (défaut du flux), « off » = désactivés, sinon code de langue.</summary>
+        public string PreferredSubtitleLanguage { get => Get("prefSubLang", ""); set => Put("prefSubLang", value ?? ""); }
+        /// <summary>Format d'image du lecteur : "uniform" (adapter), "uniformToFill" (remplir) ou "fill" (étirer).</summary>
+        public string VideoStretch { get => Get("videoStretch", "uniform"); set => Put("videoStretch", value ?? "uniform"); }
+        /// <summary>Retard voulu sur le direct HLS, en secondes : 0 = celui du flux ; plus grand = moins de coupures.</summary>
+        public int LiveBufferSeconds { get => Get("liveBuffer", 0); set => Put("liveBuffer", value); }
+        /// <summary>Tri des films et séries : "provider" (ordre du fournisseur), "recent", "title" ou "rating".</summary>
+        public string CatalogSort { get => Get("catalogSort", "provider"); set => Put("catalogSort", value ?? "provider"); }
+        /// <summary>Dernières recherches (les plus récentes d'abord), séparées par un saut de ligne.</summary>
+        public string RecentSearches { get => Get("recentSearches", ""); set => Put("recentSearches", value ?? ""); }
     }
 
     /// <summary>Favoris, historique, reprises : en mémoire, enregistrés peu après chaque changement.</summary>
@@ -110,6 +127,21 @@ namespace FluxTV.Services
             var finished = Data.SavePosition(r, position, duration, DateTimeOffset.UtcNow);
             Commit(false);
             return finished;
+        }
+
+        /// <summary>Réglages : historique et reprises oubliés.</summary>
+        public void ClearHistory()
+        {
+            Data.ClearHistory();
+            Commit(true);
+        }
+
+        /// <summary>Réglages : contenus vus et favoris oubliés.</summary>
+        public void ClearWatchedAndFavorites()
+        {
+            Data.ClearWatched();
+            Data.ClearFavorites();
+            Commit(true);
         }
 
         public void NotifyChanged() => Changed?.Invoke();

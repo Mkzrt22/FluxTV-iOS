@@ -270,6 +270,40 @@ namespace FluxTV.Core
             catch (UnauthorizedAccessException) { return false; }
         }
 
+        /// <summary>Date d'écriture d'une entrée (UTC), null si elle n'existe pas.</summary>
+        public DateTime? WrittenAt(string name)
+        {
+            var f = FileOf(name);
+            try { return File.Exists(f) ? File.GetLastWriteTimeUtc(f) : (DateTime?)null; }
+            catch (IOException) { return null; }
+            catch (UnauthorizedAccessException) { return null; }
+        }
+
+        /// <summary>Deux fichiers au contenu identique (faux si l'un des deux est illisible).</summary>
+        public static bool SameContent(string a, string b)
+        {
+            try
+            {
+                using (var fa = new FileStream(a, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete, 81920))
+                using (var fb = new FileStream(b, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete, 81920))
+                {
+                    if (fa.Length != fb.Length) return false;
+                    var ba = new byte[81920];
+                    var bb = new byte[81920];
+                    while (true)
+                    {
+                        int na = PrefixedStream.Fill(fa, ba), nb = PrefixedStream.Fill(fb, bb);
+                        if (na != nb) return false;
+                        if (na == 0) return true;
+                        for (int i = 0; i < na; i++)
+                            if (ba[i] != bb[i]) return false;
+                    }
+                }
+            }
+            catch (IOException) { return false; }
+            catch (UnauthorizedAccessException) { return false; }
+        }
+
         /// <summary>L'entrée existe et a moins de maxAge.</summary>
         public bool IsFresh(string name, TimeSpan maxAge)
         {
@@ -331,10 +365,37 @@ namespace FluxTV.Core
     }
 
     /// <summary>
-    /// Accès aux contenus d'une source, avec cache : la liste des chaînes (souvent plusieurs dizaines
-    /// de milliers d'entrées) n'est rechargée qu'au plus toutes les 12 h, ou à la demande. Les appels
-    /// viennent du fil de l'interface ; téléchargements, lectures du cache et analyses se font en
-    /// arrière-plan, et une même liste n'est jamais demandée deux fois en même temps.
+    /// Un seul téléchargement à la fois vers un même fichier du cache, dans toute l'app : deux dépôts de la même
+    /// source (langue changée, nouvelle connexion au même compte) n'écrivent jamais le même fichier en même temps.
+    /// </summary>
+    static class FileGate
+    {
+        static readonly Dictionary<string, SemaphoreSlim> gates = new Dictionary<string, SemaphoreSlim>(StringComparer.OrdinalIgnoreCase);
+
+        public static async Task<IDisposable> EnterAsync(string path, CancellationToken cancel)
+        {
+            SemaphoreSlim gate;
+            lock (gates)
+                if (!gates.TryGetValue(path, out gate)) gates[path] = gate = new SemaphoreSlim(1, 1);
+            await gate.WaitAsync(cancel).ConfigureAwait(false);
+            return new Exit(gate);
+        }
+
+        sealed class Exit : IDisposable
+        {
+            SemaphoreSlim gate;
+            public Exit(SemaphoreSlim gate) { this.gate = gate; }
+            public void Dispose() => Interlocked.Exchange(ref gate, null)?.Release();
+        }
+    }
+
+    /// <summary>
+    /// Accès aux contenus d'une source, avec cache : la liste des chaînes (souvent plusieurs dizaines de milliers
+    /// d'entrées) n'est retéléchargée qu'au plus toutes les 12 h, ou à la demande. Une liste dont la copie a plus de
+    /// 12 h est rendue tout de suite, puis mise à jour en arrière-plan (<see cref="ListsUpdated"/>) : on n'attend
+    /// le téléchargement que s'il n'y a aucune copie. Téléchargements, lectures du cache et analyses se font en
+    /// arrière-plan, une même liste n'est jamais demandée deux fois en même temps, et les appels peuvent venir de
+    /// n'importe quel fil.
     /// </summary>
     public sealed class Repository
     {
@@ -347,6 +408,8 @@ namespace FluxTV.Core
         static readonly TimeSpan GuideMaxAge = TimeSpan.FromHours(6);
         /// <summary>Nouvel essai après une réponse inutilisable ou un échec.</summary>
         static readonly TimeSpan RetryDelay = TimeSpan.FromMinutes(30);
+        /// <summary>Annulation : attente maximale du nettoyage du téléchargement arrêté (fichiers partiels).</summary>
+        static readonly TimeSpan CancelCleanup = TimeSpan.FromSeconds(1);
 
         public AccountInfo Account { get; private set; }
 
@@ -356,30 +419,123 @@ namespace FluxTV.Core
         /// </summary>
         public string LastGuideError { get; private set; }
 
-        M3UCatalog playlist;
-        LiveCatalog liveCache;
-        List<Category> vodCategoriesCache, seriesCategoriesCache;
-        readonly Dictionary<string, List<Movie>> moviesByCategory = new Dictionary<string, List<Movie>>();
-        readonly Dictionary<string, List<Series>> seriesByCategory = new Dictionary<string, List<Series>>();
-        List<Movie> allMoviesCache;
-        List<Series> allSeriesCache;
+        /// <summary>
+        /// Une mise à jour en arrière-plan (copie périmée rendue tout de suite, ou <see cref="RefreshStaleAsync"/>) a
+        /// remplacé au moins une liste par une version différente. La nouvelle est déjà en mémoire : il suffit de la
+        /// redemander, sans « force ». Levé sur n'importe quel fil, une seule fois pour des mises à jour simultanées.
+        /// </summary>
+        public event Action ListsUpdated;
+
+        enum Mode
+        {
+            /// <summary>Copie du cache (même périmée : rendue tout de suite), téléchargement s'il n'y en a pas.</summary>
+            Normal,
+            /// <summary>Téléchargement (« Réessayer », connexion d'une nouvelle source).</summary>
+            Force,
+            /// <summary>Mise à jour : téléchargement seulement si la copie est périmée ; rien rendu si rien de neuf.</summary>
+            Background,
+        }
+
+        const string PlaylistName = "playlist.m3u";
+        const string LiveKey = "live", VodCategoriesKey = "vod-categories", SeriesCategoriesKey = "series-categories",
+                     AllMoviesKey = "movies", AllSeriesKey = "series", PlaylistKey = "playlist";
+
+        static string MoviesKey(string category) => "movies/" + category;
+        static string SeriesKey(string category) => "series/" + category;
+
+        /// <summary>Liste demandée au moins une fois : sa valeur en mémoire (null si oubliée) et comment la recharger.</summary>
+        sealed class Slot
+        {
+            public object Value;
+            /// <summary>Moment où sa copie du cache devient périmée.</summary>
+            public DateTime StaleAt = DateTime.MinValue;
+            /// <summary>Dernier remplacement par une version téléchargée : un chargement commencé avant ne l'écrase pas.</summary>
+            public long NewestAt;
+            public Func<Mode, CancellationToken, Task<Got>> Load;
+        }
+
+        /// <summary>Résultat d'un chargement de liste.</summary>
+        sealed class Got
+        {
+            public object Value;
+            /// <summary>Copie périmée rendue : une mise à jour en arrière-plan est voulue.</summary>
+            public bool Stale;
+            /// <summary>Valeur tirée d'un nouveau téléchargement.</summary>
+            public bool Downloaded;
+            /// <summary>Mise à jour : une nouvelle version, différente, a pris la place de l'ancienne.</summary>
+            public bool Replaced;
+            public DateTime StaleAt = DateTime.MaxValue;
+            /// <summary>Playlist dont la valeur est tirée (sources playlist et démo).</summary>
+            public M3UCatalog From;
+        }
+
+        /// <summary>Entrée du cache chargée (liste Xtream).</summary>
+        sealed class Part<T>
+        {
+            public List<T> List;
+            public bool Stale, Downloaded, Replaced;
+            public DateTime StaleAt = DateTime.MaxValue;
+        }
+
+        /// <summary>Résultat d'un téléchargement partagé.</summary>
+        sealed class Fetched<TValue> where TValue : class
+        {
+            /// <summary>
+            /// Valeur à utiliser. Null quand le téléchargement a été lancé par une mise à jour en arrière-plan et
+            /// n'apporte rien : contenu identique, ou échec avec une ancienne copie (alors relue par qui en a besoin).
+            /// </summary>
+            public TValue Value;
+            public bool Replaced;
+            public DateTime StaleAt;
+            public FluxException Error;
+        }
+
+        /// <summary>
+        /// Lecture ou téléchargement d'une entrée du cache, partagé par tous les appels qui arrivent pendant qu'il
+        /// tourne. Il n'est arrêté que si tous ceux qui l'attendent ont annulé (jamais s'il est attendu sans jeton),
+        /// et un chargement abandonné n'est plus proposé aux appels suivants.
+        /// </summary>
+        abstract class SharedOp
+        {
+            public readonly CancellationTokenSource Cancel = new CancellationTokenSource();
+            public int Waiters;
+            public bool Pinned, Abandoned;
+            public abstract bool IsDone { get; }
+        }
+
+        sealed class SharedOp<R> : SharedOp
+        {
+            public readonly TaskCompletionSource<R> Done = new TaskCompletionSource<R>(TaskCreationOptions.RunContinuationsAsynchronously);
+            public override bool IsDone => Done.Task.IsCompleted;
+        }
+
+        readonly object gate = new object();
+        readonly Dictionary<string, Slot> slots = new Dictionary<string, Slot>(StringComparer.Ordinal);
+        readonly Dictionary<string, SharedOp> ops = new Dictionary<string, SharedOp>(StringComparer.Ordinal);
+        /// <summary>Mises à jour en arrière-plan en cours, une par liste.</summary>
+        readonly Dictionary<string, Task> updating = new Dictionary<string, Task>(StringComparer.Ordinal);
+        /// <summary>Mises à jour en cours (et lot de <see cref="RefreshStaleAsync"/>) : l'avis part quand il n'y en a plus.</summary>
+        int updatingCount;
+        bool updatePending;
+        /// <summary>Nouvelle version reçue pendant que la mémoire était libérée : signalée au retour de veille.</summary>
+        bool missedUpdate;
+        /// <summary>Change quand les listes en mémoire sont oubliées : un chargement plus ancien ne les remet pas.</summary>
+        int generation;
+        /// <summary>Change à « Actualiser » et à la déconnexion : les mises à jour lancées avant ne préviennent plus.</summary>
+        int epoch;
+        long clock;
+        /// <summary>« Actualiser » demandé : chaque entrée du cache est retéléchargée une fois, même fraîche.</summary>
+        bool refreshRequested;
+        readonly HashSet<string> refreshed = new HashSet<string>(StringComparer.Ordinal);
+
         readonly Dictionary<string, (DateTimeOffset At, List<Programme> List)> epg = new Dictionary<string, (DateTimeOffset, List<Programme>)>();
         readonly Dictionary<string, Task<List<Programme>>> epgInFlight = new Dictionary<string, Task<List<Programme>>>();
         Dictionary<string, List<Programme>> xmltv;
         /// <summary>Guide en mémoire : lu à ce moment-là, à relire à partir de xmltvNext.</summary>
         DateTimeOffset xmltvParsedAt, xmltvNext;
         Task xmltvTask;
-        Task<M3UCatalog> playlistTask;
-        bool playlistTaskDownloads;
-
-        readonly object gate = new object();
-        /// <summary>Change quand les listes en mémoire sont oubliées : un chargement plus ancien ne les remet pas.</summary>
-        int generation;
-        /// <summary>« Actualiser » demandé : chaque entrée du cache est retéléchargée une fois, même fraîche.</summary>
-        bool refreshRequested;
-        readonly HashSet<string> refreshed = new HashSet<string>(StringComparer.Ordinal);
-        /// <summary>Listes en cours de chargement (une recherche tapée vite ne relance pas le téléchargement).</summary>
-        readonly Dictionary<string, (Task Task, bool Downloads)> inFlight = new Dictionary<string, (Task, bool)>(StringComparer.Ordinal);
+        /// <summary>Playlist remplacée : le guide est relu (chaînes ajoutées) à sa prochaine demande.</summary>
+        volatile bool guideOutdated;
 
         public Repository(Source source, string cacheBase)
         {
@@ -397,34 +553,38 @@ namespace FluxTV.Core
             lock (gate)
             {
                 generation++;
-                inFlight.Clear();
+                foreach (var slot in slots.Values) slot.Value = null;
             }
-            playlist = null;
-            playlistTask = null;
-            liveCache = null;
-            vodCategoriesCache = null;
-            seriesCategoriesCache = null;
-            moviesByCategory.Clear();
-            seriesByCategory.Clear();
-            allMoviesCache = null;
-            allSeriesCache = null;
             epg.Clear();
             epgInFlight.Clear();
             xmltv = null;
             xmltvTask = null;
             xmltvParsedAt = default;
             xmltvNext = default;
+            guideOutdated = false;
         }
 
-        /// <summary>Déconnexion : cache disque effacé, listes oubliées.</summary>
+        /// <summary>Déconnexion : téléchargements en cours arrêtés, cache disque effacé, listes oubliées.</summary>
         public void ClearCache()
         {
+            List<SharedOp> running;
+            lock (gate)
+            {
+                epoch++;
+                running = ops.Values.ToList();
+                ops.Clear();
+                foreach (var op in running) op.Abandoned = true;
+            }
+            // Rien n'est réécrit dans le cache effacé par un téléchargement qui finirait après
+            foreach (var op in running) Stop(op);
             cache.Clear();
             ForgetLists();
             lock (gate)
             {
+                slots.Clear();
                 refreshRequested = false;
                 refreshed.Clear();
+                missedUpdate = false;
             }
             LastGuideError = null;
             PlaybackResolver.Forget(Source);
@@ -433,29 +593,32 @@ namespace FluxTV.Core
         /// <summary>
         /// « Actualiser les listes » : oublie toutes les listes en mémoire (playlist, chaînes, catégories,
         /// films, séries, guide), et chacune sera retéléchargée à sa prochaine demande, même si sa copie a
-        /// moins de 12 h. Le cache disque n'est pas effacé : si le serveur ne répond pas ou renvoie une page
-        /// d'erreur, l'ancienne copie sert.
+        /// moins de 12 h (cette demande attend le téléchargement). Le cache disque n'est pas effacé : si le
+        /// serveur ne répond pas ou renvoie une page d'erreur, l'ancienne copie sert.
         /// </summary>
         public void RequestRefresh()
         {
             ForgetLists();
             lock (gate)
             {
+                epoch++;
                 refreshRequested = true;
                 refreshed.Clear();
+                missedUpdate = false;
             }
         }
 
         /// <summary>
         /// Libère la mémoire (app en arrière-plan) : les listes seront relues du cache disque à leur prochaine
-        /// demande, sans téléchargement.
+        /// demande, sans téléchargement si leur copie est encore valable.
         /// </summary>
         public void ReleaseMemory() => ForgetLists();
 
         /// <summary>À télécharger : demandé, absent ou trop vieux, ou pas encore retéléchargé depuis « Actualiser ».</summary>
-        bool NeedsDownload(string name, TimeSpan maxAge, bool force)
+        bool NeedsDownload(string name, TimeSpan maxAge, bool force) => force || !cache.IsFresh(name, maxAge) || RefreshPending(name);
+
+        bool RefreshPending(string name)
         {
-            if (force || !cache.IsFresh(name, maxAge)) return true;
             lock (gate) return refreshRequested && !refreshed.Contains(name);
         }
 
@@ -467,16 +630,20 @@ namespace FluxTV.Core
         /// <summary>Date à donner à une entrée gardée faute de mieux : elle sera redemandée dans une demi-heure.</summary>
         static DateTime RetrySoon(TimeSpan maxAge) => DateTime.UtcNow - maxAge + RetryDelay;
 
+        static DateTime Earliest(DateTime a, DateTime b) => a < b ? a : b;
+
         // ───────────────────────────── Compte ─────────────────────────────
 
         /// <summary>
         /// Vérifie le compte Xtream (échéance, connexions…). Sans effet pour une playlist. Compte expiré,
         /// banni ou désactivé : <see cref="Account"/> est gardé, et l'erreur (AccountInactive) le porte.
+        /// Annulé : OperationCanceledException, <see cref="Account"/> inchangé.
         /// </summary>
-        public async Task<AccountInfo> CheckAccountAsync()
+        public async Task<AccountInfo> CheckAccountAsync(CancellationToken cancel = default)
         {
             if (Source.Kind != SourceKind.Xtream) return null;
-            var info = XtreamParse.Account(await RawAsync(null, TimeSpan.FromSeconds(20)));
+            cancel.ThrowIfCancellationRequested();
+            var info = XtreamParse.Account(await RawAsync(null, TimeSpan.FromSeconds(20), cancel));
             // Certains panels refusent la connexion d'un compte expiré : son état explique mieux le refus
             if (!info.Authenticated && !IsInactiveStatus(info.Status)) throw new FluxException(FluxError.AuthRefused);
             Account = info;
@@ -489,68 +656,552 @@ namespace FluxTV.Core
                                || status.Equals("banned", StringComparison.OrdinalIgnoreCase)
                                || status.Equals("disabled", StringComparison.OrdinalIgnoreCase));
 
-        // ───────────────────────────── Playlist ─────────────────────────────
+        // ───────────────────────────── Listes ─────────────────────────────
 
-        const string PlaylistName = "playlist.m3u";
+        /// <summary>
+        /// Chaînes en direct. Copie de plus de 12 h : rendue tout de suite et mise à jour en arrière-plan.
+        /// <paramref name="force"/> : téléchargées (l'ancienne copie sert si le serveur échoue). Annulé :
+        /// OperationCanceledException, cache inchangé.
+        /// </summary>
+        public Task<LiveCatalog> LiveAsync(bool force = false, CancellationToken cancel = default) =>
+            ListAsync<LiveCatalog>(LiveKey, force, cancel, LoadLiveAsync);
 
-        Task<M3UCatalog> LoadPlaylistAsync(bool force)
+        public Task<List<Category>> VodCategoriesAsync(bool force = false, CancellationToken cancel = default) =>
+            ListAsync<List<Category>>(VodCategoriesKey, force, cancel, (mode, c) => Source.Kind == SourceKind.Xtream
+                ? XtreamListAsync<Category>("vod_categories.json", mode, "get_vod_categories", TimeSpan.FromSeconds(45), XtreamParse.Categories, c)
+                : FromPlaylistAsync(mode == Mode.Force, c, p => p.VodCategories));
+
+        public Task<List<Movie>> MoviesAsync(string category, bool force = false) =>
+            ListAsync<List<Movie>>(MoviesKey(category), force, CancellationToken.None, (mode, c) => Source.Kind == SourceKind.Xtream
+                ? XtreamListAsync<Movie>("vod_" + category + ".json", mode, "get_vod_streams", TimeSpan.FromSeconds(90), XtreamParse.VodStreams, c,
+                    ("category_id", category))
+                : FromPlaylistAsync(false, c, p => p.Movies.Where(x => x.CategoryId == category).ToList()));
+
+        /// <summary>Tous les films (recherche, nouveautés). Une seule requête, mise en cache.</summary>
+        public Task<List<Movie>> AllMoviesAsync(bool force = false) =>
+            ListAsync<List<Movie>>(AllMoviesKey, force, CancellationToken.None, (mode, c) => Source.Kind == SourceKind.Xtream
+                ? XtreamListAsync<Movie>("vod_all.json", mode, "get_vod_streams", TimeSpan.FromSeconds(180), XtreamParse.VodStreams, c)
+                : FromPlaylistAsync(false, c, p => p.Movies));
+
+        public Task<List<Category>> SeriesCategoriesAsync(bool force = false, CancellationToken cancel = default) =>
+            ListAsync<List<Category>>(SeriesCategoriesKey, force, cancel, (mode, c) => Source.Kind == SourceKind.Xtream
+                ? XtreamListAsync<Category>("series_categories.json", mode, "get_series_categories", TimeSpan.FromSeconds(45), XtreamParse.Categories, c)
+                : FromPlaylistAsync(mode == Mode.Force, c, p => p.SeriesCategories));
+
+        public Task<List<Series>> SeriesAsync(string category, bool force = false) =>
+            ListAsync<List<Series>>(SeriesKey(category), force, CancellationToken.None, (mode, c) => Source.Kind == SourceKind.Xtream
+                ? XtreamListAsync<Series>("series_" + category + ".json", mode, "get_series", TimeSpan.FromSeconds(90), XtreamParse.SeriesList, c,
+                    ("category_id", category))
+                : FromPlaylistAsync(false, c, p => p.Series.Where(x => x.CategoryId == category).ToList()));
+
+        public Task<List<Series>> AllSeriesAsync(bool force = false) =>
+            ListAsync<List<Series>>(AllSeriesKey, force, CancellationToken.None, (mode, c) => Source.Kind == SourceKind.Xtream
+                ? XtreamListAsync<Series>("series_all.json", mode, "get_series", TimeSpan.FromSeconds(180), XtreamParse.SeriesList, c)
+                : FromPlaylistAsync(false, c, p => p.Series));
+
+        /// <summary>
+        /// Met à jour en arrière-plan, l'une après l'autre, les listes déjà demandées dont la copie est périmée
+        /// (retour de veille ; rien pour la démo). <see cref="ListsUpdated"/> est levé une fois à la fin si l'une
+        /// d'elles a changé, ou si une nouvelle version est arrivée pendant que la mémoire était libérée. Un échec
+        /// garde l'ancienne liste, avec un nouvel essai une demi-heure plus tard. Ne lève jamais.
+        /// </summary>
+        public Task RefreshStaleAsync()
         {
-            if (Source.Kind == SourceKind.Demo) return Task.FromResult(Demo.Catalog);
-            if (!force && playlist != null) return Task.FromResult(playlist);
-            var running = playlistTask;
-            // Un chargement en cours sert aussi une demande forcée s'il télécharge déjà : jamais deux
-            // téléchargements de la même playlist en même temps (« Actualiser » pendant qu'une page charge)
-            if (running != null && !running.IsCompleted && (!force || playlistTaskDownloads)) return running;
-            bool download = NeedsDownload(PlaylistName, CatalogMaxAge, force);
-            var task = FetchPlaylistAsync(download, Generation);
-            playlistTask = task.IsCompleted ? null : task;
-            playlistTaskDownloads = download;
-            return task;
-        }
-
-        async Task<M3UCatalog> FetchPlaylistAsync(bool download, int gen)
-        {
-            const string name = PlaylistName;
-            M3UCatalog cat = null;
-            if (download)
+            if (Source.Kind == SourceKind.Demo) return Task.CompletedTask;
+            lock (gate) updatingCount++;
+            return Task.Run(async () =>
             {
-                // Téléchargée à part, puis vérifiée : une page d'erreur du serveur ne remplace
-                // jamais une playlist qui marche (elle restait en cache 12 h)
-                var fresh = cache.PathOf("playlist.new");
                 try
                 {
-                    await HttpLoader.DownloadAsync(Source.PlaylistUrl, fresh, TimeSpan.FromSeconds(120));
-                    var read = await Task.Run(() => ReadPlaylist(fresh));
+                    // Chaque liste regarde la date de sa copie : rien n'est téléchargé si elle est encore fraîche
+                    List<string> keys;
+                    lock (gate) keys = slots.Keys.Where(k => k == TargetOf(k)).ToList();
+                    foreach (var key in keys)
+                        await UpdateInBackground(key).ConfigureAwait(false);
+                }
+                catch (Exception) { }
+                finally
+                {
+                    lock (gate)
+                        if (missedUpdate)
+                        {
+                            missedUpdate = false;
+                            updatePending = true;
+                        }
+                    EndUpdate();
+                }
+            });
+        }
+
+        /// <summary>
+        /// Liste gardée en mémoire, sinon chargée. Copie gardée trop longtemps ou copie périmée du cache : rendue
+        /// tout de suite, et mise à jour en arrière-plan.
+        /// </summary>
+        async Task<T> ListAsync<T>(string key, bool force, CancellationToken cancel, Func<Mode, CancellationToken, Task<Got>> load) where T : class
+        {
+            cancel.ThrowIfCancellationRequested();
+            Slot slot;
+            object known = null;
+            bool expired = false;
+            int gen;
+            long started;
+            lock (gate)
+            {
+                slot = SlotOf(key, load);
+                if (!force && slot.Value != null)
+                {
+                    known = slot.Value;
+                    expired = DateTime.UtcNow > ExpiryOf(slot);
+                }
+                gen = generation;
+                started = ++clock;
+            }
+            if (known != null)
+            {
+                // App ouverte depuis plus de 12 h : la liste sert encore, sa mise à jour se fait derrière
+                if (expired) _ = UpdateInBackground(TargetOf(key));
+                return (T)known;
+            }
+            var got = await load(force ? Mode.Force : Mode.Normal, cancel).ConfigureAwait(false);
+            Keep(slot, got, gen, started);
+            if (got.Stale) _ = UpdateInBackground(TargetOf(key));
+            return (T)got.Value;
+        }
+
+        /// <summary>Emplacement d'une liste (créé à sa première demande). Sous le verrou.</summary>
+        Slot SlotOf(string key, Func<Mode, CancellationToken, Task<Got>> load)
+        {
+            if (!slots.TryGetValue(key, out var slot)) slots[key] = slot = new Slot { Load = load };
+            return slot;
+        }
+
+        /// <summary>Validité d'une liste en mémoire : celle de sa copie du cache (de la playlist, pour une playlist). Sous le verrou.</summary>
+        DateTime ExpiryOf(Slot slot)
+        {
+            if (Source.Kind == SourceKind.Xtream) return slot.StaleAt;
+            return slots.TryGetValue(PlaylistKey, out var p) ? p.StaleAt : DateTime.MaxValue;
+        }
+
+        /// <summary>Liste à mettre à jour pour en rafraîchir une autre : la playlist, pour tout ce qui en est tiré.</summary>
+        string TargetOf(string key) => Source.Kind == SourceKind.Xtream ? key : PlaylistKey;
+
+        M3UCatalog PlaylistValue() => slots.TryGetValue(PlaylistKey, out var p) ? p.Value as M3UCatalog : null;
+
+        /// <summary>
+        /// Garde une liste chargée, sauf si les listes ont été oubliées entre-temps, si une version téléchargée
+        /// l'a remplacée depuis le début de ce chargement, ou si elle vient d'une playlist remplacée depuis.
+        /// </summary>
+        void Keep(Slot slot, Got got, int gen, long started)
+        {
+            if (got.Value == null) return;
+            lock (gate)
+            {
+                if (gen != generation || slot.NewestAt > started) return;
+                if (got.From != null && !ReferenceEquals(PlaylistValue(), got.From)) return;
+                slot.Value = got.Value;
+                slot.StaleAt = got.StaleAt;
+                if (got.Downloaded) slot.NewestAt = ++clock;
+            }
+        }
+
+        async Task<Got> LoadLiveAsync(Mode mode, CancellationToken cancel)
+        {
+            if (Source.Kind != SourceKind.Xtream)
+                return await FromPlaylistAsync(mode == Mode.Force, cancel,
+                    p => new LiveCatalog { Categories = p.LiveCategories, Channels = p.Live }).ConfigureAwait(false);
+            Task<Part<Category>> Categories(Mode m) =>
+                XtreamEntryAsync<Category>("live_categories.json", m, "get_live_categories", TimeSpan.FromSeconds(45), XtreamParse.Categories, cancel);
+            Task<Part<LiveChannel>> Channels(Mode m) =>
+                XtreamEntryAsync<LiveChannel>("live_streams.json", m, "get_live_streams", TimeSpan.FromSeconds(90), XtreamParse.LiveStreams, cancel);
+            var cats = await Categories(mode).ConfigureAwait(false);
+            var channels = await Channels(mode).ConfigureAwait(false);
+            var replaced = cats.Replaced || channels.Replaced;
+            if (mode == Mode.Background)
+            {
+                if (!replaced) return new Got { StaleAt = Earliest(cats.StaleAt, channels.StaleAt) };
+                // Une seule des deux listes a changé : l'autre est relue du cache
+                if (cats.List == null) cats = await Categories(Mode.Normal).ConfigureAwait(false);
+                if (channels.List == null) channels = await Channels(Mode.Normal).ConfigureAwait(false);
+            }
+            var c = cats.List;
+            var ch = channels.List;
+            var live = await Task.Run(() =>
+            {
+                // Copie : la liste lue peut être partagée avec un autre appel en cours
+                var all = c.ToList();
+                // Chaînes sans catégorie connue : regroupées dans « Autres »
+                var known = new HashSet<string>(all.Select(x => x.Id));
+                if (ch.Any(x => !known.Contains(x.CategoryId))) all.Add(new Category("", Tr.T("Autres", "Other")));
+                return new LiveCatalog { Categories = all, Channels = ch };
+            }).ConfigureAwait(false);
+            return new Got
+            {
+                Value = live,
+                Stale = cats.Stale || channels.Stale,
+                Downloaded = cats.Downloaded || channels.Downloaded || replaced,
+                Replaced = replaced,
+                StaleAt = Earliest(cats.StaleAt, channels.StaleAt),
+            };
+        }
+
+        async Task<Got> XtreamListAsync<T>(string name, Mode mode, string action, TimeSpan timeout, ListParser<T> parse,
+                                           CancellationToken cancel, params (string, string)[] parameters)
+        {
+            var part = await XtreamEntryAsync(name, mode, action, timeout, parse, cancel, parameters).ConfigureAwait(false);
+            return new Got { Value = part.List, Stale = part.Stale, Downloaded = part.Downloaded || part.Replaced, Replaced = part.Replaced, StaleAt = part.StaleAt };
+        }
+
+        async Task<Got> FromPlaylistAsync(bool force, CancellationToken cancel, Func<M3UCatalog, object> pick)
+        {
+            var p = await PlaylistAsync(force, cancel).ConfigureAwait(false);
+            var cat = (M3UCatalog)p.Value;
+            return new Got { Value = pick(cat), Stale = p.Stale, StaleAt = p.StaleAt, From = cat };
+        }
+
+        // ───────────────────────────── Mises à jour en arrière-plan ─────────────────────────────
+
+        /// <summary>Met une liste à jour en arrière-plan (une seule mise à jour à la fois par liste). Ne lève jamais.</summary>
+        Task UpdateInBackground(string key)
+        {
+            if (Source.Kind == SourceKind.Demo) return Task.CompletedTask;
+            lock (gate)
+            {
+                if (updating.TryGetValue(key, out var running)) return running;
+                if (!slots.ContainsKey(key)) return Task.CompletedTask;
+                updatingCount++;
+                var task = Task.Run(() => UpdateAsync(key));
+                updating[key] = task;
+                return task;
+            }
+        }
+
+        async Task UpdateAsync(string key)
+        {
+            bool replaced = false;
+            try { replaced = await RefreshSlotAsync(key).ConfigureAwait(false); }
+            catch (Exception) { }
+            lock (gate)
+            {
+                updating.Remove(key);
+                if (replaced) updatePending = true;
+            }
+            EndUpdate();
+        }
+
+        /// <summary>Fin d'une mise à jour : l'avis part quand toutes celles en cours sont finies.</summary>
+        void EndUpdate()
+        {
+            bool raise;
+            lock (gate)
+            {
+                raise = --updatingCount == 0 && updatePending;
+                if (raise) updatePending = false;
+            }
+            if (!raise) return;
+            // Un abonné en erreur n'arrête rien
+            try { ListsUpdated?.Invoke(); }
+            catch (Exception) { }
+        }
+
+        /// <summary>Recharge une liste en arrière-plan ; vrai si une nouvelle version, différente, l'a remplacée en mémoire.</summary>
+        async Task<bool> RefreshSlotAsync(string key)
+        {
+            Slot slot;
+            int gen, ep;
+            lock (gate)
+            {
+                if (!slots.TryGetValue(key, out slot)) return false;
+                gen = generation;
+                ep = epoch;
+            }
+            Got got;
+            try { got = await slot.Load(Mode.Background, CancellationToken.None).ConfigureAwait(false); }
+            catch (Exception)
+            {
+                // Échec sans ancienne copie : nouvel essai dans une demi-heure, pas à chaque demande
+                lock (gate) if (gen == generation) slot.StaleAt = DateTime.UtcNow + RetryDelay;
+                return false;
+            }
+            var cat = got.Replaced ? got.Value as M3UCatalog : null;
+            if (cat != null && IsEpoch(ep)) PlaybackResolver.Remember(Source, cat);
+            lock (gate)
+            {
+                // « Actualiser » ou déconnexion entre-temps : l'app recharge déjà tout
+                if (ep != epoch) return false;
+                if (gen != generation)
+                {
+                    // Mémoire libérée entre-temps (app en arrière-plan) : signalé au retour
+                    if (got.Replaced) missedUpdate = true;
+                    return false;
+                }
+                slot.StaleAt = got.StaleAt;
+                if (!got.Replaced || got.Value == null) return false;
+                if (key == PlaylistKey) return AdoptPlaylist(slot, cat, got.StaleAt, gen, long.MaxValue, true);
+                slot.Value = got.Value;
+                slot.NewestAt = ++clock;
+                return true;
+            }
+        }
+
+        bool IsEpoch(int ep) { lock (gate) return ep == epoch; }
+
+        // ───────────────────────────── Chargements partagés ─────────────────────────────
+
+        /// <summary>
+        /// Rejoint le chargement en cours de cette entrée, ou le lance. Le jeton n'arrête que cet appel ; le
+        /// chargement lui-même n'est arrêté que si plus personne ne l'attend.
+        /// </summary>
+        async Task<R> SharedAsync<R>(string key, Func<CancellationToken, Task<R>> start, CancellationToken cancel)
+        {
+            SharedOp<R> op;
+            bool owner = false;
+            lock (gate)
+            {
+                ops.TryGetValue(key, out var found);
+                op = found as SharedOp<R>;
+                if (op == null || op.Abandoned || op.IsDone)
+                {
+                    op = new SharedOp<R>();
+                    ops[key] = op;
+                    owner = true;
+                }
+                if (cancel.CanBeCanceled) op.Waiters++;
+                else op.Pinned = true;
+            }
+            if (owner) _ = RunSharedAsync(key, op, start);
+            return await WaitAsync(key, op, cancel).ConfigureAwait(false);
+        }
+
+        async Task RunSharedAsync<R>(string key, SharedOp<R> op, Func<CancellationToken, Task<R>> start)
+        {
+            try
+            {
+                // Hors du fil de l'appelant : rien de ce travail ne revient sur le fil de l'interface
+                var result = await Task.Run(() => start(op.Cancel.Token)).ConfigureAwait(false);
+                op.Done.TrySetResult(result);
+            }
+            catch (OperationCanceledException)
+            {
+                op.Done.TrySetCanceled();
+            }
+            catch (Exception e)
+            {
+                op.Done.TrySetException(e);
+                // Plus personne ne l'attend peut-être : erreur marquée comme vue
+                _ = op.Done.Task.ContinueWith(t => { var ignored = t.Exception; }, CancellationToken.None,
+                    TaskContinuationOptions.OnlyOnFaulted | TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default);
+            }
+            finally
+            {
+                lock (gate)
+                    if (ops.TryGetValue(key, out var current) && ReferenceEquals(current, op)) ops.Remove(key);
+            }
+        }
+
+        async Task<R> WaitAsync<R>(string key, SharedOp<R> op, CancellationToken cancel)
+        {
+            if (!cancel.CanBeCanceled) return await op.Done.Task.ConfigureAwait(false);
+            var stop = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+            using (cancel.Register(() => stop.TrySetResult(true)))
+            {
+                if (await Task.WhenAny(op.Done.Task, stop.Task).ConfigureAwait(false) != op.Done.Task)
+                {
+                    // Dernier à l'attendre : téléchargement arrêté, et son nettoyage (fichiers partiels) attendu un instant
+                    if (Leave(key, op)) await Task.WhenAny(op.Done.Task, Task.Delay(CancelCleanup)).ConfigureAwait(false);
+                    throw new OperationCanceledException(cancel);
+                }
+            }
+            return await op.Done.Task.ConfigureAwait(false);
+        }
+
+        /// <summary>Un appel annulé n'attend plus : le chargement est arrêté si plus personne ne l'attend (vrai alors).</summary>
+        bool Leave(string key, SharedOp op)
+        {
+            lock (gate)
+            {
+                op.Waiters--;
+                if (op.Waiters > 0 || op.Pinned || op.Abandoned || op.IsDone) return false;
+                op.Abandoned = true;
+                if (ops.TryGetValue(key, out var current) && ReferenceEquals(current, op)) ops.Remove(key);
+            }
+            Stop(op);
+            return true;
+        }
+
+        static void Stop(SharedOp op)
+        {
+            try { op.Cancel.Cancel(); }
+            catch (AggregateException) { }
+            catch (ObjectDisposedException) { }
+        }
+
+        /// <summary>Même contenu que la copie du cache : elle redevient fraîche, la liste en mémoire reste.</summary>
+        Fetched<TValue> Unchanged<TValue>(string name, CancellationToken cancel) where TValue : class
+        {
+            cancel.ThrowIfCancellationRequested();
+            cache.Touch(name, DateTime.UtcNow);
+            return new Fetched<TValue> { StaleAt = DateTime.UtcNow + CatalogMaxAge };
+        }
+
+        /// <summary>
+        /// Échec (hors ligne, serveur en panne, réponse inutilisable) avec une ancienne copie : elle reste, et le
+        /// prochain essai a lieu dans une demi-heure, pas à chaque demande. Relue seulement si on en a besoin.
+        /// </summary>
+        async Task<Fetched<TValue>> KeepOldAsync<TValue>(string name, FluxException error, bool needValue, Func<TValue> readOld) where TValue : class
+        {
+            cache.Touch(name, RetrySoon(CatalogMaxAge));
+            var result = new Fetched<TValue> { Error = error, StaleAt = DateTime.UtcNow + RetryDelay };
+            if (!needValue) return result;
+            result.Value = await Task.Run(readOld).ConfigureAwait(false);
+            if (result.Value == null) throw error;
+            return result;
+        }
+
+        // ───────────────────────────── Playlist ─────────────────────────────
+
+        /// <summary>Playlist en mémoire, sinon lue du cache (même périmée) ou téléchargée (sources playlist et démo).</summary>
+        async Task<Got> PlaylistAsync(bool force, CancellationToken cancel)
+        {
+            Slot slot;
+            int gen;
+            long started;
+            lock (gate)
+            {
+                slot = SlotOf(PlaylistKey, LoadPlaylistEntryAsync);
+                if (Source.Kind == SourceKind.Demo && slot.Value == null)
+                {
+                    slot.Value = Demo.Catalog;
+                    slot.StaleAt = DateTime.MaxValue;
+                }
+                var known = force && Source.Kind != SourceKind.Demo ? null : slot.Value as M3UCatalog;
+                if (known != null) return new Got { Value = known, Stale = DateTime.UtcNow > slot.StaleAt, StaleAt = slot.StaleAt, From = known };
+                gen = generation;
+                started = ++clock;
+            }
+            var got = await LoadPlaylistEntryAsync(force ? Mode.Force : Mode.Normal, cancel).ConfigureAwait(false);
+            var cat = (M3UCatalog)got.Value;
+            PlaybackResolver.Remember(Source, cat);
+            lock (gate) AdoptPlaylist(slot, cat, got.StaleAt, gen, started, got.Downloaded);
+            got.From = cat;
+            return got;
+        }
+
+        /// <summary>
+        /// Playlist gardée en mémoire ; les listes tirées de l'ancienne sont refaites à leur prochaine demande, et le
+        /// guide est relu (chaînes ajoutées ou retirées). Sous le verrou.
+        /// </summary>
+        bool AdoptPlaylist(Slot slot, M3UCatalog cat, DateTime staleAt, int gen, long started, bool downloaded)
+        {
+            if (gen != generation || slot.NewestAt > started) return false;
+            var old = slot.Value as M3UCatalog;
+            slot.Value = cat;
+            slot.StaleAt = staleAt;
+            if (downloaded) slot.NewestAt = ++clock;
+            if (old != null && !ReferenceEquals(old, cat))
+            {
+                foreach (var other in slots)
+                    if (other.Key != PlaylistKey) other.Value.Value = null;
+                guideOutdated = true;
+            }
+            return true;
+        }
+
+        /// <summary>Chargement de la playlist selon le mode (voir <see cref="Mode"/>).</summary>
+        async Task<Got> LoadPlaylistEntryAsync(Mode mode, CancellationToken cancel)
+        {
+            if (Source.Kind == SourceKind.Demo) return new Got { Value = mode == Mode.Background ? null : Demo.Catalog };
+            var written = cache.WrittenAt(PlaylistName);
+            bool pending = RefreshPending(PlaylistName);
+            var staleAt = written.HasValue ? written.Value + CatalogMaxAge : DateTime.MinValue;
+            bool stale = written.HasValue && DateTime.UtcNow > staleAt;
+            if (mode == Mode.Background)
+            {
+                if (written.HasValue && !stale && !pending) return new Got { StaleAt = staleAt };
+                var d = await SharedAsync("d:" + PlaylistName, c => DownloadPlaylistAsync(false, c), CancellationToken.None).ConfigureAwait(false);
+                return new Got { Value = d.Replaced ? d.Value : null, Replaced = d.Replaced, Downloaded = d.Replaced, StaleAt = d.StaleAt };
+            }
+            if (mode == Mode.Normal && written.HasValue && !pending)
+            {
+                var cached = await SharedAsync("r:" + PlaylistName, c => ReadPlaylistCacheAsync(), cancel).ConfigureAwait(false);
+                if (cached != null) return new Got { Value = cached, Stale = stale, StaleAt = staleAt };
+                // Copie illisible : retéléchargée
+            }
+            var f = await SharedAsync("d:" + PlaylistName, c => DownloadPlaylistAsync(true, c), cancel).ConfigureAwait(false);
+            if (f.Value != null) return new Got { Value = f.Value, Downloaded = f.Replaced, StaleAt = f.StaleAt };
+            // Téléchargement lancé par une mise à jour en arrière-plan : rien de neuf, ou échec ; l'ancienne copie sert
+            var old = await SharedAsync("r:" + PlaylistName, c => ReadPlaylistCacheAsync(), cancel).ConfigureAwait(false);
+            if (old != null) return new Got { Value = old, StaleAt = f.StaleAt };
+            throw f.Error ?? new FluxException(FluxError.EmptyPlaylist);
+        }
+
+        /// <summary>Playlist du cache (même périmée), prête à servir ; null si elle est illisible ou vide.</summary>
+        Task<M3UCatalog> ReadPlaylistCacheAsync()
+        {
+            var file = cache.PathOf(PlaylistName);
+            return Task.Run(() =>
+            {
+                var cat = ReadPlaylist(file);
+                return cat.IsEmpty ? null : Finish(cat);
+            });
+        }
+
+        /// <summary>Adresse du guide saisie avec la source, à la place de celle annoncée par la playlist.</summary>
+        M3UCatalog Finish(M3UCatalog cat)
+        {
+            if (!string.IsNullOrEmpty(Source.EpgUrl)) cat.EpgUrl = Source.EpgUrl;
+            return cat;
+        }
+
+        /// <summary>
+        /// Téléchargée à part, puis vérifiée : une page d'erreur du serveur ne remplace jamais une playlist qui
+        /// marche (elle restait en cache 12 h). Hors ligne, la dernière playlist connue fait l'affaire.
+        /// </summary>
+        async Task<Fetched<M3UCatalog>> DownloadPlaylistAsync(bool needValue, CancellationToken cancel)
+        {
+            const string name = PlaylistName;
+            var file = cache.PathOf(name);
+            using (await FileGate.EnterAsync(file, cancel).ConfigureAwait(false))
+            {
+                var fresh = cache.PathOf("playlist.new");
+                bool hadOld = cache.Exists(name), cancelled = false;
+                FluxException error;
+                try
+                {
+                    await HttpLoader.DownloadAsync(Source.PlaylistUrl, fresh, TimeSpan.FromSeconds(120), cancel).ConfigureAwait(false);
+                    if (!needValue && hadOld && await Task.Run(() => DiskCache.SameContent(fresh, file)).ConfigureAwait(false))
+                        return Unchanged<M3UCatalog>(name, cancel);
+                    var read = await Task.Run(() => ReadPlaylist(fresh)).ConfigureAwait(false);
+                    cancel.ThrowIfCancellationRequested();
                     if (!read.IsEmpty)
                     {
                         cache.Replace(name, fresh);
-                        cat = read;
+                        return new Fetched<M3UCatalog> { Value = Finish(read), Replaced = true, StaleAt = DateTime.UtcNow + CatalogMaxAge };
                     }
-                    else if (!cache.Exists(name)) throw new FluxException(FluxError.EmptyPlaylist);
-                    // Réponse inutilisable : l'ancienne playlist reste, nouvel essai dans une demi-heure
-                    else cache.Touch(name, RetrySoon(CatalogMaxAge));
+                    if (!hadOld) throw new FluxException(FluxError.EmptyPlaylist);
+                    // Réponse inutilisable : l'ancienne playlist reste
+                    error = new FluxException(FluxError.EmptyPlaylist);
                 }
-                catch (FluxException)
+                catch (OperationCanceledException)
                 {
-                    // Hors ligne : la dernière playlist connue fait l'affaire
-                    if (!cache.Exists(name)) throw;
+                    cancelled = true;
+                    throw;
+                }
+                catch (FluxException e)
+                {
+                    if (!hadOld) throw;
+                    error = e;
                 }
                 finally
                 {
                     cache.Delete("playlist.new");
-                    MarkAttempted(name);
+                    if (!cancelled) MarkAttempted(name);
                 }
+                return await KeepOldAsync(name, error, needValue, () =>
+                {
+                    var old = ReadPlaylist(file);
+                    return old.IsEmpty ? null : Finish(old);
+                }).ConfigureAwait(false);
             }
-            if (cat == null)
-            {
-                var file = cache.PathOf(name);
-                cat = await Task.Run(() => ReadPlaylist(file));
-            }
-            if (!string.IsNullOrEmpty(Source.EpgUrl)) cat.EpgUrl = Source.EpgUrl;
-            if (cat.IsEmpty) throw new FluxException(FluxError.EmptyPlaylist);
-            PlaybackResolver.Remember(Source, cat);
-            if (IsCurrent(gen)) playlist = cat;
-            return cat;
         }
 
         /// <summary>Playlist lue en flux depuis le disque (gzip, BOM et Latin-1 gérés), jamais chargée en entier.</summary>
@@ -566,78 +1217,126 @@ namespace FluxTV.Core
             catch (InvalidDataException) { return new M3UCatalog(); }
         }
 
-        // ───────────────────────────── Direct ─────────────────────────────
+        // ───────────────────────────── Listes Xtream ─────────────────────────────
 
-        public async Task<LiveCatalog> LiveAsync(bool force = false)
+        /// <summary>
+        /// Liste Xtream selon le mode (voir <see cref="Mode"/>) : lecture du cache ou téléchargement, partagés avec
+        /// les appels qui arrivent pendant qu'ils tournent (une recherche tapée vite ne relance rien).
+        /// </summary>
+        async Task<Part<T>> XtreamEntryAsync<T>(string name, Mode mode, string action, TimeSpan timeout, ListParser<T> parse,
+                                                CancellationToken cancel, params (string, string)[] parameters)
         {
-            if (!force && liveCache != null) return liveCache;
-            int gen = Generation;
-            LiveCatalog l;
-            if (Source.Kind == SourceKind.Xtream)
+            if (Source.Account == null) throw new FluxException(FluxError.BadAddress);
+            var file = cache.PathOf(name);
+            var written = cache.WrittenAt(name);
+            bool pending = RefreshPending(name);
+            var staleAt = written.HasValue ? written.Value + CatalogMaxAge : DateTime.MinValue;
+            bool stale = written.HasValue && DateTime.UtcNow > staleAt;
+            Task<ParsedList<T>> Read(CancellationToken c) => Task.Run(() => ParseFile(file, parse));
+            if (mode == Mode.Background)
             {
-                var cats = await XtreamListAsync<Category>("live_categories.json", force, "get_live_categories", TimeSpan.FromSeconds(45), XtreamParse.Categories);
-                var channels = await XtreamListAsync<LiveChannel>("live_streams.json", force, "get_live_streams", TimeSpan.FromSeconds(90), XtreamParse.LiveStreams);
-                l = await Task.Run(() =>
+                if (written.HasValue && !stale && !pending) return new Part<T> { StaleAt = staleAt };
+                var d = await SharedAsync("d:" + name, c => DownloadListAsync(name, action, timeout, parse, parameters, false, c), CancellationToken.None)
+                    .ConfigureAwait(false);
+                return new Part<T> { List = d.Replaced ? d.Value : null, Replaced = d.Replaced, StaleAt = d.StaleAt };
+            }
+            if (mode == Mode.Normal && written.HasValue && !pending)
+            {
+                var cached = await SharedAsync("r:" + name, c => Read(c), cancel).ConfigureAwait(false);
+                if (cached != null && cached.Scan.Complete) return new Part<T> { List = cached.List, Stale = stale, StaleAt = staleAt };
+                // Copie illisible ou coupée (app tuée pendant une écriture) : retéléchargée
+            }
+            var f = await SharedAsync("d:" + name, c => DownloadListAsync(name, action, timeout, parse, parameters, true, c), cancel).ConfigureAwait(false);
+            if (f.Value != null) return new Part<T> { List = f.Value, Downloaded = f.Replaced, StaleAt = f.StaleAt };
+            // Téléchargement lancé par une mise à jour en arrière-plan : rien de neuf, ou échec ; l'ancienne copie sert
+            var old = await SharedAsync("r:" + name, c => Read(c), cancel).ConfigureAwait(false);
+            if (old != null) return new Part<T> { List = old.List, StaleAt = f.StaleAt };
+            throw f.Error ?? new FluxException(FluxError.UnexpectedResponse);
+        }
+
+        /// <summary>
+        /// Liste Xtream (catégories, chaînes, films, séries) téléchargée sur le disque, lue élément par élément, et
+        /// gardée seulement si elle est complète et non vide. Une page d'erreur (HTML avec le code 200), un JSON coupé
+        /// ou une liste vide ne remplacent plus la liste qui marche (avant : 0 chaîne pendant 12 h, même aux
+        /// lancements suivants) ; l'ancienne sert, et un nouvel essai a lieu une demi-heure plus tard. Hors ligne,
+        /// l'ancienne aussi. Annulé : rien n'est changé dans le cache.
+        /// </summary>
+        async Task<Fetched<List<T>>> DownloadListAsync<T>(string name, string action, TimeSpan timeout, ListParser<T> parse,
+                                                          (string, string)[] parameters, bool needValue, CancellationToken cancel)
+        {
+            var account = Source.Account;
+            if (account == null) throw new FluxException(FluxError.BadAddress);
+            var file = cache.PathOf(name);
+            using (await FileGate.EnterAsync(file, cancel).ConfigureAwait(false))
+            {
+                var fresh = cache.PathOf(name + ".new");
+                bool hadOld = cache.Exists(name), cancelled = false;
+                FluxException error;
+                try
                 {
-                    // Copie : la liste lue peut être partagée avec un autre appel en cours
-                    var all = cats.ToList();
-                    // Chaînes sans catégorie connue : regroupées dans « Autres »
-                    var known = new HashSet<string>(all.Select(c => c.Id));
-                    if (channels.Any(c => !known.Contains(c.CategoryId))) all.Add(new Category("", Tr.T("Autres", "Other")));
-                    return new LiveCatalog { Categories = all, Channels = channels };
-                });
+                    await HttpLoader.DownloadAsync(account.ApiUrl(action, parameters), fresh, timeout, cancel).ConfigureAwait(false);
+                    if (!needValue && hadOld && await Task.Run(() => DiskCache.SameContent(fresh, file)).ConfigureAwait(false))
+                        return Unchanged<List<T>>(name, cancel);
+                    var read = await Task.Run(() => ParseFile(fresh, parse)).ConfigureAwait(false);
+                    cancel.ThrowIfCancellationRequested();
+                    if (read != null && read.Scan.Complete && (read.List.Count > 0 || !hadOld))
+                    {
+                        cache.Replace(name, fresh);
+                        return new Fetched<List<T>> { Value = read.List, Replaced = true, StaleAt = DateTime.UtcNow + CatalogMaxAge };
+                    }
+                    if (!hadOld)
+                    {
+                        // Pas d'ancienne liste : une page d'erreur est signalée, une liste coupée est rendue telle
+                        // quelle (sans être gardée : elle sera redemandée)
+                        if (read == null || (!read.Scan.IsJson && !read.Scan.Blank)) throw new FluxException(FluxError.UnexpectedResponse);
+                        return new Fetched<List<T>> { Value = read.List, StaleAt = DateTime.UtcNow + RetryDelay };
+                    }
+                    error = new FluxException(FluxError.UnexpectedResponse);
+                }
+                catch (OperationCanceledException)
+                {
+                    cancelled = true;
+                    throw;
+                }
+                catch (FluxException e)
+                {
+                    if (!hadOld) throw;
+                    error = e;
+                }
+                finally
+                {
+                    cache.Delete(name + ".new");
+                    if (!cancelled) MarkAttempted(name);
+                }
+                return await KeepOldAsync(name, error, needValue, () => ParseFile(file, parse)?.List).ConfigureAwait(false);
             }
-            else
+        }
+
+        delegate List<T> ListParser<T>(Stream input, out JsonScan scan);
+
+        sealed class ParsedList<T>
+        {
+            public List<T> List;
+            public JsonScan Scan;
+        }
+
+        /// <summary>Liste Xtream lue en flux depuis un fichier (gzip géré) ; null si le fichier est illisible.</summary>
+        static ParsedList<T> ParseFile<T>(string path, ListParser<T> parse)
+        {
+            try
             {
-                var p = await LoadPlaylistAsync(force);
-                l = new LiveCatalog { Categories = p.LiveCategories, Channels = p.Live };
+                using (var input = Gzip.OpenFile(path))
+                {
+                    var list = parse(input, out var scan);
+                    return new ParsedList<T> { List = list, Scan = scan };
+                }
             }
-            if (IsCurrent(gen)) liveCache = l;
-            return l;
+            catch (IOException) { return null; }
+            catch (UnauthorizedAccessException) { return null; }
+            catch (InvalidDataException) { return null; }
         }
 
-        // ───────────────────────────── Films ─────────────────────────────
-
-        public async Task<List<Category>> VodCategoriesAsync(bool force = false)
-        {
-            if (!force && vodCategoriesCache != null) return vodCategoriesCache;
-            int gen = Generation;
-            List<Category> cats;
-            if (Source.Kind == SourceKind.Xtream)
-                cats = await XtreamListAsync<Category>("vod_categories.json", force, "get_vod_categories", TimeSpan.FromSeconds(45), XtreamParse.Categories);
-            else
-                cats = (await LoadPlaylistAsync(force)).VodCategories;
-            if (IsCurrent(gen)) vodCategoriesCache = cats;
-            return cats;
-        }
-
-        public async Task<List<Movie>> MoviesAsync(string category, bool force = false)
-        {
-            if (!force && moviesByCategory.TryGetValue(category, out var m)) return m;
-            int gen = Generation;
-            List<Movie> list;
-            if (Source.Kind == SourceKind.Xtream)
-                list = await XtreamListAsync<Movie>("vod_" + category + ".json", force, "get_vod_streams", TimeSpan.FromSeconds(90),
-                    XtreamParse.VodStreams, ("category_id", category));
-            else
-                list = (await LoadPlaylistAsync(false)).Movies.Where(x => x.CategoryId == category).ToList();
-            if (IsCurrent(gen)) moviesByCategory[category] = list;
-            return list;
-        }
-
-        /// <summary>Tous les films (recherche, nouveautés). Une seule requête, mise en cache.</summary>
-        public async Task<List<Movie>> AllMoviesAsync(bool force = false)
-        {
-            if (!force && allMoviesCache != null) return allMoviesCache;
-            int gen = Generation;
-            List<Movie> list;
-            if (Source.Kind == SourceKind.Xtream)
-                list = await XtreamListAsync<Movie>("vod_all.json", force, "get_vod_streams", TimeSpan.FromSeconds(180), XtreamParse.VodStreams);
-            else
-                list = (await LoadPlaylistAsync(false)).Movies;
-            if (IsCurrent(gen)) allMoviesCache = list;
-            return list;
-        }
+        // ───────────────────────────── Fiches ─────────────────────────────
 
         public async Task<MovieInfo> MovieInfoAsync(Movie movie)
         {
@@ -677,48 +1376,6 @@ namespace FluxTV.Core
         {
             var bytes = cache.ReadAny(name);
             return bytes == null ? null : XtreamParse.VodInfo(HttpLoader.Decode(bytes));
-        }
-
-        // ───────────────────────────── Séries ─────────────────────────────
-
-        public async Task<List<Category>> SeriesCategoriesAsync(bool force = false)
-        {
-            if (!force && seriesCategoriesCache != null) return seriesCategoriesCache;
-            int gen = Generation;
-            List<Category> cats;
-            if (Source.Kind == SourceKind.Xtream)
-                cats = await XtreamListAsync<Category>("series_categories.json", force, "get_series_categories", TimeSpan.FromSeconds(45), XtreamParse.Categories);
-            else
-                cats = (await LoadPlaylistAsync(force)).SeriesCategories;
-            if (IsCurrent(gen)) seriesCategoriesCache = cats;
-            return cats;
-        }
-
-        public async Task<List<Series>> SeriesAsync(string category, bool force = false)
-        {
-            if (!force && seriesByCategory.TryGetValue(category, out var s)) return s;
-            int gen = Generation;
-            List<Series> list;
-            if (Source.Kind == SourceKind.Xtream)
-                list = await XtreamListAsync<Series>("series_" + category + ".json", force, "get_series", TimeSpan.FromSeconds(90),
-                    XtreamParse.SeriesList, ("category_id", category));
-            else
-                list = (await LoadPlaylistAsync(false)).Series.Where(x => x.CategoryId == category).ToList();
-            if (IsCurrent(gen)) seriesByCategory[category] = list;
-            return list;
-        }
-
-        public async Task<List<Series>> AllSeriesAsync(bool force = false)
-        {
-            if (!force && allSeriesCache != null) return allSeriesCache;
-            int gen = Generation;
-            List<Series> list;
-            if (Source.Kind == SourceKind.Xtream)
-                list = await XtreamListAsync<Series>("series_all.json", force, "get_series", TimeSpan.FromSeconds(180), XtreamParse.SeriesList);
-            else
-                list = (await LoadPlaylistAsync(false)).Series;
-            if (IsCurrent(gen)) allSeriesCache = list;
-            return list;
         }
 
         public async Task<SeriesDetails> SeriesDetailsAsync(Series s)
@@ -828,16 +1485,20 @@ namespace FluxTV.Core
 
         /// <summary>
         /// Guide XMLTV en mémoire, chargé au premier besoin. Il a une durée de vie (6 h, une demi-heure après un
-        /// échec) : passé ce délai, il est rechargé en arrière-plan et l'actuel sert en attendant. Avant, un
-        /// premier échec figeait un guide vide, et « Actualiser » le faisait disparaître jusqu'au redémarrage.
+        /// échec) : passé ce délai, ou si la playlist a changé, il est rechargé en arrière-plan et l'actuel sert en
+        /// attendant. Avant, un premier échec figeait un guide vide, et « Actualiser » le faisait disparaître
+        /// jusqu'au redémarrage.
         /// </summary>
         async Task LoadXmltvIfNeededAsync()
         {
             if (xmltv != null)
             {
-                if (DateTimeOffset.UtcNow >= xmltvNext)
+                if (DateTimeOffset.UtcNow >= xmltvNext || guideOutdated)
+                {
+                    guideOutdated = false;
                     _ = StartXmltv().ContinueWith(t => { var ignored = t.Exception; }, CancellationToken.None,
                         TaskContinuationOptions.OnlyOnFaulted, TaskScheduler.Default);
+                }
                 return;
             }
             await StartXmltv();
@@ -859,7 +1520,7 @@ namespace FluxTV.Core
             string error = null;
             bool failed = false;
             M3UCatalog p = null;
-            try { p = await LoadPlaylistAsync(false); }
+            try { p = (M3UCatalog)(await PlaylistAsync(false, CancellationToken.None)).Value; }
             // Sans playlist, pas de guide (l'erreur est affichée avec les chaînes) : nouvel essai bientôt
             catch (Exception) { failed = true; }
             if (p != null && !string.IsNullOrEmpty(p.EpgUrl))
@@ -869,37 +1530,40 @@ namespace FluxTV.Core
                 if (NeedsDownload(name, GuideMaxAge, false))
                 {
                     // Écrit directement sur le disque, puis vérifié : une page d'erreur reçue à la place du
-                    // guide ne remplace pas celui qui marche
-                    var fresh = cache.PathOf("epg.new");
-                    try
+                    // guide ne remplace pas celui qui marche. Un seul téléchargement du guide à la fois.
+                    using (await FileGate.EnterAsync(cache.PathOf(name), CancellationToken.None))
                     {
-                        await HttpLoader.DownloadAsync(p.EpgUrl, fresh, TimeSpan.FromSeconds(180));
-                        var read = await Task.Run(() => XmlTv.ParseFile(fresh, wanted, now));
-                        if (read.Count > 0 || !cache.Exists(name))
+                        var fresh = cache.PathOf("epg.new");
+                        try
                         {
-                            cache.Replace(name, fresh);
-                            guide = read;
+                            await HttpLoader.DownloadAsync(p.EpgUrl, fresh, TimeSpan.FromSeconds(180));
+                            var read = await Task.Run(() => XmlTv.ParseFile(fresh, wanted, now));
+                            if (read.Count > 0 || !cache.Exists(name))
+                            {
+                                cache.Replace(name, fresh);
+                                guide = read;
+                            }
+                            else
+                            {
+                                // Rien d'utile dans la réponse : l'ancien guide reste, nouvel essai dans une demi-heure
+                                cache.Touch(name, RetrySoon(GuideMaxAge));
+                                error = NoProgrammesMessage();
+                                failed = true;
+                            }
                         }
-                        else
+                        catch (FluxException e)
                         {
-                            // Rien d'utile dans la réponse : l'ancien guide reste, nouvel essai dans une demi-heure
-                            cache.Touch(name, RetrySoon(GuideMaxAge));
-                            error = NoProgrammesMessage();
+                            error = e.Kind == FluxError.BadAddress
+                                ? Tr.T("L’adresse du guide TV n’est pas valide (exemple : http://mon-fournisseur.com/guide.xml).",
+                                       "The TV guide address isn't valid (example: http://my-provider.com/guide.xml).")
+                                : Tr.T("Le guide TV n’a pas pu être téléchargé. ", "The TV guide couldn't be downloaded. ") + FluxException.MessageOf(e);
                             failed = true;
                         }
-                    }
-                    catch (FluxException e)
-                    {
-                        error = e.Kind == FluxError.BadAddress
-                            ? Tr.T("L’adresse du guide TV n’est pas valide (exemple : http://mon-fournisseur.com/guide.xml).",
-                                   "The TV guide address isn't valid (example: http://my-provider.com/guide.xml).")
-                            : Tr.T("Le guide TV n’a pas pu être téléchargé. ", "The TV guide couldn't be downloaded. ") + FluxException.MessageOf(e);
-                        failed = true;
-                    }
-                    finally
-                    {
-                        cache.Delete("epg.new");
-                        MarkAttempted(name);
+                        finally
+                        {
+                            cache.Delete("epg.new");
+                            MarkAttempted(name);
+                        }
                     }
                 }
                 if (guide == null)
@@ -932,11 +1596,14 @@ namespace FluxTV.Core
 
         // ───────────────────────────── Outils ─────────────────────────────
 
-        Task<string> RawAsync(string action, TimeSpan timeout, params (string, string)[] parameters)
+        Task<string> RawAsync(string action, TimeSpan timeout, params (string, string)[] parameters) =>
+            RawAsync(action, timeout, CancellationToken.None, parameters);
+
+        Task<string> RawAsync(string action, TimeSpan timeout, CancellationToken cancel, params (string, string)[] parameters)
         {
             var account = Source.Account;
             if (account == null) throw new FluxException(FluxError.BadAddress);
-            return HttpLoader.TextAsync(account.ApiUrl(action, parameters), timeout);
+            return HttpLoader.TextAsync(account.ApiUrl(action, parameters), timeout, cancel);
         }
 
         /// <summary>Réponse brute (octets), telle qu'elle ira dans le cache.</summary>
@@ -945,111 +1612,6 @@ namespace FluxTV.Core
             var account = Source.Account;
             if (account == null) throw new FluxException(FluxError.BadAddress);
             return HttpLoader.BytesAsync(account.ApiUrl(action, parameters), timeout);
-        }
-
-        delegate List<T> ListParser<T>(Stream input, out JsonScan scan);
-
-        sealed class ParsedList<T>
-        {
-            public List<T> List;
-            public JsonScan Scan;
-        }
-
-        /// <summary>Liste Xtream lue en flux depuis un fichier (gzip géré) ; null si le fichier est illisible.</summary>
-        static ParsedList<T> ParseFile<T>(string path, ListParser<T> parse)
-        {
-            try
-            {
-                using (var input = Gzip.OpenFile(path))
-                {
-                    var list = parse(input, out var scan);
-                    return new ParsedList<T> { List = list, Scan = scan };
-                }
-            }
-            catch (IOException) { return null; }
-            catch (UnauthorizedAccessException) { return null; }
-            catch (InvalidDataException) { return null; }
-        }
-
-        /// <summary>
-        /// Liste Xtream partagée : un deuxième appel pendant le chargement attend le premier (une demande
-        /// forcée aussi, si le chargement en cours télécharge déjà).
-        /// </summary>
-        Task<List<T>> XtreamListAsync<T>(string name, bool force, string action, TimeSpan timeout, ListParser<T> parse,
-                                         params (string, string)[] parameters)
-        {
-            lock (gate)
-            {
-                if (inFlight.TryGetValue(name, out var running) && running.Task is Task<List<T>> same && !same.IsCompleted
-                    && (!force || running.Downloads))
-                    return same;
-            }
-            bool download = NeedsDownload(name, CatalogMaxAge, force);
-            var task = FetchListAsync(name, download, action, timeout, parse, parameters);
-            if (task.IsCompleted) return task;
-            lock (gate) inFlight[name] = (task, download);
-            task.ContinueWith(t =>
-            {
-                lock (gate)
-                {
-                    if (inFlight.TryGetValue(name, out var current) && ReferenceEquals(current.Task, t)) inFlight.Remove(name);
-                }
-            }, CancellationToken.None, TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default);
-            return task;
-        }
-
-        /// <summary>
-        /// Liste Xtream (catégories, chaînes, films, séries) : depuis le cache si elle est fraîche, sinon
-        /// téléchargée sur le disque, lue élément par élément, et gardée seulement si elle est complète et non
-        /// vide. Une page d'erreur (HTML avec le code 200), un JSON coupé ou une liste vide ne remplacent plus
-        /// la liste qui marche (avant : 0 chaîne pendant 12 h, même aux lancements suivants) ; l'ancienne
-        /// sert, et un nouvel essai a lieu une demi-heure plus tard. Hors ligne, l'ancienne aussi.
-        /// </summary>
-        async Task<List<T>> FetchListAsync<T>(string name, bool download, string action, TimeSpan timeout, ListParser<T> parse,
-                                              (string, string)[] parameters)
-        {
-            var account = Source.Account;
-            if (account == null) throw new FluxException(FluxError.BadAddress);
-            var file = cache.PathOf(name);
-            if (!download)
-            {
-                var cached = await Task.Run(() => ParseFile(file, parse));
-                if (cached != null && cached.Scan.Complete) return cached.List;
-            }
-            var fresh = cache.PathOf(name + ".new");
-            bool hadOld = cache.Exists(name);
-            try
-            {
-                await HttpLoader.DownloadAsync(account.ApiUrl(action, parameters), fresh, timeout);
-                var read = await Task.Run(() => ParseFile(fresh, parse));
-                if (read != null && read.Scan.Complete && (read.List.Count > 0 || !hadOld))
-                {
-                    cache.Replace(name, fresh);
-                    return read.List;
-                }
-                if (hadOld)
-                {
-                    cache.Touch(name, RetrySoon(CatalogMaxAge));
-                    var old = await Task.Run(() => ParseFile(file, parse));
-                    if (old != null) return old.List;
-                }
-                // Pas d'ancienne liste : une page d'erreur est signalée, une liste coupée est rendue telle
-                // quelle (sans être gardée : elle sera redemandée)
-                if (read == null || (!read.Scan.IsJson && !read.Scan.Blank)) throw new FluxException(FluxError.UnexpectedResponse);
-                return read.List;
-            }
-            catch (FluxException)
-            {
-                if (!hadOld) throw;
-                var old = await Task.Run(() => ParseFile(file, parse));
-                if (old == null) throw;
-                return old.List;
-            }
-            finally
-            {
-                cache.Delete(name + ".new");
-                MarkAttempted(name);
-            }
         }
     }
 }

@@ -263,6 +263,23 @@ namespace FluxTV.Core
             }
         }
 
+        // ───────────────────────────── Effacement (réglages) ─────────────────────────────
+
+        /// <summary>Oublie l'historique, les reprises et les épisodes suivants (les favoris et les « vus » restent).</summary>
+        public void ClearHistory()
+        {
+            History.Clear();
+            Positions.Clear();
+            UpNext.Clear();
+            LastLiveId = null;
+        }
+
+        /// <summary>Oublie les contenus marqués comme vus.</summary>
+        public void ClearWatched() => Watched.Clear();
+
+        /// <summary>Oublie tous les favoris (chaînes, films, séries).</summary>
+        public void ClearFavorites() => Favorites.Clear();
+
         public void MarkUnwatched(string id)
         {
             if (id == null) return;

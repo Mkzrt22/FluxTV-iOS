@@ -403,4 +403,105 @@ namespace FluxTV.Core
 
         public static string Rating(double r) => "★ " + r.ToString("0.0", Tr.Culture);
     }
+
+    /// <summary>
+    /// Pertinence d'un nom pour une recherche, sur des textes pliés comme par <see cref="TextTools.Fold"/> (accents,
+    /// majuscules et espaces ignorés) : d'abord les noms égaux, puis ceux qui commencent par la recherche, puis ceux
+    /// dont un mot commence par elle, enfin ceux qui la contiennent, ou qui contiennent tous ses mots dans n'importe
+    /// quel ordre (tout ce que trouvait la recherche d'avant reste trouvé).
+    /// </summary>
+    public static class SearchRank
+    {
+        public const int Equal = 0, StartsWith = 1, WordStartsWith = 2, Contains = 3, Absent = -1;
+
+        /// <summary>0 = égal, 1 = commence par, 2 = un mot commence par, 3 = contient, -1 = absent (ou recherche vide).</summary>
+        public static int Of(string name, string query) => Rank(Key(name), Key(query));
+
+        /// <summary>
+        /// Les <paramref name="max"/> meilleurs résultats : triés par rang puis par longueur du nom (le plus court
+        /// d'abord), l'ordre d'origine départageant les autres. <paramref name="total"/> : nombre de résultats avant
+        /// la coupe (« 60+ »).
+        /// </summary>
+        public static List<T> Top<T>(IEnumerable<T> items, Func<T, string> name, string query, int max, out int total)
+        {
+            if (name == null) throw new ArgumentNullException(nameof(name));
+            total = 0;
+            var q = Key(query);
+            if (items == null || q.Length == 0) return new List<T>();
+            var found = new List<(int Rank, int Length, int Index, T Item)>();
+            int index = 0;
+            foreach (var item in items)
+            {
+                var n = Key(name(item));
+                int rank = Rank(n, q);
+                if (rank >= 0) found.Add((rank, n.Length, index, item));
+                index++;
+            }
+            total = found.Count;
+            found.Sort((a, b) => a.Rank != b.Rank ? a.Rank.CompareTo(b.Rank)
+                                 : a.Length != b.Length ? a.Length.CompareTo(b.Length)
+                                 : a.Index.CompareTo(b.Index));
+            int take = Math.Max(0, Math.Min(max, found.Count));
+            var top = new List<T>(take);
+            for (int i = 0; i < take; i++) top.Add(found[i].Item);
+            return top;
+        }
+
+        static int Rank(string n, string q)
+        {
+            if (q.Length == 0 || n.Length == 0) return Absent;
+            if (n == q) return Equal;
+            if (n.StartsWith(q, StringComparison.Ordinal)) return StartsWith;
+            int at = n.IndexOf(q, StringComparison.Ordinal);
+            if (at > 0)
+            {
+                // La recherche au début d'un mot (« man » dans « Spider-Man », « odyssee » dans « L'Odyssée »)
+                for (int i = at; i > 0; i = i + 1 < n.Length ? n.IndexOf(q, i + 1, StringComparison.Ordinal) : -1)
+                    if (!char.IsLetterOrDigit(n[i - 1])) return WordStartsWith;
+                return Contains;
+            }
+            // Plusieurs mots, dans n'importe quel ordre
+            if (q.IndexOf(' ') < 0) return Absent;
+            foreach (var word in q.Split(' '))
+                if (n.IndexOf(word, StringComparison.Ordinal) < 0) return Absent;
+            return Contains;
+        }
+
+        /// <summary>Texte plié, espaces simplifiés ; un texte déjà plié en ASCII est rendu tel quel (rien à refaire).</summary>
+        static string Key(string s)
+        {
+            if (string.IsNullOrEmpty(s)) return "";
+            bool ascii = true, clean = true;
+            for (int i = 0; i < s.Length; i++)
+            {
+                char c = s[i];
+                if (c >= 0x80)
+                {
+                    ascii = false;
+                    break;
+                }
+                if ((c >= 'A' && c <= 'Z') || c == 0x7F || (c <= ' ' && (c != ' ' || i == 0 || i == s.Length - 1 || s[i - 1] == ' ')))
+                    clean = false;
+            }
+            if (ascii && clean) return s;
+            var folded = ascii ? s.ToLowerInvariant() : TextTools.Fold(s);
+            var sb = new StringBuilder(folded.Length);
+            bool space = false;
+            foreach (var c in folded)
+            {
+                if (char.IsWhiteSpace(c) || char.IsControl(c))
+                {
+                    space = sb.Length > 0;
+                    continue;
+                }
+                if (space)
+                {
+                    sb.Append(' ');
+                    space = false;
+                }
+                sb.Append(c);
+            }
+            return sb.ToString();
+        }
+    }
 }

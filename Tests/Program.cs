@@ -359,6 +359,30 @@ namespace FluxTV.Tests
 
         static readonly ContentRef MovieRef = new ContentRef { Id = "vod:1", Kind = ContentKind.Movie, Name = "Dune" };
         static readonly ContentRef LiveRef = new ContentRef { Id = "live:1", Kind = ContentKind.Live, Name = "TF1" };
+        /// <summary>Réglages : effacer l'historique garde les favoris ; effacer les favoris et les « vus ».</summary>
+        public static void TestClearLibrary()
+        {
+            var lib = new LibraryData();
+            var film = new ContentRef { Id = "vod:1", Kind = ContentKind.Movie, Name = "Dune" };
+            var chaine = new ContentRef { Id = "live:2", Kind = ContentKind.Live, Name = "TF1" };
+            lib.ToggleFavorite(film);
+            lib.AddHistory(chaine);
+            lib.AddHistory(film);
+            lib.SavePosition(film, 600, 6000, DateTimeOffset.UtcNow);
+            lib.MarkWatched("vod:9");
+            lib.ClearHistory();
+            Assert.Equal(0, lib.History.Count, "historique vide");
+            Assert.Null(lib.Resume("vod:1"), "reprise oubliée");
+            Assert.Null(lib.LastLiveId, "dernière chaîne oubliée");
+            Assert.True(lib.IsFavorite("vod:1"), "favori gardé");
+            Assert.True(lib.IsWatched("vod:9"), "vu gardé");
+            lib.ClearWatched();
+            lib.ClearFavorites();
+            Assert.False(lib.IsFavorite("vod:1"), "favori oublié");
+            Assert.False(lib.IsWatched("vod:9"), "vu oublié");
+            Assert.True(LibraryData.FromJson(lib.ToJson()).Favorites.Count == 0, "relu vide");
+        }
+
 
         public static void TestFavorites()
         {
@@ -1941,6 +1965,430 @@ namespace FluxTV.Tests
                         try { Directory.Delete(d, true); } catch (IOException) { }
                 }
             }
+        }
+
+        // ───────────────────────────── Lot 3 : confort ─────────────────────────────
+
+        /// <summary>Copies du cache vieillies de 13 h (périmées).</summary>
+        static void Age(string dir, params string[] names)
+        {
+            foreach (var name in names)
+                foreach (var f in Directory.GetFiles(dir, name, SearchOption.AllDirectories))
+                    File.SetLastWriteTimeUtc(f, DateTime.UtcNow.AddHours(-13));
+        }
+
+        /// <summary>Fichiers partiels laissés dans le cache (téléchargement arrêté).</summary>
+        static string[] Leftovers(string dir) =>
+            Directory.GetFiles(dir, "*", SearchOption.AllDirectories).Where(f => f.EndsWith(".new") || f.EndsWith(".part")).ToArray();
+
+        static async Task Within(Task task, int ms, string what)
+        {
+            if (await Task.WhenAny(task, Task.Delay(ms)) != task) throw new Exception(what + " : rien au bout de " + ms + " ms");
+        }
+
+        static string Streams(params string[] names) =>
+            "[" + string.Join(",", names.Select((n, i) => "{\"stream_id\":" + (i + 1) + ",\"name\":\"" + n + "\",\"category_id\":\"1\"}")) + "]";
+
+        /// <summary>
+        /// 3.13 (Xtream) : copie périmée rendue tout de suite et remplacée en arrière-plan, un seul téléchargement pour
+        /// plusieurs demandes, avis seulement si la liste change, échec sans effet ni nouvel essai en boucle.
+        /// </summary>
+        public static async Task TestStaleListsShownAtOnce()
+        {
+            string cats = "[{\"category_id\":\"1\",\"category_name\":\"Générales\"}]";
+            string streams = Streams("Une", "Deux");
+            int delay = 0, status = 200, streamCalls = 0;
+            using (var server = LocalServer.Start(async ctx =>
+            {
+                switch (ctx.Request.QueryString["action"])
+                {
+                    case "get_live_categories": await LocalServer.Send(ctx, cats); break;
+                    case "get_live_streams":
+                        Interlocked.Increment(ref streamCalls);
+                        await Task.Delay(delay);
+                        await LocalServer.Send(ctx, streams, status);
+                        break;
+                    default: await LocalServer.Send(ctx, "[]"); break;
+                }
+            }))
+            {
+                if (server == null) return;
+                var dir = TempDir();
+                try
+                {
+                    var source = Source.Xtream(new XtreamAccount(server.Prefix, "u", "p"));
+                    // Première ouverture, aucune copie : on attend le téléchargement ; rien de périmé, pas d'avis
+                    var first = new Repository(source, dir);
+                    int firstUpdates = 0;
+                    first.ListsUpdated += () => Interlocked.Increment(ref firstUpdates);
+                    Assert.Equal(2, (await first.LiveAsync()).Channels.Count, "première ouverture");
+                    await first.RefreshStaleAsync();
+                    Assert.Equal(0, firstUpdates, "copie fraîche : pas d'avis");
+                    Assert.Equal(1, streamCalls, "un téléchargement");
+
+                    // Copie de plus de 12 h, serveur lent et nouvelle liste : l'ancienne est rendue tout de suite
+                    Age(dir, "live_categories.json", "live_streams.json");
+                    streams = Streams("Une", "Deux", "Trois");
+                    delay = 1500;
+                    var repo = new Repository(source, dir);
+                    var updated = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+                    int updates = 0;
+                    repo.ListsUpdated += () =>
+                    {
+                        Interlocked.Increment(ref updates);
+                        updated.TrySetResult(true);
+                    };
+                    var clock = System.Diagnostics.Stopwatch.StartNew();
+                    var old = await repo.LiveAsync();
+                    Assert.True(clock.ElapsedMilliseconds < 1000, "rendue sans attendre le serveur (" + clock.ElapsedMilliseconds + " ms)");
+                    Assert.Equal(2, old.Channels.Count, "ancienne copie");
+                    // Autre demande et retour de veille pendant la mise à jour : toujours un seul téléchargement
+                    Assert.True(ReferenceEquals(old, await repo.LiveAsync()), "même liste en attendant");
+                    var resume = repo.RefreshStaleAsync();
+                    await Within(updated.Task, 15000, "avis de mise à jour");
+                    await resume;
+                    var fresh = await repo.LiveAsync();
+                    Assert.Equal(3, fresh.Channels.Count, "nouvelle liste déjà en mémoire");
+                    Assert.Equal(2, streamCalls, "un seul téléchargement pour la mise à jour");
+                    Assert.Equal(1, updates, "un seul avis");
+                    Assert.Equal(0, Leftovers(dir).Length, "pas de fichier partiel");
+                    var file = Directory.GetFiles(dir, "live_streams.json", SearchOption.AllDirectories).Single();
+                    var catFile = Directory.GetFiles(dir, "live_categories.json", SearchOption.AllDirectories).Single();
+                    Assert.True(File.ReadAllText(file).Contains("Trois"), "cache remplacé");
+                    Assert.True(DateTime.UtcNow - File.GetLastWriteTimeUtc(file) < TimeSpan.FromMinutes(5), "copie fraîche");
+                    Assert.True(DateTime.UtcNow - File.GetLastWriteTimeUtc(catFile) < TimeSpan.FromMinutes(5), "catégories identiques : de nouveau fraîches");
+
+                    // Rien de nouveau sur le serveur : vérifié, mais pas d'avis
+                    delay = 0;
+                    Age(dir, "live_categories.json", "live_streams.json");
+                    var same = new Repository(source, dir);
+                    int sameUpdates = 0;
+                    same.ListsUpdated += () => Interlocked.Increment(ref sameUpdates);
+                    Assert.Equal(3, (await same.LiveAsync()).Channels.Count, "copie");
+                    await same.RefreshStaleAsync();
+                    Assert.Equal(3, streamCalls, "vérifiée sur le serveur");
+                    Assert.Equal(0, sameUpdates, "contenu identique : pas d'avis");
+                    Assert.True(DateTime.UtcNow - File.GetLastWriteTimeUtc(file) < TimeSpan.FromMinutes(5), "de nouveau fraîche");
+
+                    // Échecs en arrière-plan (page d'erreur, serveur en panne) : la liste reste, rien n'est levé, pas de
+                    // nouvel essai avant une demi-heure
+                    foreach (var (body, code) in new[] { ("<html><body>Maintenance</body></html>", 200), (Streams("X"), 503) })
+                    {
+                        Age(dir, "live_categories.json", "live_streams.json");
+                        streams = body;
+                        status = code;
+                        var failing = new Repository(source, dir);
+                        int failingUpdates = 0;
+                        failing.ListsUpdated += () => Interlocked.Increment(ref failingUpdates);
+                        int before = streamCalls;
+                        Assert.Equal(3, (await failing.LiveAsync()).Channels.Count, "ancienne liste (" + code + ")");
+                        await failing.RefreshStaleAsync();
+                        Assert.Equal(before + 1, streamCalls, "un essai (" + code + ")");
+                        Assert.Equal(0, failingUpdates, "pas d'avis (" + code + ")");
+                        Assert.Equal(3, (await failing.LiveAsync()).Channels.Count, "liste gardée (" + code + ")");
+                        await failing.RefreshStaleAsync();
+                        Assert.Equal(before + 1, streamCalls, "pas de nouvel essai tout de suite (" + code + ")");
+                        Assert.True(File.ReadAllText(file).Contains("Trois"), "cache intact (" + code + ")");
+                        Assert.True(DateTime.UtcNow - File.GetLastWriteTimeUtc(file) > TimeSpan.FromHours(11), "nouvel essai dans une demi-heure (" + code + ")");
+                        // « force » attend toujours le téléchargement (et l'ancienne liste sert s'il échoue)
+                        Assert.Equal(3, (await failing.LiveAsync(true)).Channels.Count, "« force » (" + code + ")");
+                        Assert.Equal(before + 2, streamCalls, "« force » télécharge (" + code + ")");
+                    }
+                    status = 200;
+                    streams = Streams("Neuf");
+                    Assert.Equal(1, (await new Repository(source, dir).LiveAsync(true)).Channels.Count, "« force » : nouvelle liste");
+                }
+                finally { try { Directory.Delete(dir, true); } catch (IOException) { } }
+            }
+        }
+
+        /// <summary>
+        /// 3.13 (playlist) : copie périmée rendue tout de suite, listes tirées refaites après la mise à jour ; mémoire
+        /// libérée (app en arrière-plan) puis retour de veille ; démonstration jamais mise à jour.
+        /// </summary>
+        public static async Task TestStalePlaylistAndDemo()
+        {
+            string playlist = "#EXTM3U\n#EXTINF:-1 group-title=\"Infos\",Une\nhttp://cdn.example/1.m3u8\n";
+            int calls = 0, delay = 0;
+            using (var server = LocalServer.Start(async ctx =>
+            {
+                Interlocked.Increment(ref calls);
+                await Task.Delay(delay);
+                await LocalServer.Send(ctx, playlist);
+            }))
+            {
+                if (server == null) return;
+                var dir = TempDir();
+                try
+                {
+                    var source = Source.Playlist(server.Prefix + "liste.m3u", null);
+                    Assert.Equal(1, (await new Repository(source, dir).LiveAsync()).Channels.Count, "première ouverture");
+
+                    Age(dir, "playlist.m3u");
+                    playlist += "#EXTINF:-1 group-title=\"Sport\",Deux\nhttp://cdn.example/2.m3u8\n" +
+                                "#EXTINF:-1 group-title=\"Films\",Dune (2021)\nhttp://cdn.example/movie/u/p/5.mkv\n";
+                    delay = 1500;
+                    var repo = new Repository(source, dir);
+                    int updates = 0;
+                    var updated = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+                    repo.ListsUpdated += () =>
+                    {
+                        Interlocked.Increment(ref updates);
+                        updated.TrySetResult(true);
+                    };
+                    var clock = System.Diagnostics.Stopwatch.StartNew();
+                    var live = await repo.LiveAsync();
+                    var vod = await repo.VodCategoriesAsync();
+                    Assert.True(clock.ElapsedMilliseconds < 1000, "rendues sans attendre le serveur (" + clock.ElapsedMilliseconds + " ms)");
+                    Assert.Equal(1, live.Channels.Count, "ancienne playlist");
+                    Assert.Equal(0, vod.Count, "pas encore de films");
+                    await Within(updated.Task, 15000, "avis de mise à jour");
+                    Assert.Equal(2, (await repo.LiveAsync()).Channels.Count, "nouvelle playlist");
+                    Assert.Equal(1, (await repo.VodCategoriesAsync()).Count, "listes tirées refaites");
+                    Assert.Equal("Dune", (await repo.AllMoviesAsync()).Single().Name, "films de la nouvelle playlist");
+                    Assert.Equal(2, calls, "un seul téléchargement");
+                    Assert.Equal(1, updates, "un avis");
+
+                    // App en arrière-plan (mémoire libérée) puis retour de veille : copie périmée mise à jour, app prévenue
+                    delay = 0;
+                    Age(dir, "playlist.m3u");
+                    playlist += "#EXTINF:-1 group-title=\"Sport\",Trois\nhttp://cdn.example/3.m3u8\n";
+                    repo.ReleaseMemory();
+                    await repo.RefreshStaleAsync();
+                    Assert.Equal(2, updates, "prévenue au retour");
+                    int before = calls;
+                    Assert.Equal(3, (await repo.LiveAsync()).Channels.Count, "nouvelle liste");
+                    Assert.Equal(before, calls, "déjà en mémoire, sans téléchargement");
+
+                    // Nouvelle version arrivée pendant que la mémoire était libérée : signalée au retour de veille
+                    Age(dir, "playlist.m3u");
+                    playlist += "#EXTINF:-1 group-title=\"Sport\",Quatre\nhttp://cdn.example/4.m3u8\n";
+                    delay = 800;
+                    var sleepy = new Repository(source, dir);
+                    int sleepyUpdates = 0;
+                    sleepy.ListsUpdated += () => Interlocked.Increment(ref sleepyUpdates);
+                    Assert.Equal(3, (await sleepy.LiveAsync()).Channels.Count, "copie périmée");
+                    sleepy.ReleaseMemory();
+                    await sleepy.RefreshStaleAsync();
+                    Assert.Equal(1, sleepyUpdates, "mise à jour arrivée en arrière-plan : signalée");
+                    Assert.Equal(4, (await sleepy.LiveAsync()).Channels.Count, "relue");
+
+                    // Démonstration : rien à mettre à jour, jamais d'avis
+                    var demoDir = TempDir();
+                    try
+                    {
+                        var demo = new Repository(Source.Demo, demoDir);
+                        int demoUpdates = 0;
+                        demo.ListsUpdated += () => Interlocked.Increment(ref demoUpdates);
+                        Assert.Equal(3, (await demo.LiveAsync()).Channels.Count, "démo");
+                        Assert.True(demo.RefreshStaleAsync().IsCompleted, "démo : rien à faire");
+                        demo.ReleaseMemory();
+                        Assert.Equal(2, (await demo.MoviesAsync((await demo.VodCategoriesAsync())[0].Id)).Count, "films de la démo");
+                        Assert.Equal(0, demoUpdates, "démo : pas d'avis");
+                        Assert.Equal(0, Directory.GetFiles(demoDir, "*", SearchOption.AllDirectories).Length, "démo : rien sur le disque");
+                    }
+                    finally { Directory.Delete(demoDir, true); }
+                }
+                finally { try { Directory.Delete(dir, true); } catch (IOException) { } }
+            }
+        }
+
+        /// <summary>
+        /// 3.11 : jeton transmis jusqu'au téléchargement ; annulé → OperationCanceledException, cache intact, pas de
+        /// fichier partiel, rien d'« empoisonné » pour l'appel suivant ; un appel annulé n'arrête pas les autres.
+        /// </summary>
+        public static async Task TestCancellation()
+        {
+            string account = "{\"user_info\":{\"auth\":1,\"status\":\"Active\"}}";
+            string cats = "[{\"category_id\":\"1\",\"category_name\":\"Générales\"}]";
+            string streams = Streams("Une");
+            string playlist = "#EXTM3U\n#EXTINF:-1,Une\nhttp://cdn.example/1.m3u8\n";
+            int delay = 0, requests = 0, vodCalls = 0;
+            using (var server = LocalServer.Start(async ctx =>
+            {
+                Interlocked.Increment(ref requests);
+                var action = ctx.Request.QueryString["action"];
+                if (action == "get_vod_categories") Interlocked.Increment(ref vodCalls);
+                await Task.Delay(delay);
+                if (ctx.Request.Url.AbsolutePath == "/liste.m3u") await LocalServer.Send(ctx, playlist);
+                else if (action == null) await LocalServer.Send(ctx, account);
+                else await LocalServer.Send(ctx, action == "get_live_streams" ? streams : cats);
+            }))
+            {
+                if (server == null) return;
+                var dir = TempDir();
+                try
+                {
+                    var source = Source.Xtream(new XtreamAccount(server.Prefix, "u", "p"));
+                    async Task<Exception> Cancelled(Func<CancellationToken, Task> call, int afterMs)
+                    {
+                        using (var cts = new CancellationTokenSource(afterMs))
+                        {
+                            var clock = System.Diagnostics.Stopwatch.StartNew();
+                            try { await call(cts.Token); }
+                            catch (Exception e)
+                            {
+                                Assert.True(clock.ElapsedMilliseconds < 2500, "arrêté sans attendre le serveur (" + clock.ElapsedMilliseconds + " ms)");
+                                return e;
+                            }
+                            return null;
+                        }
+                    }
+                    delay = 4000;
+                    // Vérification du compte annulée : OperationCanceledException, pas une erreur réseau
+                    var checking = new Repository(source, dir);
+                    var e1 = await Cancelled(c => checking.CheckAccountAsync(c), 200);
+                    Assert.True(e1 is OperationCanceledException, "compte : " + e1?.GetType().Name);
+                    Assert.Null(checking.Account, "compte inchangé");
+
+                    // Première ouverture annulée : rien dans le cache, et l'appel suivant marche
+                    var repo = new Repository(source, dir);
+                    var e2 = await Cancelled(c => repo.LiveAsync(false, c), 200);
+                    Assert.True(e2 is OperationCanceledException, "chaînes : " + e2?.GetType().Name);
+                    Assert.Equal(0, Leftovers(dir).Length, "pas de fichier partiel");
+                    Assert.Equal(0, Directory.GetFiles(dir, "live_*.json", SearchOption.AllDirectories).Length, "rien gardé");
+                    delay = 0;
+                    Assert.Equal(1, (await repo.LiveAsync()).Channels.Count, "appel suivant : téléchargé normalement");
+
+                    // Actualisation forcée annulée : cache intact (contenu et date), liste en mémoire gardée
+                    var file = Directory.GetFiles(dir, "live_streams.json", SearchOption.AllDirectories).Single();
+                    var catFile = Directory.GetFiles(dir, "live_categories.json", SearchOption.AllDirectories).Single();
+                    var stamps = (File.GetLastWriteTimeUtc(file), File.GetLastWriteTimeUtc(catFile));
+                    streams = Streams("Une", "Deux");
+                    delay = 4000;
+                    var e3 = await Cancelled(c => repo.LiveAsync(true, c), 300);
+                    Assert.True(e3 is OperationCanceledException, "forcée : " + e3?.GetType().Name);
+                    Assert.Equal(stamps, (File.GetLastWriteTimeUtc(file), File.GetLastWriteTimeUtc(catFile)), "dates du cache inchangées");
+                    Assert.False(File.ReadAllText(file).Contains("Deux"), "contenu du cache inchangé");
+                    Assert.Equal(0, Leftovers(dir).Length, "pas de fichier partiel");
+                    Assert.Equal(1, (await repo.LiveAsync()).Channels.Count, "liste en mémoire gardée");
+                    delay = 0;
+                    Assert.Equal(2, (await repo.LiveAsync(true)).Channels.Count, "pas de tâche empoisonnée");
+
+                    // Deux appels sur la même liste : celui qui annule s'arrête, l'autre (sans jeton) a sa réponse
+                    delay = 1500;
+                    int before = vodCalls;
+                    using (var cts = new CancellationTokenSource())
+                    {
+                        var withToken = repo.VodCategoriesAsync(true, cts.Token);
+                        var without = repo.VodCategoriesAsync(true);
+                        await Task.Delay(200);
+                        cts.Cancel();
+                        try
+                        {
+                            await withToken;
+                            throw new Exception("annulation attendue");
+                        }
+                        catch (OperationCanceledException) { }
+                        Assert.Equal(1, (await without).Count, "l'autre appel a sa réponse");
+                    }
+                    Assert.Equal(before + 1, vodCalls, "un seul téléchargement");
+                    // Jeton déjà annulé : rien n'est demandé au serveur
+                    delay = 0;
+                    int sent = requests;
+                    try
+                    {
+                        await repo.SeriesCategoriesAsync(false, new CancellationToken(true));
+                        throw new Exception("annulation attendue");
+                    }
+                    catch (OperationCanceledException) { }
+                    Assert.Equal(sent, requests, "rien demandé");
+                    Assert.Equal(1, (await repo.SeriesCategoriesAsync()).Count, "puis demandé normalement");
+
+                    // Playlist : téléchargement annulé, pas de fichier partiel, puis l'appel suivant marche
+                    var listDir = TempDir();
+                    try
+                    {
+                        var list = new Repository(Source.Playlist(server.Prefix + "liste.m3u", null), listDir);
+                        delay = 4000;
+                        var e4 = await Cancelled(c => list.LiveAsync(true, c), 300);
+                        Assert.True(e4 is OperationCanceledException, "playlist : " + e4?.GetType().Name);
+                        Assert.Equal(0, Directory.GetFiles(listDir, "*", SearchOption.AllDirectories).Length, "playlist : rien sur le disque");
+                        delay = 0;
+                        Assert.Equal(1, (await list.LiveAsync()).Channels.Count, "playlist : appel suivant");
+                    }
+                    finally { try { Directory.Delete(listDir, true); } catch (IOException) { } }
+                }
+                finally { try { Directory.Delete(dir, true); } catch (IOException) { } }
+            }
+        }
+
+        /// <summary>3.14 : pertinence (égal, début, début d'un mot, contient), tri stable, « 60+ ».</summary>
+        public static void TestSearchRank()
+        {
+            Assert.Equal(0, SearchRank.Of("Dune", "dune"), "égal");
+            Assert.Equal(0, SearchRank.Of("  Été  ", "ete"), "égal, accents et espaces ignorés");
+            Assert.Equal(1, SearchRank.Of("Dune : deuxième partie", "dune"), "commence par");
+            Assert.Equal(2, SearchRank.Of("The Dark Knight", "knight"), "un mot commence par");
+            Assert.Equal(2, SearchRank.Of("Spider-Man", "man"), "après un tiret");
+            Assert.Equal(2, SearchRank.Of("L’Odyssée de Pi", "odyssee"), "après une apostrophe");
+            Assert.Equal(2, SearchRank.Of("The Dark Knight", "DARK  knight"), "phrase au début d'un mot");
+            Assert.Equal(3, SearchRank.Of("Batman", "man"), "contient");
+            Assert.Equal(3, SearchRank.Of("The Dark Knight", "knight dark"), "tous les mots, dans le désordre");
+            Assert.Equal(1, SearchRank.Of("Le Cœur des hommes", "le coeur"), "ligature");
+            Assert.Equal(-1, SearchRank.Of("Dune", "dunes"), "absent");
+            Assert.Equal(-1, SearchRank.Of("The Dark Knight", "dark day"), "un mot absent");
+            Assert.Equal(-1, SearchRank.Of(null, "x"), "nom vide");
+            Assert.Equal(-1, SearchRank.Of("Dune", "  "), "recherche vide");
+            Assert.Equal(0, SearchRank.Of(TextTools.Fold("Ça Ira"), "ca ira"), "texte déjà plié");
+            // Tout ce que trouvait l'ancienne recherche reste trouvé
+            foreach (var (name, query) in new[] { ("Les Misérables", "misera les"), ("Die Straße", "strasse"), ("TF1 Séries Films", "films tf1") })
+                Assert.True(TextTools.Matches(name, TextTools.QueryWords(query)) && SearchRank.Of(name, query) >= 0, name);
+
+            var names = new[] { "Batman Begins", "Le Batman", "Batman", "Batman Returns", "Lego Batman", "Superman", "Batman & Robin", "batman" };
+            var top = SearchRank.Top(names, n => n, "batman", 5, out var total);
+            Assert.Equal(7, total, "nombre de résultats avant la coupe");
+            Assert.Seq(new[] { "Batman", "batman", "Batman Begins", "Batman Returns", "Batman & Robin" }, top, "rang, longueur, puis ordre d'origine");
+            var all = SearchRank.Top(names, n => n, "batman", 100, out total);
+            Assert.Seq(new[] { "Batman", "batman", "Batman Begins", "Batman Returns", "Batman & Robin", "Le Batman", "Lego Batman" }, all, "tous");
+            Assert.Equal(0, SearchRank.Top(names, n => n, "", 10, out total).Count + total, "recherche vide");
+            Assert.Equal(0, SearchRank.Top(names, n => n, "batman", 0, out total).Count, "aucun demandé");
+            Assert.Equal(7, total, "compte quand même");
+            Assert.Equal(0, SearchRank.Top<string>(null, n => n, "x", 10, out total).Count, "pas de liste");
+            var films = new[] { new { Name = "Dune (Partie 2)", Id = 1 }, new { Name = "Dune", Id = 2 }, new { Name = (string)null, Id = 3 } };
+            Assert.Seq(new[] { 2, 1 }, SearchRank.Top(films, f => f.Name, "DUNE", 60, out total).Select(f => f.Id), "objets, nom vide ignoré");
+        }
+
+        /// <summary>3.19 : noms des langues (codes à 2 ou 3 lettres, région), dans la langue de l'app.</summary>
+        public static void TestLanguages()
+        {
+            Assert.Equal("Français", Languages.Name("fr"), "fr");
+            Assert.Equal("Français", Languages.Name("FRE"), "FRE");
+            Assert.Equal("Français", Languages.Name(" fra "), "fra");
+            Assert.Equal("Français", Languages.Name("fr-FR"), "région de la langue");
+            Assert.Equal("Français", Languages.Name("fra-FR"), "code à 3 lettres et région");
+            Assert.Equal("Français (Canada)", Languages.Name("fr-CA"), "fr-CA");
+            Assert.Equal("Français (Canada)", Languages.Name("fr_ca"), "fr_ca");
+            Assert.Equal("Français", Languages.Name("fr-XX"), "région inconnue : langue seule");
+            Assert.Equal("Anglais (États-Unis)", Languages.Name("en-US"), "en-US");
+            Assert.Equal("Anglais", Languages.Name("eng"), "eng");
+            Assert.Equal("Allemand", Languages.Name("ger"), "ger");
+            Assert.Equal("Allemand", Languages.Name("DEU"), "DEU");
+            Assert.Equal("Portugais (Brésil)", Languages.Name("pt-BR"), "pt-BR");
+            Assert.Equal("Espagnol (Amérique latine)", Languages.Name("es-419"), "es-419");
+            Assert.Equal("Chinois (simplifié)", Languages.Name("zh-Hans"), "zh-Hans");
+            Assert.Equal("Chinois (traditionnel)", Languages.Name("chi-TW"), "chi-TW");
+            Assert.Equal("Japonais", Languages.Name("jpn"), "jpn");
+            Assert.Equal("Néerlandais", Languages.Name("dut"), "dut");
+            Assert.Equal("Arabe", Languages.Name("ara"), "ara");
+            Assert.Equal("Version originale", Languages.Name("qaa"), "VO des télés françaises");
+            Assert.Equal("Français", Languages.Name("French"), "nom en entier");
+            Assert.Null(Languages.Name("xx"), "inconnu");
+            Assert.Null(Languages.Name("und"), "indéterminé");
+            Assert.Null(Languages.Name(""), "vide");
+            Assert.Null(Languages.Name(null), "null");
+            Tr.English = true;
+            try
+            {
+                Assert.Equal("French", Languages.Name("fre"), "en anglais");
+                Assert.Equal("French (Canada)", Languages.Name("FR-ca"), "région en anglais");
+                Assert.Equal("English (United Kingdom)", Languages.Name("en-GB"), "en-GB");
+                Assert.Equal("German", Languages.Name("de"), "de");
+                Assert.Equal("Chinese (Simplified)", Languages.Name("zh-CN"), "zh-CN");
+                Assert.Equal("Original version", Languages.Name("qaa"), "qaa");
+                Assert.Equal("Spanish", Languages.Name("Espagnol"), "nom français reconnu");
+            }
+            finally { Tr.English = false; }
         }
     }
 

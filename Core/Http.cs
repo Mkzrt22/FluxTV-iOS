@@ -166,6 +166,11 @@ namespace FluxTV.Core
                 File.Move(part, file);
                 done = true;
             }
+            catch (Exception e) when (cancel.IsCancellationRequested && !(e is OperationCanceledException))
+            {
+                // Annulé par l'appelant : jamais une erreur de disque ou de réseau
+                throw new OperationCanceledException(cancel);
+            }
             catch (IOException e)
             {
                 // Disque plein, fichier occupé
@@ -244,6 +249,12 @@ namespace FluxTV.Core
                 catch (OperationCanceledException)
                 {
                     throw;
+                }
+                catch (Exception) when (cancel.IsCancellationRequested)
+                {
+                    // Annulé par l'appelant : connexion coupée par l'annulation, réponse arrivée trop tard… jamais
+                    // une erreur réseau à afficher
+                    throw new OperationCanceledException(cancel);
                 }
                 catch (FluxException)
                 {
@@ -520,7 +531,8 @@ namespace FluxTV.Core
         /// <summary>Fichier ouvert en lecture, décompressé au fil de l'eau s'il est en gzip.</summary>
         public static Stream OpenFile(string path)
         {
-            var file = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read, 81920);
+            // Partagé aussi en suppression : un téléchargement peut remplacer le fichier pendant qu'on le lit
+            var file = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete, 81920);
             try
             {
                 int a = file.ReadByte(), b = file.ReadByte();
