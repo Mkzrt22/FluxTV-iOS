@@ -23,6 +23,21 @@ namespace FluxTV.Services
         public string Cover;
     }
 
+    /// <summary>Catégorie masquée par le contrôle parental (liste des réglages).</summary>
+    public sealed class HiddenCategory
+    {
+        /// <summary>Identifiant enregistré (<see cref="HiddenCategories.Key"/>).</summary>
+        public string Key { get; set; }
+        public ContentKind Kind { get; set; }
+        public string Name { get; set; }
+
+        /// <summary>Là où elle était : « TV en direct », « Films » ou « Séries ».</summary>
+        public string Place =>
+            Kind == ContentKind.Live ? Tr.T("TV en direct", "Live TV")
+            : Kind == ContentKind.Movie ? Tr.T("Films", "Movies")
+            : Kind == ContentKind.Series ? Tr.T("Séries", "Series") : "";
+    }
+
     /// <summary>
     /// État de l'app : source, catalogue du direct, guide TV, bibliothèque, lecture. Tout se passe sur le fil
     /// de l'interface ; les pages s'abonnent aux événements pour se mettre à jour.
@@ -33,6 +48,8 @@ namespace FluxTV.Services
 
         public SettingsStore Settings { get; } = new SettingsStore();
         public LibraryStore Library { get; } = new LibraryStore();
+        /// <summary>Code parental (empreinte et attente après trop d'erreurs).</summary>
+        public ParentalStore Parental { get; }
 
         public Source Source { get; private set; }
         public Repository Repo { get; private set; }
@@ -87,10 +104,21 @@ namespace FluxTV.Services
         Repository liveRepo;
         int liveRuns;
         Task liveTask;
+        /// <summary>Catégories masquées de la source en place (contrôle parental), lues à la première demande.</summary>
+        HiddenSet hidden;
+        /// <summary>
+        /// Catégories de films et de séries déjà vues (objets et identifiants) : une liste reçue sans son genre
+        /// (accueil, recherche) est reconnue, pour n'en masquer que les bonnes catégories.
+        /// </summary>
+        HashSet<Category> vodCategories, seriesCategories;
+        HashSet<string> vodIds, seriesIds;
 
         static string CacheBase => ApplicationData.Current.LocalCacheFolder.Path;
 
-        AppState() { }
+        AppState()
+        {
+            Parental = new ParentalStore(Settings);
+        }
 
         // ───────────────────────────── Démarrage, compte ─────────────────────────────
 
@@ -128,6 +156,7 @@ namespace FluxTV.Services
             LiveError = null;
             channelIndex = null;
             adultCategoryNames.Clear();
+            ForgetCategoryKinds();
             ResetProgrammes();
             SourceChanged?.Invoke();
         }
@@ -175,6 +204,7 @@ namespace FluxTV.Services
             LiveError = null;
             channelIndex = null;
             adultCategoryNames.Clear();
+            ForgetCategoryKinds();
             ResetProgrammes();
             SourceChanged?.Invoke();
             AccountChanged?.Invoke();
@@ -403,6 +433,8 @@ namespace FluxTV.Services
                     LiveError = null;
                     channelIndex = null;
                     NoteAdult(l.Categories);
+                    // Films et séries des catégories masquées relevés une fois le direct là (sans le retarder)
+                    _ = IndexHiddenAsync();
                 }
             }
             catch (OperationCanceledException)
@@ -418,12 +450,26 @@ namespace FluxTV.Services
             LiveChanged?.Invoke();
         }
 
-        /// <summary>Catégories visibles (contenus adultes masqués si demandé).</summary>
-        public List<Category> Visible(IEnumerable<Category> categories)
+        /// <summary>
+        /// Catégories visibles : sans celles pour adultes (si demandé) ni celles masquées par le contrôle parental. Leur
+        /// genre est reconnu d'après les listes déjà vues (direct, films, séries) ; des catégories de films ou de séries
+        /// inconnues perdent celles masquées dans l'un ou l'autre de ces genres.
+        /// </summary>
+        public List<Category> Visible(IEnumerable<Category> categories) => VisibleOf(categories, null);
+
+        /// <summary>Catégories visibles d'un genre connu : <see cref="ContentKind.Live"/>, Movie ou Series.</summary>
+        public List<Category> Visible(IEnumerable<Category> categories, ContentKind kind) => VisibleOf(categories, kind);
+
+        List<Category> VisibleOf(IEnumerable<Category> categories, ContentKind? kind)
         {
-            var list = (categories ?? Enumerable.Empty<Category>()).ToList();
+            var list = (categories ?? Enumerable.Empty<Category>()).Where(c => c != null).ToList();
             NoteAdult(list);
-            return Settings.HideAdult ? list.Where(c => !c.IsAdult).ToList() : list;
+            if (kind is ContentKind given) NoteKind(list, given);
+            var hideAdult = Settings.HideAdult;
+            var set = Hidden;
+            if (!hideAdult && set.Keys.Count == 0) return list;
+            var known = kind ?? KindOf(list);
+            return list.Where(c => !(hideAdult && c.IsAdult) && !IsCategoryHidden(set, known, c.Id)).ToList();
         }
 
         void NoteAdult(IEnumerable<Category> categories)
@@ -437,37 +483,52 @@ namespace FluxTV.Services
             var live = Live;
             if (live == null) return new List<LiveChannel>();
             var hide = Settings.HideAdult;
-            var hidden = hide
-                ? new HashSet<string>(live.Categories.Where(c => c.IsAdult).Select(c => c.Id))
-                : new HashSet<string>();
+            var set = Hidden;
+            var hidden = new HashSet<string>(live.Categories.Where(c => (hide && c.IsAdult) || IsCategoryHidden(set, ContentKind.Live, c.Id))
+                                                            .Select(c => c.Id));
+            // « Autres » masquée : aussi les chaînes d'une catégorie inconnue, qui y sont rangées
+            var known = hidden.Contains("") ? new HashSet<string>(live.Categories.Select(c => c.Id)) : null;
             return live.Channels.Where(c => (categoryId == null || c.CategoryId == categoryId) && !hidden.Contains(c.CategoryId)
-                                            && !(hide && c.IsAdult)).ToList();
+                                            && !(known != null && !known.Contains(c.CategoryId)) && !(hide && c.IsAdult)).ToList();
         }
 
-        // Contenus pour adultes masqués (réglage) : catégorie pour adultes, ou contenu marqué « adulte » par le fournisseur
+        // Contenus masqués : pour adultes (réglage ; catégorie pour adultes, ou contenu marqué « adulte » par le
+        // fournisseur), ou rangés dans une catégorie masquée par le contrôle parental
 
-        public bool IsHidden(LiveChannel c) =>
-            c != null && Settings.HideAdult && (c.IsAdult || Live?.Category(c.CategoryId)?.IsAdult == true);
+        public bool IsHidden(LiveChannel c)
+        {
+            if (c == null) return false;
+            var live = Live;
+            var category = live?.Category(c.CategoryId);
+            if (Settings.HideAdult && (c.IsAdult || category?.IsAdult == true)) return true;
+            var set = Hidden;
+            if (set.Keys.Count == 0) return false;
+            // Chaîne d'une catégorie inconnue : rangée dans « Autres » (identifiant vide)
+            return set.Keys.Contains(HiddenCategories.Key(ContentKind.Live, category == null && live != null ? "" : c.CategoryId));
+        }
 
-        public bool IsHidden(Movie m) => m != null && Settings.HideAdult && m.IsAdult;
+        public bool IsHidden(Movie m) =>
+            m != null && ((Settings.HideAdult && m.IsAdult) || IsCategoryHidden(Hidden, ContentKind.Movie, m.CategoryId));
 
-        public bool IsHidden(Series s) => s != null && Settings.HideAdult && s.IsAdult;
+        public bool IsHidden(Series s) =>
+            s != null && ((Settings.HideAdult && s.IsAdult) || IsCategoryHidden(Hidden, ContentKind.Series, s.CategoryId));
 
         /// <summary>
         /// Favori ou reprise : une chaîne est jugée d'après le catalogue ; un film ou une série d'après le nom
-        /// de sa catégorie, seul enregistré avec lui.
+        /// de sa catégorie, seul enregistré avec lui (et, pour les catégories masquées, d'après ce qu'elles contiennent).
         /// </summary>
         public bool IsHidden(ContentRef r)
         {
-            if (r == null || !Settings.HideAdult) return false;
+            if (r == null) return false;
             if (r.Kind == ContentKind.Live)
             {
                 var ch = Channel(r.Id);
                 if (ch != null) return IsHidden(ch);
             }
             // Épisodes : Group est le nom de la série, pas une catégorie
-            if (r.Kind == ContentKind.Episode || string.IsNullOrEmpty(r.Group)) return false;
-            return TextTools.IsAdult(r.Group) || adultCategoryNames.Contains(r.Group);
+            if (Settings.HideAdult && r.Kind != ContentKind.Episode && !string.IsNullOrEmpty(r.Group)
+                && (TextTools.IsAdult(r.Group) || adultCategoryNames.Contains(r.Group))) return true;
+            return InHiddenCategory(r);
         }
 
         public string CategoryName(string id) => Live?.Category(id)?.Name;
@@ -485,9 +546,17 @@ namespace FluxTV.Services
             return channelIndex.TryGetValue(id, out var ch) ? ch : null;
         }
 
-        /// <summary>Chaînes favorites, dans l'ordre où elles ont été ajoutées.</summary>
+        /// <summary>Chaînes favorites, dans l'ordre choisi (celui de leur ajout, puis des déplacements).</summary>
         public List<LiveChannel> FavoriteChannels =>
             Library.Data.FavoritesOf(ContentKind.Live).Select(r => Channel(r.Id)).Where(c => c != null && !IsHidden(c)).ToList();
+
+        /// <summary>
+        /// Déplace une chaîne favorite de <paramref name="delta"/> places parmi celles qui sont affichées (une chaîne
+        /// masquée ou disparue garde sa place et n'absorbe pas l'appui) ; false en bout de liste.
+        /// <paramref name="notify"/> à false : les écrans ne sont prévenus qu'à la fin du déplacement.
+        /// </summary>
+        public bool MoveFavoriteChannel(LiveChannel ch, int delta, bool notify = true) =>
+            ch != null && Library.MoveFavorite(ch.Id, delta, r => Channel(r.Id) is LiveChannel c && !IsHidden(c), notify);
 
         public List<LiveChannel> RecentChannels =>
             Library.Data.RecentLive().Select(r => Channel(r.Id)).Where(c => c != null && !IsHidden(c)).ToList();
@@ -497,6 +566,294 @@ namespace FluxTV.Services
 
         /// <summary>« Continuer à regarder » : reprises et épisodes suivants visibles.</summary>
         public List<ContentRef> ContinueWatching() => Library.Data.ContinueWatching().Where(r => !IsHidden(r)).ToList();
+
+        // ───────────────────────────── Contrôle parental : catégories masquées ─────────────────────────────
+        // Par source (clé de son cache) : la catégorie du même nom d'une autre source n'est pas concernée.
+
+        /// <summary>Entre l'identifiant d'une catégorie masquée et son nom, dans le texte enregistré.</summary>
+        const char NameSeparator = '\u001F';
+
+        /// <summary>Catégories masquées d'une source, leurs noms, et les films et séries relevés dans chacune.</summary>
+        sealed class HiddenSet
+        {
+            public readonly Source Source;
+            public readonly HashSet<string> Keys;
+            public readonly Dictionary<string, string> Names = new Dictionary<string, string>(StringComparer.Ordinal);
+            /// <summary>Contenu d'une catégorie masquée de films ou de séries (clé), une fois relevé.</summary>
+            public readonly Dictionary<string, HiddenContent> Content = new Dictionary<string, HiddenContent>(StringComparer.Ordinal);
+            public bool Indexing;
+
+            public HiddenSet(Source source, HashSet<string> keys)
+            {
+                Source = source;
+                Keys = keys;
+            }
+        }
+
+        sealed class HiddenContent
+        {
+            /// <summary>Identifiants des films (« vod:… ») ou des séries (« ser:… », « m3us:… »).</summary>
+            public readonly HashSet<string> Ids = new HashSet<string>(StringComparer.Ordinal);
+            /// <summary>Séries : leur identifiant de série, celui que portent leurs épisodes.</summary>
+            public readonly HashSet<string> SeriesIds = new HashSet<string>(StringComparer.Ordinal);
+        }
+
+        /// <summary>Débuts des identifiants enregistrés, par genre (« live: », « vod: », « series: »).</summary>
+        static class KeyPrefix
+        {
+            public static readonly string Live = HiddenCategories.Key(ContentKind.Live, "");
+            public static readonly string Movie = HiddenCategories.Key(ContentKind.Movie, "");
+            public static readonly string Series = HiddenCategories.Key(ContentKind.Series, "");
+        }
+
+        static ContentKind? KindOfKey(string key) =>
+            key == null ? (ContentKind?)null
+            : key.StartsWith(KeyPrefix.Live, StringComparison.Ordinal) ? ContentKind.Live
+            : key.StartsWith(KeyPrefix.Movie, StringComparison.Ordinal) ? ContentKind.Movie
+            : key.StartsWith(KeyPrefix.Series, StringComparison.Ordinal) ? ContentKind.Series
+            : (ContentKind?)null;
+
+        static string IdOfKey(string key)
+        {
+            foreach (var prefix in new[] { KeyPrefix.Live, KeyPrefix.Movie, KeyPrefix.Series })
+                if (key.StartsWith(prefix, StringComparison.Ordinal)) return key.Substring(prefix.Length);
+            return key;
+        }
+
+        static string CleanName(string name) =>
+            (name ?? "").Replace('\r', ' ').Replace('\n', ' ').Replace(NameSeparator, ' ').Trim();
+
+        /// <summary>Catégories masquées de la source en place (relues à la première demande pour chaque source).</summary>
+        HiddenSet Hidden
+        {
+            get
+            {
+                var s = Source;
+                if (hidden == null || !ReferenceEquals(hidden.Source, s)) hidden = LoadHidden(s);
+                return hidden;
+            }
+        }
+
+        HiddenSet LoadHidden(Source s)
+        {
+            if (s == null) return new HiddenSet(null, new HashSet<string>(StringComparer.Ordinal));
+            var (ids, names) = Settings.HiddenCategoriesOf(s.CacheKey);
+            var set = new HiddenSet(s, HiddenCategories.Parse(ids));
+            foreach (var line in HiddenCategories.Parse(names))
+            {
+                var at = line.IndexOf(NameSeparator);
+                if (at > 0 && set.Keys.Contains(line.Substring(0, at))) set.Names[line.Substring(0, at)] = line.Substring(at + 1);
+            }
+            return set;
+        }
+
+        /// <summary>Enregistre les catégories masquées (rien en essai automatique) ; false si le réglage a été refusé.</summary>
+        bool SaveHidden(HiddenSet set)
+        {
+            if (set.Source == null) return false;
+            if (TestMode) return true;
+            var names = set.Keys.Select(k => k + NameSeparator + CleanName(set.Names.TryGetValue(k, out var n) ? n : ""));
+            return Settings.SetHiddenCategories(set.Source.CacheKey, HiddenCategories.Format(set.Keys), HiddenCategories.Format(names));
+        }
+
+        /// <summary>Genre inconnu (null) : masquée si elle l'est comme catégorie de films ou comme catégorie de séries.</summary>
+        static bool IsCategoryHidden(HiddenSet set, ContentKind? kind, string id)
+        {
+            if (set.Keys.Count == 0) return false;
+            if (kind is ContentKind k) return set.Keys.Contains(HiddenCategories.Key(k, id));
+            return set.Keys.Contains(HiddenCategories.Key(ContentKind.Movie, id)) || set.Keys.Contains(HiddenCategories.Key(ContentKind.Series, id));
+        }
+
+        /// <summary>Catégorie masquée par le contrôle parental (source en place).</summary>
+        public bool IsCategoryHidden(ContentKind kind, string categoryId) => IsCategoryHidden(Hidden, kind, categoryId);
+
+        public int HiddenCategoryCount => Hidden.Keys.Count;
+
+        /// <summary>Catégories masquées de la source en place, pour les réglages : direct, films puis séries, par nom.</summary>
+        public List<HiddenCategory> HiddenCategoryList()
+        {
+            var set = Hidden;
+            return set.Keys.Select(k => new HiddenCategory { Key = k, Kind = KindOfKey(k) ?? ContentKind.Other, Name = NameOfHidden(set, k) })
+                           .OrderBy(c => c.Kind == ContentKind.Live ? 0 : c.Kind == ContentKind.Movie ? 1 : c.Kind == ContentKind.Series ? 2 : 3)
+                           .ThenBy(c => TextTools.Fold(c.Name), StringComparer.Ordinal)
+                           .ToList();
+        }
+
+        string NameOfHidden(HiddenSet set, string key)
+        {
+            if (set.Names.TryGetValue(key, out var name) && name.Length > 0) return name;
+            var id = IdOfKey(key);
+            if (KindOfKey(key) == ContentKind.Live && CategoryName(id) is string live && live.Length > 0) return live;
+            return id.Length == 0 ? Tr.T("Autres", "Other") : id;
+        }
+
+        /// <summary>
+        /// Masque une catégorie de la source en place : elle disparaît partout (listes, guide, recherche), avec ses
+        /// chaînes, films et séries, favoris et reprises compris. False si le réglage n'a pas pu être enregistré.
+        /// </summary>
+        public bool HideCategory(ContentKind kind, string categoryId, string name)
+        {
+            var set = Hidden;
+            if (set.Source == null) return false;
+            if (kind == ContentKind.Episode) kind = ContentKind.Series;
+            var key = HiddenCategories.Key(kind, categoryId);
+            if (set.Keys.Contains(key)) return true;
+            set.Keys.Add(key);
+            set.Names[key] = CleanName(name);
+            if (!SaveHidden(set))
+            {
+                set.Keys.Remove(key);
+                set.Names.Remove(key);
+                return false;
+            }
+            // Écrans refaits à partir des listes déjà chargées, comme pour le réglage des contenus pour adultes
+            NotifyFilterChanged();
+            if (kind != ContentKind.Live) _ = IndexHiddenAsync();
+            return true;
+        }
+
+        /// <summary>Réaffiche une catégorie masquée (réglages) ; false si le réglage n'a pas pu être enregistré.</summary>
+        public bool ShowCategory(string key)
+        {
+            var set = Hidden;
+            if (key == null || !set.Keys.Remove(key)) return false;
+            set.Names.TryGetValue(key, out var name);
+            set.Names.Remove(key);
+            set.Content.Remove(key);
+            if (!SaveHidden(set))
+            {
+                set.Keys.Add(key);
+                set.Names[key] = name ?? "";
+                _ = IndexHiddenAsync();
+                return false;
+            }
+            NotifyFilterChanged();
+            return true;
+        }
+
+        /// <summary>
+        /// Favori ou reprise rangé dans une catégorie masquée : d'après les films et séries relevés dans ces catégories
+        /// (<see cref="IndexHiddenAsync"/>) ; tant qu'une catégorie ne l'est pas, d'après son nom, enregistré avec le
+        /// contenu. Un épisode est jugé d'après sa série.
+        /// </summary>
+        bool InHiddenCategory(ContentRef r)
+        {
+            var set = Hidden;
+            if (set.Keys.Count == 0) return false;
+            var kind = r.Kind == ContentKind.Episode ? ContentKind.Series : r.Kind;
+            foreach (var key in set.Keys)
+            {
+                if (KindOfKey(key) != kind) continue;
+                if (set.Content.TryGetValue(key, out var content))
+                {
+                    if (r.Kind == ContentKind.Episode ? r.SeriesId != null && content.SeriesIds.Contains(r.SeriesId) : content.Ids.Contains(r.Id))
+                        return true;
+                }
+                else if (r.Kind != ContentKind.Episode && !string.IsNullOrEmpty(r.Group) && set.Names.TryGetValue(key, out var name) && name == r.Group)
+                {
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        /// <summary>
+        /// Relève les films et séries des catégories masquées (listes le plus souvent déjà en cache) : les favoris et
+        /// reprises qui en viennent sont ensuite reconnus à coup sûr, même sous un nom de catégorie partagé par une
+        /// autre. Les écrans sont prévenus (bibliothèque) dès que quelque chose a été relevé.
+        /// </summary>
+        async Task IndexHiddenAsync()
+        {
+            var repo = Repo;
+            var set = Hidden;
+            if (repo == null || set.Source == null || set.Indexing) return;
+            set.Indexing = true;
+            var found = false;
+            var tried = new HashSet<string>(StringComparer.Ordinal);
+            try
+            {
+                while (ReferenceEquals(repo, Repo) && ReferenceEquals(set, hidden))
+                {
+                    // Une catégorie masquée pendant le relevé est prise au tour suivant
+                    var key = set.Keys.FirstOrDefault(k => KindOfKey(k) is ContentKind of && of != ContentKind.Live
+                                                           && !set.Content.ContainsKey(k) && !tried.Contains(k));
+                    if (key == null) break;
+                    tried.Add(key);
+                    var movies = KindOfKey(key) == ContentKind.Movie;
+                    var id = IdOfKey(key);
+                    var content = new HiddenContent();
+                    try
+                    {
+                        if (movies)
+                        {
+                            if (vodCategories == null) NoteKind(await repo.VodCategoriesAsync(), ContentKind.Movie);
+                            foreach (var m in await repo.MoviesAsync(id)) content.Ids.Add(m.Id);
+                        }
+                        else
+                        {
+                            if (seriesCategories == null) NoteKind(await repo.SeriesCategoriesAsync(), ContentKind.Series);
+                            foreach (var s in await repo.SeriesAsync(id))
+                            {
+                                content.Ids.Add(s.Id);
+                                if (s.SeriesId != null) content.SeriesIds.Add(s.SeriesId);
+                            }
+                        }
+                    }
+                    catch (OperationCanceledException) { return; }
+                    catch (Exception e)
+                    {
+                        // Jugée d'après son nom en attendant
+                        Journal.Write("Catégorie masquée non relevée : " + FluxException.MessageOf(e));
+                        continue;
+                    }
+                    // Autre source entre-temps, ou catégorie réaffichée : rien à garder
+                    if (!ReferenceEquals(repo, Repo) || !ReferenceEquals(set, hidden)) return;
+                    if (!set.Keys.Contains(key)) continue;
+                    set.Content[key] = content;
+                    found = true;
+                }
+            }
+            finally { set.Indexing = false; }
+            if (found && ReferenceEquals(set, hidden)) Library.NotifyChanged();
+        }
+
+        /// <summary>Genre d'une liste de catégories reçue sans lui (direct, films ou séries déjà vus) ; null si on ne sait pas.</summary>
+        ContentKind? KindOf(List<Category> list)
+        {
+            var first = list.Count > 0 ? list[0] : null;
+            if (first == null) return null;
+            if (Live?.Categories.Contains(first) == true) return ContentKind.Live;
+            if (vodCategories?.Contains(first) == true) return ContentKind.Movie;
+            if (seriesCategories?.Contains(first) == true) return ContentKind.Series;
+            // Liste relue depuis (autres objets) : d'après les identifiants, s'ils ne sont que d'un des deux genres
+            var vod = vodIds?.Contains(first.Id) == true;
+            var series = seriesIds?.Contains(first.Id) == true;
+            if (vod != series) return vod ? ContentKind.Movie : ContentKind.Series;
+            return null;
+        }
+
+        void NoteKind(List<Category> list, ContentKind kind)
+        {
+            if (list == null || (kind != ContentKind.Movie && kind != ContentKind.Series)) return;
+            var refs = new HashSet<Category>(list.Where(c => c != null));
+            var ids = new HashSet<string>(refs.Select(c => c.Id ?? ""), StringComparer.Ordinal);
+            if (kind == ContentKind.Movie)
+            {
+                vodCategories = refs;
+                vodIds = ids;
+            }
+            else
+            {
+                seriesCategories = refs;
+                seriesIds = ids;
+            }
+        }
+
+        void ForgetCategoryKinds()
+        {
+            vodCategories = seriesCategories = null;
+            vodIds = seriesIds = null;
+        }
 
         // ───────────────────────────── Guide TV ─────────────────────────────
 

@@ -92,9 +92,10 @@ namespace FluxTV.Core
 
         public bool IsFavorite(string id) => id != null && FavoriteIds.Contains(id);
 
-        /// <summary>Ajoute ou retire ; renvoie true si le contenu est maintenant en favori.</summary>
+        /// <summary>Ajoute ou retire ; renvoie true si le contenu est maintenant en favori. Un replay n'en est jamais un.</summary>
         public bool ToggleFavorite(ContentRef r)
         {
+            if (r != null && Ids.IsReplay(r.Id)) return false;
             var ids = FavoriteIds;
             if (ids.Contains(r.Id))
             {
@@ -111,11 +112,44 @@ namespace FluxTV.Core
 
         public List<ContentRef> FavoritesOf(ContentKind kind) => Favorites.Where(f => f.Kind == kind).ToList();
 
+        /// <summary>
+        /// Déplace un favori de <paramref name="delta"/> places (négatif : vers le début) parmi les favoris du MÊME
+        /// genre ; ceux des autres genres gardent leurs places. Avec <paramref name="among"/>, seuls comptent les
+        /// favoris qu'il accepte (les chaînes affichées : une chaîne masquée ou disparue n'absorbe pas un
+        /// déplacement, elle garde sa place). Le déplacement s'arrête au bout de la liste ; renvoie false si rien n'a
+        /// bougé (déjà au bout, favori inconnu, delta nul). L'ordre est celui qui est enregistré (<see cref="ToJson"/>).
+        /// </summary>
+        public bool MoveFavorite(string id, int delta, Func<ContentRef, bool> among = null)
+        {
+            if (id == null || delta == 0) return false;
+            int at = Favorites.FindIndex(f => f?.Id == id);
+            if (at < 0) return false;
+            var kind = Favorites[at].Kind;
+            // Places occupées par les favoris concernés, dans l'ordre : ils y sont permutés, les autres ne bougent pas
+            var slots = new List<int>();
+            for (int i = 0; i < Favorites.Count; i++)
+            {
+                var f = Favorites[i];
+                if (f != null && f.Kind == kind && (i == at || among == null || among(f))) slots.Add(i);
+            }
+            int from = slots.IndexOf(at);
+            int to = (int)Math.Max(0, Math.Min(slots.Count - 1, (long)from + delta));
+            if (to == from) return false;
+            var moved = Favorites[at];
+            if (to > from)
+                for (int k = from; k < to; k++) Favorites[slots[k]] = Favorites[slots[k + 1]];
+            else
+                for (int k = from; k > to; k--) Favorites[slots[k]] = Favorites[slots[k - 1]];
+            Favorites[slots[to]] = moved;
+            return true;
+        }
+
         // ───────────────────────────── Historique ─────────────────────────────
 
+        /// <summary>Ajoute en tête de l'historique. Un replay (« replay:… », <see cref="PlayItem.IsReplay"/>) n'y va jamais.</summary>
         public void AddHistory(ContentRef r)
         {
-            if (r?.Id == null) return;
+            if (r?.Id == null || Ids.IsReplay(r.Id)) return;
             History.RemoveAll(h => h.Id == r.Id);
             // Séries : un seul épisode par série dans l'historique (le plus récent)
             if (r.Kind == ContentKind.Episode && r.SeriesId != null)

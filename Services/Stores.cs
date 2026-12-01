@@ -26,10 +26,33 @@ namespace FluxTV.Services
             catch (Exception) { return fallback; }
         }
 
-        void Put(string key, object value)
+        void Put(string key, object value) => TryPut(key, value);
+
+        /// <summary>Enregistre ; false si le réglage a été refusé (trop long : 8 Ko par valeur, 64 Ko par valeur composée).</summary>
+        bool TryPut(string key, object value)
         {
-            try { values[key] = value; }
+            try
+            {
+                values[key] = value;
+                return true;
+            }
+            catch (Exception) { return false; }
+        }
+
+        void Remove(string key)
+        {
+            try { values.Remove(key); }
             catch (Exception) { }
+        }
+
+        /// <summary>Texte d'une valeur composée (enregistrée d'un bloc : jamais à moitié écrite).</summary>
+        static string Part(ApplicationDataCompositeValue c, string name) =>
+            c != null && c.TryGetValue(name, out var v) && v is string s ? s : "";
+
+        ApplicationDataCompositeValue Composite(string key)
+        {
+            try { return values.TryGetValue(key, out var v) ? v as ApplicationDataCompositeValue : null; }
+            catch (Exception) { return null; }
         }
 
         public bool HideAdult { get => Get("hideAdult", true); set => Put("hideAdult", value); }
@@ -57,6 +80,158 @@ namespace FluxTV.Services
         public string CatalogSort { get => Get("catalogSort", "provider"); set => Put("catalogSort", value ?? "provider"); }
         /// <summary>Dernières recherches (les plus récentes d'abord), séparées par un saut de ligne.</summary>
         public string RecentSearches { get => Get("recentSearches", ""); set => Put("recentSearches", value ?? ""); }
+
+        // ───────────── Contrôle parental : réglages locaux de la console, jamais itinérants ─────────────
+
+        /// <summary>
+        /// Code parental : son sel et son empreinte (<see cref="ParentalPin"/>), jamais le code lui-même. Écrits
+        /// ensemble (un sel neuf ne va jamais avec l'ancienne empreinte). Vides : pas de code.
+        /// </summary>
+        public (string Salt, string Hash) ParentalPinHash
+        {
+            get
+            {
+                var c = Composite("parentalPin");
+                return (Part(c, "salt"), Part(c, "hash"));
+            }
+        }
+
+        public bool SetParentalPinHash(string salt, string hash) =>
+            TryPut("parentalPin", new ApplicationDataCompositeValue { ["salt"] = salt ?? "", ["hash"] = hash ?? "" });
+
+        public void ClearParentalPin() => Remove("parentalPin");
+
+        /// <summary>Codes faux d'affilée (à <see cref="ParentalStore.MaxFailures"/> : attente).</summary>
+        public int ParentalFailures { get => Get("parentalFails", 0); set => Put("parentalFails", value); }
+
+        /// <summary>Fin de l'attente après trop de codes faux (UTC, en ticks ; 0 : aucune). Gardée si l'app est relancée.</summary>
+        public long ParentalLockedUntil { get => Get("parentalLockUntil", 0L); set => Put("parentalLockUntil", value); }
+
+        /// <summary>
+        /// Catégories masquées d'une source (<see cref="Source.CacheKey"/>) : leurs identifiants
+        /// (<see cref="HiddenCategories.Format"/>) et les noms à afficher dans les réglages, écrits ensemble.
+        /// </summary>
+        public (string Ids, string Names) HiddenCategoriesOf(string source)
+        {
+            var c = Composite("hiddenCategories:" + source);
+            return (Part(c, "ids"), Part(c, "names"));
+        }
+
+        /// <summary>False si le réglage n'a pas pu être enregistré (liste trop longue). Liste vide : réglage effacé.</summary>
+        public bool SetHiddenCategories(string source, string ids, string names)
+        {
+            var key = "hiddenCategories:" + source;
+            if (string.IsNullOrEmpty(ids))
+            {
+                Remove(key);
+                return true;
+            }
+            return TryPut(key, new ApplicationDataCompositeValue { ["ids"] = ids, ["names"] = names ?? "" });
+        }
+    }
+
+    /// <summary>Réponse à un code parental tapé.</summary>
+    public enum PinCheck { Ok, Wrong, Locked }
+
+    /// <summary>
+    /// Code parental (4 chiffres) : seuls un sel tiré au hasard et une empreinte PBKDF2 sont enregistrés
+    /// (<see cref="ParentalPin"/>), dans les réglages locaux de la console. <see cref="MaxFailures"/> codes faux
+    /// d'affilée : <see cref="LockTime"/> d'attente, qui tient même si l'app est relancée.
+    /// </summary>
+    public sealed class ParentalStore
+    {
+        public const int MaxFailures = 5;
+        public static readonly TimeSpan LockTime = TimeSpan.FromSeconds(60);
+
+        readonly SettingsStore settings;
+
+        public ParentalStore(SettingsStore settings) => this.settings = settings;
+
+        /// <summary>Un code parental est en place : il est demandé pour les réglages protégés.</summary>
+        public bool HasPin
+        {
+            get
+            {
+                var (salt, hash) = settings.ParentalPinHash;
+                return salt.Length > 0 && hash.Length > 0;
+            }
+        }
+
+        /// <summary>Essais avant l'attente.</summary>
+        public int AttemptsLeft => Math.Max(1, MaxFailures - Math.Max(0, settings.ParentalFailures));
+
+        /// <summary>Attente qui reste après trop de codes faux (zéro : on peut essayer).</summary>
+        public TimeSpan LockRemaining()
+        {
+            var until = settings.ParentalLockedUntil;
+            if (until <= 0) return TimeSpan.Zero;
+            var now = DateTime.UtcNow;
+            if (until > DateTime.MaxValue.Ticks) until = now.Ticks;
+            var left = new DateTime(until, DateTimeKind.Utc) - now;
+            if (left <= TimeSpan.Zero)
+            {
+                settings.ParentalLockedUntil = 0;
+                return TimeSpan.Zero;
+            }
+            // Horloge reculée entre-temps : jamais plus que l'attente prévue
+            if (left > LockTime)
+            {
+                settings.ParentalLockedUntil = (now + LockTime).Ticks;
+                return LockTime;
+            }
+            return left;
+        }
+
+        /// <summary>
+        /// Vérifie un code tapé (PBKDF2, quelques dizaines de millisecondes : hors du fil de l'interface). Un bon code
+        /// remet les erreurs à zéro ; le dernier essai faux déclenche l'attente (<see cref="PinCheck.Locked"/>).
+        /// </summary>
+        public async Task<PinCheck> CheckAsync(string pin)
+        {
+            if (LockRemaining() > TimeSpan.Zero) return PinCheck.Locked;
+            var (salt, hash) = settings.ParentalPinHash;
+            if (salt.Length == 0 || hash.Length == 0) return PinCheck.Ok;
+            var ok = await Task.Run(() => ParentalPin.Verify(pin, salt, hash));
+            if (ok)
+            {
+                settings.ParentalFailures = 0;
+                settings.ParentalLockedUntil = 0;
+                return PinCheck.Ok;
+            }
+            var failures = Math.Max(0, settings.ParentalFailures) + 1;
+            if (failures >= MaxFailures)
+            {
+                // Après l'attente, de nouveau 5 essais
+                settings.ParentalFailures = 0;
+                settings.ParentalLockedUntil = (DateTime.UtcNow + LockTime).Ticks;
+                return PinCheck.Locked;
+            }
+            settings.ParentalFailures = failures;
+            return PinCheck.Wrong;
+        }
+
+        /// <summary>
+        /// Nouveau code (création ou changement), avec un sel neuf. False si le code n'a pas 4 chiffres ou n'a pas pu
+        /// être enregistré (l'ancien reste alors en place).
+        /// </summary>
+        public async Task<bool> SetPinAsync(string pin)
+        {
+            if (!ParentalPin.IsValid(pin)) return false;
+            var salt = ParentalPin.NewSalt();
+            var hash = await Task.Run(() => ParentalPin.Hash(pin, salt));
+            if (!settings.SetParentalPinHash(salt, hash)) return false;
+            settings.ParentalFailures = 0;
+            settings.ParentalLockedUntil = 0;
+            return true;
+        }
+
+        /// <summary>Plus de code : les réglages protégés redeviennent libres.</summary>
+        public void RemovePin()
+        {
+            settings.ClearParentalPin();
+            settings.ParentalFailures = 0;
+            settings.ParentalLockedUntil = 0;
+        }
     }
 
     /// <summary>Favoris, historique, reprises : en mémoire, enregistrés peu après chaque changement.</summary>
@@ -88,6 +263,18 @@ namespace FluxTV.Services
             var added = Data.ToggleFavorite(r);
             Commit(true);
             return added;
+        }
+
+        /// <summary>
+        /// Déplace un favori parmi ceux du même genre (<see cref="LibraryData.MoveFavorite"/>) ; false s'il n'a pas
+        /// bougé (bout de la liste). <paramref name="notify"/> à false : les écrans ne sont pas prévenus (déplacement
+        /// en cours sous la manette, ils le sont à la fin).
+        /// </summary>
+        public bool MoveFavorite(string id, int delta, Func<ContentRef, bool> among = null, bool notify = true)
+        {
+            if (!Data.MoveFavorite(id, delta, among)) return false;
+            Commit(notify);
+            return true;
         }
 
         /// <summary>

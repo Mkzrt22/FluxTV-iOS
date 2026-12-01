@@ -23,27 +23,51 @@ $paquet = Get-AppxPackage -Name Kevin22.FluxTVPlayer
 if (-not $paquet) { Note 'App non installée : pas de captures'; exit 0 }
 $aumid = "$($paquet.PackageFamilyName)!App"
 Note "App : $aumid"
+$etatApp = Join-Path $env:LOCALAPPDATA "Packages\$($paquet.PackageFamilyName)\LocalState"
 
-# Écran, attente (secondes). « @en » : le même écran en anglais (fichier « -en »)
+# Historique, reprises et favoris de l'app oubliés (library.json et ses copies) : la série française et la série
+# anglaise partent du même état (sinon la seconde montre les chaînes et films lancés par la première)
+function Oublier {
+    Get-Process -Name FluxTV -ErrorAction SilentlyContinue | Stop-Process -Force
+    Start-Sleep -Seconds 1
+    $effaces = 0
+    foreach ($f in 'library.json', 'library.json.tmp', 'library.json.bak') {
+        $chemin = Join-Path $etatApp $f
+        if (Test-Path $chemin) {
+            Remove-Item $chemin -Force -ErrorAction SilentlyContinue
+            if (-not (Test-Path $chemin)) { $effaces++ } else { Note "Impossible d'effacer $f" }
+        }
+    }
+    Note "Historique remis à zéro ($effaces fichier(s) effacé(s))"
+}
+
+# Écran, attente (secondes). « @en » : le même écran en anglais (fichier « -en »). « oubli » : historique remis à zéro.
+# « guide », « programme » et « pin » (lot 4) : tant qu'un écran n'existe pas dans ShellPage.StartTest, sa capture montre l'accueil,
+# sans erreur ni effet sur les autres
 $ecrans = @(
-    @('intro', 4), @('intro-sortie', 0), @('demarrage', 11), @('setup', 6), @('telephone', 6), @('telephone-aide', 6), @('home', 7), @('rail', 7), @('row', 7), @('live', 8), @('movies', 8), @('series', 8),
-    @('movie', 8), @('seriesdetail', 8), @('search', 9), @('settings', 7), @('credits', 8), @('play-live', 13), @('play-channels', 13),
+    @('oubli', 0),
+    @('intro', 4), @('intro-sortie', 0), @('demarrage', 11), @('setup', 6), @('telephone', 6), @('telephone-aide', 6), @('home', 7), @('rail', 7), @('row', 7), @('live', 8), @('guide', 9), @('programme', 9), @('movies', 8), @('series', 8),
+    @('movie', 8), @('seriesdetail', 8), @('search', 9), @('settings', 7), @('credits', 8), @('pin', 8), @('play-live', 13), @('play-channels', 13),
     @('play-movie', 13), @('play-options', 13),
     # Pack Soutien : proposé, puis acheté (thème Or, badge au coin du logo)
     @('soutien', 8), @('soutien-or', 8), @('home-or', 7),
     # Invitation à noter l'app (une seule fois, après un vrai usage), forcée ici par-dessus l'accueil
     @('noter', 8),
-    @('language', 5), @('intro@en', 4), @('setup@en', 6), @('telephone@en', 6), @('home@en', 7), @('rail@en', 7), @('live@en', 8), @('movies@en', 8), @('series@en', 8),
-    @('movie@en', 8), @('seriesdetail@en', 8), @('search@en', 9), @('settings@en', 7), @('play-channels@en', 13), @('play-movie@en', 13),
-    @('play-options@en', 13), @('soutien@en', 8), @('soutien-or@en', 8), @('noter@en', 8),
+    # Série anglaise : même état de départ et mêmes écrans, dans le même ordre, que la française
+    @('oubli', 0),
+    @('language', 5), @('intro@en', 4), @('setup@en', 6), @('telephone@en', 6), @('home@en', 7), @('rail@en', 7), @('live@en', 8), @('guide@en', 9), @('programme@en', 9), @('movies@en', 8), @('series@en', 8),
+    @('movie@en', 8), @('seriesdetail@en', 8), @('search@en', 9), @('settings@en', 7), @('pin@en', 8), @('play-live@en', 13), @('play-channels@en', 13),
+    @('play-movie@en', 13), @('play-options@en', 13), @('soutien@en', 8), @('soutien-or@en', 8), @('noter@en', 8),
     # En dernier : le changement de langue dans les réglages enregistre l'anglais
     @('switch', 9)
 )
-# Écrans repris sur la fiche du Store, en français et en anglais (démonstration uniquement : contenus libres de droits)
-$pourLeStore = @('intro', 'home', 'live', 'movies', 'movie', 'seriesdetail', 'search', 'play-channels', 'play-movie', 'telephone')
+# Écrans repris sur la fiche du Store, dans l'ordre de la fiche (Store/Guide-Soumission.md), en français et en anglais
+# (démonstration uniquement : contenus libres de droits). Pas l'intro : la fiche montre l'app.
+$pourLeStore = @('home', 'play-movie', 'live', 'guide', 'movies', 'seriesdetail', 'search', 'telephone', 'movie', 'play-channels')
 $pourLeStore += $pourLeStore | ForEach-Object { "$_@en" }
 foreach ($e in $ecrans) {
     $nom = $e[0]
+    if ($nom -eq 'oubli') { Oublier; continue }
     $fichier = $nom -replace '@', '-'
     Get-Process -Name FluxTV -ErrorAction SilentlyContinue | Stop-Process -Force
     Start-Sleep -Seconds 1
@@ -56,31 +80,73 @@ foreach ($e in $ecrans) {
         Note "$nom : lancement impossible : $($_.Exception.Message)"
         continue
     }
-    if ($nom -eq 'demarrage') {
-        # Premier lancement : choix de la langue (celle du serveur proposée), validé avec Entrée comme avec Ⓐ
-        Start-Sleep -Seconds 5
-        Capturer 'premier-lancement'
-        [System.Windows.Forms.SendKeys]::SendWait('{ENTER}')
-        Note 'demarrage : langue validée (Entrée)'
-    }
-    if ($nom -eq 'intro-sortie') {
-        # Fin de l'animation en rafale : de 2,6 s à environ 6 s après le lancement
-        Start-Sleep -Milliseconds 2600
-        for ($i = 1; $i -le 40; $i++) {
-            Capturer ('intro-sortie-{0:D2}' -f $i)
-            Start-Sleep -Milliseconds 30
+    # Une capture qui échoue n'arrête pas les suivantes
+    try {
+        if ($nom -eq 'demarrage') {
+            # Premier lancement : choix de la langue (celle du serveur proposée), validé avec Entrée comme avec Ⓐ
+            Start-Sleep -Seconds 5
+            Capturer 'premier-lancement'
+            [System.Windows.Forms.SendKeys]::SendWait('{ENTER}')
+            Note 'demarrage : langue validée (Entrée)'
         }
-        continue
+        if ($nom -eq 'intro-sortie') {
+            # Fin de l'animation en rafale : de 2,6 s à environ 6 s après le lancement
+            Start-Sleep -Milliseconds 2600
+            for ($i = 1; $i -le 40; $i++) {
+                Capturer ('intro-sortie-{0:D2}' -f $i)
+                Start-Sleep -Milliseconds 30
+            }
+            continue
+        }
+        Start-Sleep -Seconds $e[1]
+        if (-not (Get-Process -Id $pid2 -ErrorAction SilentlyContinue)) { Note "$nom : l'app s'est fermée (plantage ?)" }
+        Capturer $fichier -Png:($pourLeStore -contains $nom)
+    } catch {
+        Note "$nom : capture impossible : $($_.Exception.Message)"
     }
-    Start-Sleep -Seconds $e[1]
-    if (-not (Get-Process -Id $pid2 -ErrorAction SilentlyContinue)) { Note "$nom : l'app s'est fermée (plantage ?)" }
-    Capturer $fichier -Png:($pourLeStore -contains $nom)
 }
 Get-Process -Name FluxTV -ErrorAction SilentlyContinue | Stop-Process -Force
 
 # Journal d'erreurs de l'app (mode essai : démonstration, aucun identifiant)
-$etat = Join-Path $env:LOCALAPPDATA "Packages\$($paquet.PackageFamilyName)\LocalState\journal.txt"
+$etat = Join-Path $etatApp 'journal.txt'
 if (Test-Path $etat) { Copy-Item $etat (Join-Path $dossier 'journal-app.txt') }
+
+# Adresses de lecture de la démonstration (Core/Demo.cs) : chacune doit encore répondre (code 200 ou 206, vidéo ou
+# liste HLS) ; à revoir avant chaque soumission au Store si l'une échoue
+try {
+    $source = Get-Content (Join-Path (Get-Location) 'Core\Demo.cs') -Raw -Encoding UTF8
+    $debuts = @{}
+    foreach ($m in [regex]::Matches($source, 'const string (\w+) = "(https://[^"]+)";')) { $debuts[$m.Groups[1].Value] = $m.Groups[2].Value }
+    $adresses = @(foreach ($m in [regex]::Matches($source, '(?:(\w+) \+ )?"([^"\s]+\.(?:mp4|mov|m3u8))"')) {
+        $debut = $m.Groups[1].Value
+        $suite = $m.Groups[2].Value
+        if ($debut -and $debuts.ContainsKey($debut)) { $debuts[$debut] + $suite } elseif ($suite -like 'https://*') { $suite }
+    }) | Sort-Object -Unique
+    $echecs = 0
+    foreach ($a in $adresses) {
+        try {
+            $requete = [System.Net.HttpWebRequest]::Create($a)
+            $requete.AddRange(0, 2000)
+            $requete.Timeout = 8000
+            $requete.ReadWriteTimeout = 8000
+            $requete.UserAgent = 'FluxTV-CI'
+            $reponse = $requete.GetResponse()
+            $code = [int]$reponse.StatusCode
+            $type = $reponse.ContentType
+            $reponse.Close()
+            $bon = ($code -eq 200 -or $code -eq 206) -and ($type -match 'video|mpegurl|octet-stream')
+        } catch {
+            $code = $_.Exception.Message
+            $type = ''
+            $bon = $false
+        }
+        if (-not $bon) { $echecs++ }
+        Note "Démo : $(if ($bon) { 'OK' } else { 'ÉCHEC' }) $code $type $a"
+    }
+    Note "Démo : $($adresses.Count) adresses vérifiées, $echecs en échec"
+} catch {
+    Note "Démo : vérification des adresses impossible : $($_.Exception.Message)"
+}
 Get-WinEvent -FilterHashtable @{ LogName = 'Application'; StartTime = (Get-Date).AddMinutes(-15) } -ErrorAction SilentlyContinue |
     Where-Object { $_.Message -match 'FluxTV' -and $_.LevelDisplayName -match 'Erreur|Error' } | Select-Object -First 10 |
     ForEach-Object { Note "Événement Windows : $($_.Message)" }

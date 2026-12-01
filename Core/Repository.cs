@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Text;
@@ -128,6 +129,16 @@ namespace FluxTV.Core
         public string UserAgent;
         /// <summary>Position de départ (reprise), en secondes.</summary>
         public double? StartAt;
+        /// <summary>
+        /// Replay d'un programme (<see cref="Repository.ReplayItem"/>) : pas du direct (IsLive faux), mais rien à
+        /// retenir non plus — ni historique des chaînes, ni reprise, ni « vu » ; sa référence « replay:… » est de
+        /// genre Live (sans position) et refusée par l'historique et les favoris.
+        /// </summary>
+        public bool IsReplay;
+        /// <summary>Replay : la chaîne (« live:101 »), pour revenir au direct ou afficher son nom.</summary>
+        public string ChannelId;
+        /// <summary>Replay : le programme rejoué (horaire, résumé).</summary>
+        public Programme Programme;
 
         public PlayItem With(double? startAt)
         {
@@ -404,8 +415,22 @@ namespace FluxTV.Core
 
         static readonly TimeSpan CatalogMaxAge = TimeSpan.FromHours(12);
         static readonly TimeSpan EpgMaxAge = TimeSpan.FromMinutes(20);
-        /// <summary>Guide XMLTV : retéléchargé (et relu) au plus toutes les 6 h.</summary>
-        static readonly TimeSpan GuideMaxAge = TimeSpan.FromHours(6);
+        /// <summary>
+        /// Guide XMLTV : retéléchargé (et relu) au plus toutes les 6 h — la fenêtre gardée en mémoire
+        /// (<see cref="XmlTv.Window"/>) couvre les 12 h à venir pendant toute cette durée.
+        /// </summary>
+        static readonly TimeSpan GuideMaxAge = XmlTv.Lifetime;
+        /// <summary>Guide en grille d'une chaîne Xtream : nouvel essai 2 min après un échec.</summary>
+        static readonly TimeSpan GuideRetry = TimeSpan.FromMinutes(2);
+        /// <summary>Guide en grille d'une chaîne Xtream : programmes passés gardés (replay de la journée).</summary>
+        static readonly TimeSpan GuidePast = TimeSpan.FromHours(24);
+        /// <summary>Chaînes Xtream dont le guide en grille reste en mémoire (les moins récemment demandées partent).</summary>
+        const int GuideChannelsMax = 200;
+        /// <summary>Requêtes du guide en grille en même temps, toutes chaînes confondues : le serveur n'est pas inondé.</summary>
+        const int GuideRequestsMax = 4;
+        /// <summary>Replay : durée demandée au plus (un « programme » de plusieurs jours est une erreur du guide).</summary>
+        const int ReplayMinutesMax = 24 * 60;
+        const string ServerClockName = "server-time.json";
         /// <summary>Nouvel essai après une réponse inutilisable ou un échec.</summary>
         static readonly TimeSpan RetryDelay = TimeSpan.FromMinutes(30);
         /// <summary>Annulation : attente maximale du nettoyage du téléchargement arrêté (fichiers partiels).</summary>
@@ -537,6 +562,24 @@ namespace FluxTV.Core
         /// <summary>Playlist remplacée : le guide est relu (chaînes ajoutées) à sa prochaine demande.</summary>
         volatile bool guideOutdated;
 
+        /// <summary>Guide en grille d'une chaîne Xtream (get_simple_data_table), gardé en mémoire.</summary>
+        sealed class GuideEntry
+        {
+            public List<Programme> List;
+            /// <summary>À redemander à partir de ce moment (20 min après la réponse, 2 min après un échec).</summary>
+            public DateTimeOffset Until;
+            /// <summary>Dernière demande (les moins récentes partent quand il y en a trop).</summary>
+            public long Used;
+        }
+
+        readonly object guideGate = new object();
+        readonly Dictionary<string, GuideEntry> guides = new Dictionary<string, GuideEntry>(StringComparer.Ordinal);
+        long guideClock;
+        readonly SemaphoreSlim guideRequests = new SemaphoreSlim(GuideRequestsMax, GuideRequestsMax);
+        /// <summary>Fuseau du serveur enregistré à la dernière vérification du compte (lu une fois).</summary>
+        AccountInfo savedClock;
+        bool savedClockRead;
+
         public Repository(Source source, string cacheBase)
         {
             Source = source;
@@ -557,6 +600,7 @@ namespace FluxTV.Core
             }
             epg.Clear();
             epgInFlight.Clear();
+            lock (guideGate) guides.Clear();
             xmltv = null;
             xmltvTask = null;
             xmltvParsedAt = default;
@@ -585,6 +629,8 @@ namespace FluxTV.Core
                 refreshRequested = false;
                 refreshed.Clear();
                 missedUpdate = false;
+                savedClock = null;
+                savedClockRead = false;
             }
             LastGuideError = null;
             PlaybackResolver.Forget(Source);
@@ -647,6 +693,7 @@ namespace FluxTV.Core
             // Certains panels refusent la connexion d'un compte expiré : son état explique mieux le refus
             if (!info.Authenticated && !IsInactiveStatus(info.Status)) throw new FluxException(FluxError.AuthRefused);
             Account = info;
+            RememberServerClock(info);
             if (!info.IsActive) throw new FluxException(FluxError.AccountInactive, info.Status ?? "inactif", account: info);
             return info;
         }
@@ -1481,6 +1528,280 @@ namespace FluxTV.Core
                 catch (Exception) { return new List<Programme>(); }
             }
             return await ProgrammesAsync(channel);
+        }
+
+        /// <summary>
+        /// Guide TV en grille : programmes de la chaîne qui chevauchent [<paramref name="from"/>, <paramref name="to"/>],
+        /// triés, sans doublon ni chevauchement (voir <see cref="Programme.Window"/>). Liste neuve à chaque appel.
+        /// <list type="bullet">
+        /// <item>Compte Xtream : get_simple_data_table (programmes passés compris, avec « has_archive »), gardé 20 min
+        /// par chaîne — de 24 h avant à 18 h après le moment de la réponse, résumés raccourcis, 200 chaînes au plus —,
+        /// une seule requête à la fois par chaîne et 4 au plus en tout ; get_short_epg si le serveur ne connaît pas
+        /// get_simple_data_table. Échec : la dernière réponse si elle existe, nouvel essai 2 min plus tard.</item>
+        /// <item>Playlist : le guide XMLTV en mémoire, de 2 h avant maintenant à 12 h après au moins (voir
+        /// <see cref="XmlTv.Window"/>), chargé au premier besoin comme pour <see cref="ProgrammesAsync"/>.</item>
+        /// <item>Démo : les programmes fictifs de la démo, répétés sur toute la fenêtre (8 jours autour de maintenant au plus).</item>
+        /// </list>
+        /// Jamais d'erreur (liste vide) sauf l'annulation par <paramref name="cancel"/> : OperationCanceledException,
+        /// et la requête continue si un autre appel l'attend encore. À appeler depuis le fil de l'interface, comme
+        /// <see cref="ProgrammesAsync"/> (le guide XMLTV y est lu et remplacé).
+        /// </summary>
+        public async Task<List<Programme>> GuideAsync(LiveChannel channel, DateTimeOffset from, DateTimeOffset to, CancellationToken cancel = default)
+        {
+            cancel.ThrowIfCancellationRequested();
+            if (channel == null || to <= from) return new List<Programme>();
+            var now = DateTimeOffset.UtcNow;
+            switch (Source.Kind)
+            {
+                case SourceKind.Demo:
+                    return DemoGuide(channel.Id, now, from, to);
+                case SourceKind.Xtream:
+                    if (channel.StreamId == null) return new List<Programme>();
+                    return Programme.Window(await XtreamGuideAsync(channel.StreamId, now, cancel), from, to);
+                default:
+                    if (channel.TvgId == null) return new List<Programme>();
+                    try { await Cancellable(LoadXmltvIfNeededAsync(), cancel); }
+                    catch (OperationCanceledException) when (cancel.IsCancellationRequested) { throw; }
+                    catch (Exception) { return new List<Programme>(); }
+                    var guide = xmltv;
+                    return guide != null && guide.TryGetValue(XmlTv.Key(channel.TvgId), out var l)
+                        ? Programme.Window(l, from, to) : new List<Programme>();
+            }
+        }
+
+        /// <summary>Guide d'une chaîne Xtream : la copie en mémoire si elle a moins de 20 min, sinon la réponse du serveur.</summary>
+        async Task<List<Programme>> XtreamGuideAsync(string sid, DateTimeOffset now, CancellationToken cancel)
+        {
+            GuideEntry known;
+            lock (guideGate)
+            {
+                if (guides.TryGetValue(sid, out known))
+                {
+                    known.Used = ++guideClock;
+                    if (now < known.Until) return known.List;
+                }
+            }
+            int gen = Generation;
+            try
+            {
+                return await SharedAsync("guide:" + sid, token => FetchGuideAsync(sid, gen, token), cancel).ConfigureAwait(false);
+            }
+            catch (OperationCanceledException) when (cancel.IsCancellationRequested) { throw; }
+            // Requête arrêtée par une déconnexion, erreur imprévue : rien de neuf
+            catch (Exception) { return known?.List ?? new List<Programme>(); }
+        }
+
+        async Task<List<Programme>> FetchGuideAsync(string sid, int gen, CancellationToken cancel)
+        {
+            await guideRequests.WaitAsync(cancel).ConfigureAwait(false);
+            List<Programme> list = null;
+            var at = DateTimeOffset.UtcNow;
+            try
+            {
+                var answer = XtreamParse.EpgListings(
+                    await RawAsync("get_simple_data_table", TimeSpan.FromSeconds(30), cancel, ("stream_id", sid)).ConfigureAwait(false),
+                    out bool readable, out bool listed);
+                // Action inconnue du serveur (il renvoie alors l'état du compte) : le programme court, c'est mieux que rien
+                if (readable && !listed)
+                    answer = XtreamParse.EpgListings(
+                        await RawAsync("get_short_epg", TimeSpan.FromSeconds(15), cancel, ("stream_id", sid), ("limit", "40")).ConfigureAwait(false),
+                        out readable, out _);
+                if (readable) list = KeptGuide(answer, at);
+            }
+            catch (OperationCanceledException) when (cancel.IsCancellationRequested) { throw; }
+            // Serveur injoignable, page d'erreur : nouvel essai dans 2 min, la dernière réponse sert en attendant
+            catch (Exception) { }
+            finally { guideRequests.Release(); }
+            bool current = IsCurrent(gen);
+            lock (guideGate)
+            {
+                guides.TryGetValue(sid, out var old);
+                var result = list ?? old?.List ?? new List<Programme>();
+                if (!current) return result;
+                guides[sid] = new GuideEntry { List = result, Until = at + (list != null ? EpgMaxAge : GuideRetry), Used = ++guideClock };
+                while (guides.Count > GuideChannelsMax)
+                {
+                    string oldest = null;
+                    long used = long.MaxValue;
+                    foreach (var kv in guides)
+                        if (kv.Value.Used < used) { used = kv.Value.Used; oldest = kv.Key; }
+                    guides.Remove(oldest);
+                }
+                return result;
+            }
+        }
+
+        /// <summary>Partie gardée en mémoire du guide d'une chaîne Xtream : de 24 h avant à 18 h après, résumés raccourcis.</summary>
+        static List<Programme> KeptGuide(List<Programme> list, DateTimeOffset now)
+        {
+            var kept = Programme.Window(list, now - GuidePast, XmlTv.Window(now).To);
+            for (int i = 0; i < kept.Count; i++)
+            {
+                var p = kept[i];
+                if (p.Desc != null && p.Desc.Length > XmlTv.DescriptionMax)
+                    kept[i] = new Programme(p.Start, p.Stop, p.Title, XmlTv.Clip(p.Desc, XmlTv.DescriptionMax), p.Archive);
+            }
+            return kept;
+        }
+
+        /// <summary>
+        /// Démo : les programmes de <see cref="Demo.Programmes"/> (les mêmes que dans le lecteur), répétés avant et
+        /// après pour couvrir toute la fenêtre, bornée à 8 jours autour de maintenant.
+        /// </summary>
+        static List<Programme> DemoGuide(string channelId, DateTimeOffset now, DateTimeOffset from, DateTimeOffset to)
+        {
+            var limit = TimeSpan.FromDays(8);
+            if (from < now - limit) from = now - limit;
+            if (to > now + limit) to = now + limit;
+            var basis = (Demo.Programmes(channelId, now) ?? new List<Programme>())
+                .Where(p => p != null && p.Stop > p.Start).OrderBy(p => p.Start).ToList();
+            if (basis.Count == 0 || to <= from) return new List<Programme>();
+            var first = basis[0].Start;
+            long period = (basis.Max(p => p.Stop) - first).Ticks;
+            long k0 = (long)Math.Floor((from - first).Ticks / (double)period) - 1;
+            long k1 = (long)Math.Ceiling((to - first).Ticks / (double)period);
+            var all = new List<Programme>();
+            for (long k = k0; k <= k1 && all.Count < 5000; k++)
+            {
+                var shift = TimeSpan.FromTicks(period * k);
+                foreach (var p in basis)
+                    all.Add(k == 0 ? p : new Programme(p.Start + shift, p.Stop + shift, p.Title, p.Desc, p.Archive));
+            }
+            return Programme.Window(all, from, to);
+        }
+
+        /// <summary>Attend une tâche partagée sans l'arrêter : l'appel annulé lève OperationCanceledException, elle continue.</summary>
+        static async Task Cancellable(Task task, CancellationToken cancel)
+        {
+            if (!cancel.CanBeCanceled || task.IsCompleted)
+            {
+                await task;
+                return;
+            }
+            var stop = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+            using (cancel.Register(() => stop.TrySetResult(true)))
+            {
+                if (await Task.WhenAny(task, stop.Task) != task)
+                {
+                    _ = task.ContinueWith(t => { var ignored = t.Exception; }, CancellationToken.None,
+                        TaskContinuationOptions.OnlyOnFaulted, TaskScheduler.Default);
+                    throw new OperationCanceledException(cancel);
+                }
+            }
+            await task;
+        }
+
+        // ───────────────────────────── Replay ─────────────────────────────
+
+        /// <summary>
+        /// Programme rejouable : compte Xtream, chaîne avec replay (<see cref="LiveChannel.ArchiveDays"/> &gt; 0),
+        /// programme commencé — terminé, ou en cours pour « Depuis le début » — et entièrement dans la fenêtre d'archive
+        /// (début il y a moins de ArchiveDays jours), sauf s'il est terminé et que le serveur le dit absent des
+        /// archives (« has_archive » à 0 ; pour le programme en cours, ce champ n'est pas regardé : les serveurs le
+        /// mettent à 0 tant qu'il n'est pas fini). Rien n'est demandé au serveur.
+        /// </summary>
+        public bool CanReplay(LiveChannel channel, Programme p) => CanReplay(channel, p, DateTimeOffset.UtcNow);
+
+        internal bool CanReplay(LiveChannel channel, Programme p, DateTimeOffset now)
+        {
+            if (Source.Kind != SourceKind.Xtream || Source.Account == null || channel?.StreamId == null || p == null) return false;
+            if (channel.ArchiveDays <= 0 || p.Stop <= p.Start || p.Start > now) return false;
+            if (p.Start < now.AddDays(-Math.Min(channel.ArchiveDays, 3650))) return false;
+            return !(p.Stop <= now && p.Archive == false);
+        }
+
+        /// <summary>
+        /// Lecture en replay d'un programme (<see cref="CanReplay"/> à vérifier d'abord) : adresse timeshift du serveur,
+        /// début à la minute dans SON fuseau (<see cref="ServerOffsetAt"/>, heure d'été comprise), durée en minutes
+        /// depuis cette minute, arrondie au-dessus (24 h au plus). Élément non live (IsLive faux : barre de progression,
+        /// avance), <see cref="PlayItem.IsReplay"/> vrai ; titre : le programme ; sous-titre « Chaîne · 20:00–21:00 » ;
+        /// image : le logo. Sa référence est de genre Live avec l'identifiant « replay:&lt;stream_id&gt;:&lt;début Unix UTC&gt; »
+        /// (<see cref="Ids.Replay"/>) : jamais dans l'historique des chaînes, les favoris ni les reprises
+        /// (<see cref="LibraryData"/> la refuse, et une référence Live n'a pas de position). Null si ce n'est pas un
+        /// compte Xtream ou si la chaîne ou le programme ne conviennent pas.
+        /// </summary>
+        public PlayItem ReplayItem(LiveChannel channel, Programme p)
+        {
+            var account = Source.Account;
+            if (Source.Kind != SourceKind.Xtream || account == null || channel?.StreamId == null || p == null || p.Stop <= p.Start) return null;
+            // L'adresse donne la minute du début : la durée se compte depuis cette minute-là
+            var minute = new DateTimeOffset(p.Start.UtcTicks - p.Start.UtcTicks % TimeSpan.TicksPerMinute, TimeSpan.Zero);
+            int minutes = (int)Math.Max(1, Math.Min(ReplayMinutesMax, Math.Ceiling((p.Stop - minute).TotalMinutes)));
+            return new PlayItem
+            {
+                Ref = new ContentRef
+                {
+                    Id = Ids.Replay(channel.StreamId, p.Start), Kind = ContentKind.Live, Name = p.Title, Image = channel.Logo,
+                    Group = channel.Name, TvgId = channel.TvgId, Num = channel.Num,
+                },
+                Url = account.TimeshiftUrl(channel.StreamId, p.Start, minutes, ServerOffsetAt(p.Start)),
+                Title = p.Title,
+                Subtitle = channel.Name + " · " + Format.Hour(p.Start) + "–" + Format.Hour(p.Stop),
+                Artwork = channel.Logo,
+                IsLive = false,
+                IsReplay = true,
+                UserAgent = channel.UserAgent,
+                ChannelId = channel.Id,
+                Programme = p,
+            };
+        }
+
+        /// <summary>
+        /// Décalage horaire du serveur Xtream à ce moment, heure d'été comprise (voir <see cref="ServerTime.Offset"/>),
+        /// d'après le compte vérifié, sinon d'après la dernière vérification gardée dans le cache (dépôt refait après
+        /// un changement de langue, démarrage hors ligne). Inconnu : UTC.
+        /// </summary>
+        public TimeSpan ServerOffsetAt(DateTimeOffset at)
+        {
+            var info = Account;
+            if (info == null || (info.ServerTimeZone == null && info.ServerOffset == null)) info = SavedClock() ?? info;
+            return info?.OffsetAt(at) ?? TimeSpan.Zero;
+        }
+
+        /// <summary>Fuseau du serveur gardé dans le cache (s'il a changé seulement) pour les dépôts refaits sans vérification.</summary>
+        void RememberServerClock(AccountInfo info)
+        {
+            if (info.ServerTimeZone == null && info.ServerOffset == null) return;
+            var saved = SavedClock();
+            if (saved != null && saved.ServerTimeZone == info.ServerTimeZone && saved.ServerOffset == info.ServerOffset) return;
+            var json = "{\"timezone\":" + Json.Quote(info.ServerTimeZone)
+                       + ",\"offset\":" + (info.ServerOffset is TimeSpan o ? ((long)o.TotalMinutes).ToString(CultureInfo.InvariantCulture) : "null")
+                       + ",\"at\":" + (info.ServerNow is DateTimeOffset n ? n.ToUnixTimeSeconds().ToString(CultureInfo.InvariantCulture) : "null") + "}";
+            cache.Write(ServerClockName, Encoding.UTF8.GetBytes(json));
+            var copy = new AccountInfo { ServerTimeZone = info.ServerTimeZone, ServerOffset = info.ServerOffset, ServerNow = info.ServerNow };
+            lock (gate)
+            {
+                savedClock = copy;
+                savedClockRead = true;
+            }
+        }
+
+        AccountInfo SavedClock()
+        {
+            lock (gate)
+                if (savedClockRead) return savedClock;
+            AccountInfo info = null;
+            var bytes = cache.ReadAny(ServerClockName);
+            var o = bytes == null ? null : Json.ParseObject(HttpLoader.Decode(bytes));
+            if (o != null)
+            {
+                var minutes = o.Long("offset");
+                info = new AccountInfo
+                {
+                    ServerTimeZone = o.Str("timezone"),
+                    ServerOffset = minutes != null && Math.Abs(minutes.Value) <= 14 * 60 ? TimeSpan.FromMinutes(minutes.Value) : (TimeSpan?)null,
+                    ServerNow = o.UnixDate("at"),
+                };
+            }
+            lock (gate)
+            {
+                if (!savedClockRead)
+                {
+                    savedClock = info;
+                    savedClockRead = true;
+                }
+                return savedClock;
+            }
         }
 
         /// <summary>

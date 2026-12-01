@@ -886,4 +886,132 @@
             </StackPanel>
         </Grid>
     </DataTemplate>
+
+    <!-- ───────────────────────────── Guide TV ───────────────────────────── -->
+    <!-- Cases de la grille : fond selon l'état (passé plus sombre, en cours teinté d'indigo, à venir), liseré blanc autour
+         de la case du focus, sans agrandissement (les cases voisines restent en place ; la case du focus passe devant) -->
+    <SolidColorBrush x:Key="GuidePastBrush" Color="#0AFFFFFF" />
+    <SolidColorBrush x:Key="GuideNowBrush" Color="#405B5CF0" />
+    <SolidColorBrush x:Key="GuideFutureBrush" Color="#17FFFFFF" />
+    <SolidColorBrush x:Key="GuideEmptyBrush" Color="#07FFFFFF" />
+    <SolidColorBrush x:Key="GuideFocusBrush" Color="#30FFFFFF" />
+
+    <Style x:Key="GuideCellStyle" TargetType="Button">
+        <Setter Property="Background" Value="{StaticResource GuideFutureBrush}" />
+        <Setter Property="Foreground" Value="{StaticResource TextBrush}" />
+        <Setter Property="Padding" Value="10,0,6,0" />
+        <Setter Property="Height" Value="44" />
+        <Setter Property="MinWidth" Value="0" />
+        <Setter Property="MinHeight" Value="0" />
+        <Setter Property="CornerRadius" Value="8" />
+        <Setter Property="HorizontalAlignment" Value="Left" />
+        <Setter Property="VerticalAlignment" Value="Top" />
+        <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+        <Setter Property="VerticalContentAlignment" Value="Center" />
+        <Setter Property="UseSystemFocusVisuals" Value="False" />
+        <Setter Property="IsTextScaleFactorEnabled" Value="False" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="Button">
+                    <Grid x:Name="Root">
+                        <VisualStateManager.VisualStateGroups>
+                            <VisualStateGroup x:Name="CommonStates">
+                                <VisualState x:Name="Normal" />
+                                <VisualState x:Name="PointerOver" />
+                                <VisualState x:Name="Pressed">
+                                    <Storyboard>
+                                        <DoubleAnimation Storyboard.TargetName="Root" Storyboard.TargetProperty="Opacity" To="0.8" Duration="0" />
+                                    </Storyboard>
+                                </VisualState>
+                                <VisualState x:Name="Disabled" />
+                            </VisualStateGroup>
+                            <VisualStateGroup x:Name="FocusStates">
+                                <VisualStateGroup.Transitions>
+                                    <VisualTransition GeneratedDuration="0:0:0.12" />
+                                </VisualStateGroup.Transitions>
+                                <VisualState x:Name="Focused">
+                                    <Storyboard>
+                                        <DoubleAnimation Storyboard.TargetName="Lift" Storyboard.TargetProperty="Opacity" To="1" Duration="0" />
+                                        <DoubleAnimation Storyboard.TargetName="Ring" Storyboard.TargetProperty="Opacity" To="1" Duration="0" />
+                                    </Storyboard>
+                                </VisualState>
+                                <VisualState x:Name="Unfocused" />
+                                <VisualState x:Name="PointerFocused" />
+                            </VisualStateGroup>
+                        </VisualStateManager.VisualStateGroups>
+                        <Border Background="{TemplateBinding Background}" CornerRadius="{TemplateBinding CornerRadius}" />
+                        <Border x:Name="Lift" Background="{StaticResource GuideFocusBrush}" CornerRadius="{TemplateBinding CornerRadius}" Opacity="0" />
+                        <ContentPresenter Content="{TemplateBinding Content}" Margin="{TemplateBinding Padding}"
+                                          HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"
+                                          VerticalAlignment="{TemplateBinding VerticalContentAlignment}" />
+                        <Border x:Name="Ring" Margin="-3" BorderBrush="{StaticResource WhiteBrush}" BorderThickness="2.5" CornerRadius="11"
+                                Opacity="0" IsHitTestVisible="False" />
+                    </Grid>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+    <!-- Titre et horaire d'une case (14 et 12 epx : lisibles à 3 m dans une case de 44 de haut) -->
+    <Style x:Key="GuideCellTitle" TargetType="TextBlock" BasedOn="{StaticResource BaseText}">
+        <Setter Property="FontFamily" Value="{StaticResource FontSemi}" />
+        <Setter Property="FontWeight" Value="SemiBold" />
+        <Setter Property="FontSize" Value="14" />
+        <Setter Property="TextWrapping" Value="NoWrap" />
+    </Style>
+    <Style x:Key="GuideCellTime" TargetType="TextBlock" BasedOn="{StaticResource BaseText}">
+        <Setter Property="FontSize" Value="12" />
+        <Setter Property="Foreground" Value="{StaticResource TextFaintBrush}" />
+        <Setter Property="TextWrapping" Value="NoWrap" />
+        <Setter Property="Margin" Value="0,1,0,0" />
+    </Style>
+
+    <!-- Ligne de la grille : le focus va aux cases, jamais à la ligne (pas de liseré de ligne) ; 44 de haut + 6 d'écart -->
+    <Style x:Key="GuideRowItemStyle" TargetType="ListViewItem">
+        <Setter Property="IsTabStop" Value="False" />
+        <Setter Property="Padding" Value="0" />
+        <Setter Property="Margin" Value="0,0,0,6" />
+        <Setter Property="MinWidth" Value="0" />
+        <Setter Property="MinHeight" Value="0" />
+        <Setter Property="UseSystemFocusVisuals" Value="False" />
+        <Setter Property="IsHoldingEnabled" Value="False" />
+        <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+        <Setter Property="VerticalContentAlignment" Value="Stretch" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="ListViewItem">
+                    <ContentPresenter Content="{TemplateBinding Content}"
+                                      ContentTemplate="{TemplateBinding ContentTemplate}"
+                                      HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"
+                                      VerticalAlignment="{TemplateBinding VerticalContentAlignment}" />
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+    <!-- Programme d'une chaîne (Ⓧ sur le Direct) : heure (et jour s'il n'est pas aujourd'hui), ● en cours ou ↺ replay,
+         titre, état et durée ; avancement sous le programme en cours -->
+    <DataTemplate x:Key="ProgrammeRowTemplate" x:DataType="ui:ProgrammeItem">
+        <Grid Height="54">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="60" />
+                <ColumnDefinition Width="22" />
+                <ColumnDefinition Width="*" />
+            </Grid.ColumnDefinitions>
+            <StackPanel VerticalAlignment="Center">
+                <TextBlock Text="{x:Bind Time}" Style="{StaticResource LabelText}" Foreground="{x:Bind TitleBrush, Mode=OneWay}" />
+                <TextBlock Text="{x:Bind Day, Mode=OneWay}" Style="{StaticResource FaintText}" FontSize="12" Margin="0,1,0,0"
+                           Visibility="{x:Bind HasDay, Mode=OneWay}" />
+            </StackPanel>
+            <TextBlock Grid.Column="1" Text="{x:Bind Glyph, Mode=OneWay}" Style="{StaticResource StrongText}" FontSize="14"
+                       Foreground="{x:Bind GlyphBrush, Mode=OneWay}" VerticalAlignment="Center" AutomationProperties.AccessibilityView="Raw" />
+            <StackPanel Grid.Column="2" VerticalAlignment="Center" Margin="0,0,6,0">
+                <TextBlock Text="{x:Bind Title}" Style="{StaticResource LabelText}" Foreground="{x:Bind TitleBrush, Mode=OneWay}" />
+                <TextBlock Text="{x:Bind Detail, Mode=OneWay}" Style="{StaticResource CardSubText}" Margin="0,1,0,0" />
+                <ProgressBar Style="{StaticResource ThinProgress}" Height="3" MinHeight="3" Value="{x:Bind Progress, Mode=OneWay}"
+                             Foreground="{StaticResource OnAirBrush}" Margin="0,4,0,0" Width="120" HorizontalAlignment="Left"
+                             Visibility="{x:Bind IsNow, Mode=OneWay}" AutomationProperties.AccessibilityView="Raw" />
+            </StackPanel>
+        </Grid>
+    </DataTemplate>
 </ResourceDictionary>

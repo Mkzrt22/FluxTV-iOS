@@ -486,16 +486,16 @@ namespace FluxTV.Tests
         {
             var repo = new Repository(Source.Demo, Path.GetTempPath());
             var live = await repo.LiveAsync();
-            Assert.Equal(3, live.Channels.Count);
+            Assert.Equal(Demo.Channels.Count, live.Channels.Count, "chaînes de la démo");
             Assert.True(live.Channels.TrueForAll(c => !c.Url.Contains("apple.com")), "démo sans flux Apple");
             var cats = await repo.VodCategoriesAsync();
             var movies = await repo.MoviesAsync(cats[0].Id);
-            Assert.Equal(2, movies.Count);
+            Assert.Equal(8, movies.Count, "« Films récents » de la démo");
             var info = await repo.MovieInfoAsync(movies[0]);
             Assert.True(info?.Plot != null, "résumé");
             var series = await repo.AllSeriesAsync();
             var d = await repo.SeriesDetailsAsync(series[0]);
-            Assert.Equal(2, d.AllEpisodes.Count);
+            Assert.Equal(8, d.AllEpisodes.Count, "épisodes de « Open Movies »");
             var p = await repo.ProgrammesAsync(live.Channels[0]);
             Assert.True(Programme.NowNext(p, DateTimeOffset.UtcNow).Now != null, "programme en cours");
         }
@@ -792,7 +792,7 @@ namespace FluxTV.Tests
                 Assert.Equal("Thursday, October 2, 2025", Format.Day(new DateTimeOffset(2025, 10, 2, 12, 0, 0, TimeSpan.Zero)));
                 Assert.Equal("Live test pattern", Demo.Channels[0].Name);
                 Assert.True(Demo.Channels[0].Logo.EndsWith("DemoLive1En.png"), "vignette « LIVE »");
-                Assert.Equal("Demo · Live", Demo.LiveCategory.Name);
+                Assert.Equal("Test signals", Demo.LiveCategory.Name);
                 Assert.True(Demo.Movies[0].Poster.EndsWith("DemoPosterTosEn.png"), "affiche « SCIENCE FICTION »");
                 Assert.True(Demo.SeriesList[0].Cover.EndsWith("DemoPosterOpenEn.png"), "affiche « DEMO SERIES »");
                 Assert.Equal("No internet connection.", new FluxException(FluxError.Offline).Message);
@@ -1300,8 +1300,9 @@ namespace FluxTV.Tests
             xml.Append("</tv>");
             var map = XmlTv.Parse(Encoding.UTF8.GetBytes(xml.ToString()), new HashSet<string>(Enumerable.Range(0, 20).Select(i => "ch" + i)), now);
             var (from, to) = XmlTv.Window(now);
-            Assert.True(from <= now.AddHours(-1) && to >= now.AddHours(12), "au moins −1 h / +12 h");
-            Assert.True(to - from <= TimeSpan.FromHours(37), "fenêtre bornée : " + (to - from));
+            // Lot 4 : le guide en grille va de −2 h à +12 h, pendant toute la vie (6 h) du guide lu
+            Assert.True(from <= now.AddHours(-2) && to >= now.AddHours(18), "au moins −2 h / +18 h");
+            Assert.True(to - from <= TimeSpan.FromHours(43), "fenêtre bornée : " + (to - from));
             var local = now.ToLocalTime();
             Assert.True(from <= new DateTimeOffset(local.Date, local.Offset), "toute la journée en cours");
             Assert.Equal(20, map.Count, "chaînes");
@@ -2180,10 +2181,10 @@ namespace FluxTV.Tests
                         var demo = new Repository(Source.Demo, demoDir);
                         int demoUpdates = 0;
                         demo.ListsUpdated += () => Interlocked.Increment(ref demoUpdates);
-                        Assert.Equal(3, (await demo.LiveAsync()).Channels.Count, "démo");
+                        Assert.Equal(Demo.Channels.Count, (await demo.LiveAsync()).Channels.Count, "démo");
                         Assert.True(demo.RefreshStaleAsync().IsCompleted, "démo : rien à faire");
                         demo.ReleaseMemory();
-                        Assert.Equal(2, (await demo.MoviesAsync((await demo.VodCategoriesAsync())[0].Id)).Count, "films de la démo");
+                        Assert.Equal(8, (await demo.MoviesAsync((await demo.VodCategoriesAsync())[0].Id)).Count, "films de la démo");
                         Assert.Equal(0, demoUpdates, "démo : pas d'avis");
                         Assert.Equal(0, Directory.GetFiles(demoDir, "*", SearchOption.AllDirectories).Length, "démo : rien sur le disque");
                     }
@@ -2389,6 +2390,420 @@ namespace FluxTV.Tests
                 Assert.Equal("Spanish", Languages.Name("Espagnol"), "nom français reconnu");
             }
             finally { Tr.English = false; }
+        }
+
+        // ───────────────────────────── Lot 4 : guide, replay, favoris, contrôle parental ─────────────────────────────
+
+        /// <summary>Programme Xtream (titre et résumé en base64, heures Unix).</summary>
+        static string EpgItem(string title, DateTimeOffset start, DateTimeOffset stop, int? archive = null, string desc = null) =>
+            "{\"title\":\"" + Convert.ToBase64String(Encoding.UTF8.GetBytes(title)) + "\",\"description\":\"" +
+            Convert.ToBase64String(Encoding.UTF8.GetBytes(desc ?? "")) + "\",\"start_timestamp\":\"" + start.ToUnixTimeSeconds() +
+            "\",\"stop_timestamp\":" + stop.ToUnixTimeSeconds() + (archive == null ? "" : ",\"has_archive\":" + archive) + "}";
+
+        static string AccountJson(string timezone, DateTimeOffset now, TimeSpan localOffset) =>
+            "{\"user_info\":{\"username\":\"u\",\"auth\":1,\"status\":\"Active\",\"allowed_output_formats\":[\"m3u8\",\"ts\"]}," +
+            "\"server_info\":{\"timezone\":\"" + timezone + "\",\"timestamp_now\":" + now.ToUnixTimeSeconds() + ",\"time_now\":\"" +
+            now.ToOffset(localOffset).ToString("yyyy-MM-dd HH:mm:ss", System.Globalization.CultureInfo.InvariantCulture) + "\"}}";
+
+        /// <summary>Programmes d'une fenêtre : triés, sans doublon, jamais l'un sur l'autre ; « has_archive » à trois états.</summary>
+        public static void TestProgrammeWindow()
+        {
+            var t = new DateTimeOffset(2026, 12, 1, 18, 0, 0, TimeSpan.Zero);
+            Programme P(int startMin, int stopMin, string title) => new Programme(t.AddMinutes(startMin), t.AddMinutes(stopMin), title);
+            var list = new List<Programme>
+            {
+                P(120, 180, "Film"),
+                P(0, 60, "Journal"),
+                P(0, 45, "Même début"),
+                P(1, 61, "journal "),
+                P(60, 130, "Jeu"),
+                P(180, 180, "Vide"),
+                P(200, 190, "À l'envers"),
+                P(-120, -60, "Avant"),
+                null,
+            };
+            var w = Programme.Window(list, t.AddMinutes(-30), t.AddMinutes(150));
+            Assert.Seq(new[] { "Journal", "Jeu", "Film" }, w.Select(p => p.Title), "fenêtre triée, sans doublon");
+            Assert.Equal(t.AddMinutes(60), w[0].Stop, "doublon décalé d'une minute fondu, puis arrêté au suivant");
+            Assert.Equal(t.AddMinutes(120), w[1].Stop, "s'arrête au début du suivant");
+            Assert.True(w.Zip(w.Skip(1), (a, b) => a.Stop <= b.Start).All(x => x), "jamais l'un sur l'autre");
+            Assert.Seq(new[] { "Film" }, Programme.Window(list, t.AddMinutes(120), t.AddMinutes(240)).Select(p => p.Title), "fini pile au début : dehors");
+            Assert.Equal(0, Programme.Window(list, t, t).Count, "fenêtre vide");
+            Assert.Equal(0, Programme.Window(null, t, t.AddHours(1)).Count, "rien");
+            Assert.Null(new Programme(t, t.AddHours(1), "x").Archive, "replay inconnu");
+            Assert.False(new Programme(t, t.AddHours(1), "x", null, false).HasArchive, "pas de replay");
+            Assert.True(new Programme(t, t.AddHours(1), "x", null, true).HasArchive, "replay");
+            var epg = XtreamParse.EpgListings(Fixture("short_epg.json"));
+            Assert.Equal(true, epg[0].Archive, "has_archive à 1");
+            Assert.Null(epg[1].Archive, "has_archive absent");
+            // Fenêtre gardée du guide XMLTV : de −2 h à +18 h (et la journée en cours) à toute heure
+            var day = new DateTimeOffset(DateTime.Today, DateTimeOffset.Now.Offset);
+            foreach (var h in new[] { 0.5, 1.5, 6, 12, 23.5 })
+            {
+                var now = day.AddHours(h);
+                var (from, to) = XmlTv.Window(now);
+                Assert.True(from <= now.AddHours(-2) && to >= now.AddHours(18) && to - from <= TimeSpan.FromHours(43), "fenêtre à " + h + " h");
+            }
+        }
+
+        /// <summary>Guide en grille d'un compte Xtream : get_simple_data_table, en mémoire 20 min par chaîne, une requête à la fois.</summary>
+        public static async Task TestGuideXtream()
+        {
+            var now = DateTimeOffset.UtcNow;
+            var hour = now.AddTicks(-(now.UtcTicks % TimeSpan.TicksPerHour));
+            var calls = new System.Collections.Concurrent.ConcurrentDictionary<string, int>();
+            int Calls(string key) => calls.TryGetValue(key, out var n) ? n : 0;
+            var longDesc = string.Join(" ", Enumerable.Repeat("résumé", 200));
+            var table = "{\"epg_listings\":[" + string.Join(",",
+                EpgItem("Il y a trois jours", hour.AddDays(-3), hour.AddDays(-3).AddHours(1), 1),
+                EpgItem("Hier soir", hour.AddHours(-20), hour.AddHours(-19), 1),
+                EpgItem("Avant", hour.AddHours(-2), hour.AddHours(-1), 1, longDesc),
+                EpgItem("Avant (copie)", hour.AddHours(-2), hour.AddHours(-1), 1),
+                EpgItem("En cours", hour.AddHours(-1), hour.AddHours(1), 0),
+                EpgItem("Ensuite", hour.AddMinutes(30), hour.AddHours(2)),
+                EpgItem("Ce soir", hour.AddHours(10), hour.AddHours(11)),
+                EpgItem("Dans trois jours", hour.AddDays(3), hour.AddDays(3).AddHours(1))) + "]}";
+            var shortEpg = "{\"epg_listings\":[" + EpgItem("Court", hour, hour.AddHours(1)) + "]}";
+            using (var server = LocalServer.Start(async ctx =>
+            {
+                var q = ctx.Request.QueryString;
+                var sid = q["stream_id"];
+                calls.AddOrUpdate(q["action"] + ":" + sid, 1, (_, n) => n + 1);
+                if (q["action"] == "get_short_epg") { await LocalServer.Send(ctx, shortEpg); return; }
+                switch (sid)
+                {
+                    case "101": await LocalServer.Send(ctx, table); break;
+                    case "102": await LocalServer.Send(ctx, "<html><body>Maintenance</body></html>"); break;
+                    // Action inconnue : le serveur renvoie l'état du compte
+                    case "103": await LocalServer.Send(ctx, AccountJson("UTC", now, TimeSpan.Zero)); break;
+                    case "104": await Task.Delay(300); await LocalServer.Send(ctx, table); break;
+                    default: await Task.Delay(3000); await LocalServer.Send(ctx, table); break;
+                }
+            }))
+            {
+                if (server == null) return;
+                var dir = TempDir();
+                try
+                {
+                    var repo = new Repository(Source.Xtream(new XtreamAccount(server.Prefix, "u", "p")), dir);
+                    LiveChannel Ch(string sid) => new LiveChannel("live:" + sid, sid, "Chaîne " + sid, null, "10", null, 1, archiveDays: 7);
+                    var g = await repo.GuideAsync(Ch("101"), now.AddHours(-2), now.AddHours(12));
+                    Assert.Seq(new[] { "Avant", "En cours", "Ensuite", "Ce soir" }, g.Select(p => p.Title), "fenêtre −2 h / +12 h");
+                    Assert.True(g[0].HasArchive && g[1].Archive == false && g[2].Archive == null, "has_archive des programmes passés");
+                    Assert.True(g[0].Desc.Length <= XmlTv.DescriptionMax && g[0].Desc.EndsWith("…"), "résumé raccourci");
+                    Assert.Equal(g[2].Start, g[1].Stop, "le programme en cours s'arrête au début du suivant");
+                    Assert.True(repo.CanReplay(Ch("101"), g[0]), "programme passé rejouable");
+                    var day = await repo.GuideAsync(Ch("101"), now.AddHours(-24), now.AddHours(18));
+                    Assert.Equal(1, Calls("get_simple_data_table:101"), "une seule requête : la réponse est gardée");
+                    Assert.True(day.Any(p => p.Title == "Hier soir"), "les dernières 24 h sont gardées (replay)");
+                    Assert.False(day.Any(p => p.Title.Contains("trois jours")), "le reste n'est pas gardé");
+
+                    // Une seule requête à la fois par chaîne
+                    var together = await Task.WhenAll(Enumerable.Range(0, 5).Select(_ => repo.GuideAsync(Ch("104"), now.AddHours(-2), now.AddHours(12))));
+                    Assert.Equal(1, Calls("get_simple_data_table:104"), "requête partagée");
+                    Assert.True(together.All(l => l.Count == 4), "même réponse pour tous");
+
+                    // Annulation : l'appel s'arrête tout de suite
+                    var watch = System.Diagnostics.Stopwatch.StartNew();
+                    using (var cts = new CancellationTokenSource(150))
+                    {
+                        bool cancelled = false;
+                        try { await repo.GuideAsync(Ch("105"), now, now.AddHours(1), cts.Token); }
+                        catch (OperationCanceledException) { cancelled = true; }
+                        Assert.True(cancelled && watch.ElapsedMilliseconds < 2500, "annulé (" + watch.ElapsedMilliseconds + " ms)");
+                    }
+                    bool before = false;
+                    try { await repo.GuideAsync(Ch("101"), now, now.AddHours(1), new CancellationToken(true)); }
+                    catch (OperationCanceledException) { before = true; }
+                    Assert.True(before, "déjà annulé");
+
+                    // Échec : liste vide, jamais d'erreur, et pas de nouvelle requête avant 2 min
+                    Assert.Equal(0, (await repo.GuideAsync(Ch("102"), now.AddHours(-2), now.AddHours(12))).Count, "échec : liste vide");
+                    Assert.Equal(0, (await repo.GuideAsync(Ch("102"), now.AddHours(-2), now.AddHours(12))).Count, "toujours vide");
+                    Assert.Equal(1, Calls("get_simple_data_table:102"), "nouvel essai plus tard seulement");
+
+                    // Serveur sans get_simple_data_table : le programme court sert
+                    Assert.Seq(new[] { "Court" }, (await repo.GuideAsync(Ch("103"), now.AddHours(-2), now.AddHours(12))).Select(p => p.Title), "repli");
+                    Assert.Equal(0, (await repo.GuideAsync(new LiveChannel("u:1", null, "M3U", null, "", null, 0), now, now.AddHours(1))).Count, "sans stream_id");
+
+                    // « Actualiser » : redemandé
+                    repo.RequestRefresh();
+                    Assert.Equal(4, (await repo.GuideAsync(Ch("101"), now.AddHours(-2), now.AddHours(12))).Count, "après « Actualiser »");
+                    Assert.Equal(2, Calls("get_simple_data_table:101"), "retéléchargé");
+                }
+                finally { Directory.Delete(dir, true); }
+            }
+        }
+
+        /// <summary>Guide en grille d'une playlist : le guide XMLTV en mémoire couvre −2 h / +12 h.</summary>
+        public static async Task TestGuidePlaylist()
+        {
+            var now = DateTimeOffset.UtcNow;
+            string Prog(string title, double fromH, double toH) =>
+                "<programme start=\"" + Stamp(now.AddHours(fromH)) + "\" stop=\"" + Stamp(now.AddHours(toH)) + "\" channel=\"TF1.fr\"><title>" + title + "</title></programme>";
+            var guide = "<?xml version=\"1.0\" encoding=\"UTF-8\"?><tv>" + Prog("Trop tôt", -3, -2.5) + Prog("Il y a 1 h 30", -1.5, -1) +
+                        Prog("En cours", -1, 0.5) + Prog("En double", -1, 0.25) + Prog("Ce soir", 11, 11.5) + Prog("Trop tard", 13, 14) + "</tv>";
+            using (var server = LocalServer.Start(async ctx =>
+            {
+                var path = ctx.Request.Url.AbsolutePath;
+                if (path == "/liste.m3u")
+                    await LocalServer.Send(ctx, "#EXTM3U\n#EXTINF:-1 tvg-id=\"tf1.FR\",TF1\nhttp://cdn.example/1.m3u8\n#EXTINF:-1,Sans guide\nhttp://cdn.example/2.m3u8\n");
+                else if (path == "/guide.xml") await LocalServer.Send(ctx, guide);
+                else await LocalServer.Send(ctx, "", 404);
+            }))
+            {
+                if (server == null) return;
+                var dir = TempDir();
+                try
+                {
+                    var repo = new Repository(Source.Playlist(server.Prefix + "liste.m3u", server.Prefix + "guide.xml"), dir);
+                    var channels = (await repo.LiveAsync()).Channels;
+                    var g = await repo.GuideAsync(channels[0], now.AddHours(-2), now.AddHours(12));
+                    Assert.Seq(new[] { "Il y a 1 h 30", "En cours", "Ce soir" }, g.Select(p => p.Title), "guide XMLTV de −2 h à +12 h");
+                    Assert.Equal(0, (await repo.GuideAsync(channels[1], now.AddHours(-2), now.AddHours(12))).Count, "chaîne sans tvg-id");
+                    Assert.Equal(0, (await repo.GuideAsync(channels[0], now, now.AddHours(-1))).Count, "fenêtre à l'envers");
+                    Assert.False(repo.CanReplay(channels[0], g[0]), "pas de replay pour une playlist");
+                    bool cancelled = false;
+                    try { await repo.GuideAsync(channels[0], now, now.AddHours(1), new CancellationToken(true)); }
+                    catch (OperationCanceledException) { cancelled = true; }
+                    Assert.True(cancelled, "annulé");
+                }
+                finally { Directory.Delete(dir, true); }
+            }
+        }
+
+        /// <summary>Démo : programmes fictifs sur toute la fenêtre, les mêmes que dans le lecteur.</summary>
+        public static async Task TestGuideDemo()
+        {
+            var repo = new Repository(Source.Demo, Path.GetTempPath());
+            var ch = (await repo.LiveAsync()).Channels[0];
+            var now = DateTimeOffset.UtcNow;
+            var g = await repo.GuideAsync(ch, now.AddHours(-2), now.AddHours(12));
+            Assert.True(g.Count > 0 && g[0].Start <= now.AddHours(-2) && g[g.Count - 1].Stop >= now.AddHours(12), "toute la fenêtre");
+            Assert.True(g.Zip(g.Skip(1), (a, b) => a.Stop <= b.Start).All(x => x), "triés, sans chevauchement");
+            Assert.Equal(Programme.NowNext(await repo.ProgrammesAsync(ch), now).Now?.Title, Programme.NowNext(g, now).Now?.Title, "comme dans le lecteur");
+            var wide = await repo.GuideAsync(ch, DateTimeOffset.MinValue, DateTimeOffset.MaxValue);
+            Assert.True(wide.Count > 0 && wide.Count < 2000, "fenêtre démesurée bornée : " + wide.Count);
+            Assert.False(repo.CanReplay(ch, g[0]), "pas de replay dans la démo");
+            Assert.Null(repo.ReplayItem(ch, g[0]), "pas d'adresse de replay");
+        }
+
+        /// <summary>Replay : programme rejouable, adresse timeshift à l'heure du serveur, jamais retenu par la bibliothèque.</summary>
+        public static async Task TestReplay()
+        {
+            var tf1 = new LiveChannel("live:101", "101", "FR| TF1 FHD", "http://logos.example/tf1.png", "10", "TF1.fr", 1, archiveDays: 7);
+            var noArchive = new LiveChannel("live:102", "102", "France 2", null, "10", null, 2);
+            var now = new DateTimeOffset(2026, 7, 1, 20, 30, 0, TimeSpan.Zero);
+            Programme P(double fromH, double toH, bool? archive = null) => new Programme(now.AddHours(fromH), now.AddHours(toH), "Film", null, archive);
+            var serverNow = DateTimeOffset.UtcNow;
+            var parisNow = ServerTime.BuiltinRules("Europe/Paris")(serverNow);
+            var reported = parisNow;
+            using (var server = LocalServer.Start(ctx => LocalServer.Send(ctx, AccountJson("Europe/Paris", serverNow, reported))))
+            {
+                if (server == null) return;
+                var dirs = new List<string>();
+                string Dir() { var d = TempDir(); dirs.Add(d); return d; }
+                try
+                {
+                    var source = Source.Xtream(new XtreamAccount(server.Prefix, "u", "p"));
+                    var dir = Dir();
+                    var repo = new Repository(source, dir);
+                    Assert.True(repo.CanReplay(tf1, P(-2, -1), now), "terminé, has_archive absent");
+                    Assert.True(repo.CanReplay(tf1, P(-2, -1, true), now), "terminé, enregistré");
+                    Assert.False(repo.CanReplay(tf1, P(-2, -1, false), now), "terminé, absent des archives");
+                    Assert.True(repo.CanReplay(tf1, P(-0.5, 0.5, false), now), "en cours : depuis le début");
+                    Assert.False(repo.CanReplay(tf1, P(0.5, 1.5), now), "à venir");
+                    Assert.True(repo.CanReplay(tf1, P(-7 * 24 + 1, -7 * 24 + 2), now), "dans la fenêtre d'archive");
+                    Assert.False(repo.CanReplay(tf1, P(-7 * 24 - 1, -7 * 24 + 1), now), "plus vieux que l'archive");
+                    Assert.False(repo.CanReplay(noArchive, P(-2, -1, true), now), "chaîne sans replay");
+                    Assert.False(repo.CanReplay(tf1, null, now), "pas de programme");
+                    Assert.False(new Repository(Source.Playlist("http://h.example/l.m3u", null), dir).CanReplay(tf1, P(-2, -1, true), now), "playlist");
+                    var utcNow = DateTimeOffset.UtcNow;
+                    Assert.True(repo.CanReplay(tf1, new Programme(utcNow.AddHours(-2), utcNow.AddHours(-1), "x")), "maintenant");
+
+                    // Compte vérifié : fuseau Europe/Paris, heure d'été comprise
+                    await repo.CheckAccountAsync();
+                    var summer = new Programme(new DateTimeOffset(2026, 7, 1, 18, 0, 0, TimeSpan.Zero), new DateTimeOffset(2026, 7, 1, 19, 0, 0, TimeSpan.Zero), "Le film", "Résumé", true);
+                    var item = repo.ReplayItem(tf1, summer);
+                    Assert.Equal(server.Prefix.TrimEnd('/') + "/timeshift/u/p/60/2026-07-01:20-00/101.ts", item.Url, "été : UTC+2");
+                    var winter = new Programme(new DateTimeOffset(2026, 1, 15, 19, 0, 30, TimeSpan.Zero), new DateTimeOffset(2026, 1, 15, 20, 30, 45, TimeSpan.Zero), "Le match");
+                    Assert.Equal(server.Prefix.TrimEnd('/') + "/timeshift/u/p/91/2026-01-15:20-00/101.ts", repo.ReplayItem(tf1, winter).Url, "hiver : UTC+1, durée arrondie au-dessus");
+                    Assert.False(item.IsLive, "pas du direct");
+                    Assert.True(item.IsReplay, "replay");
+                    Assert.Equal(ContentKind.Live, item.Ref.Kind);
+                    Assert.Equal("replay:101:" + summer.Start.ToUnixTimeSeconds(), item.Ref.Id, "identifiant distinct");
+                    Assert.Equal("Le film", item.Title);
+                    Assert.Equal("TF1 · " + Format.Hour(summer.Start) + "–" + Format.Hour(summer.Stop), item.Subtitle);
+                    Assert.Equal("http://logos.example/tf1.png", item.Artwork, "logo");
+                    Assert.Equal("live:101", item.ChannelId);
+                    Assert.True(ReferenceEquals(summer, item.Programme), "programme");
+                    Assert.True(item.With(30).IsReplay && item.With(30).StartAt == 30, "copie");
+                    Assert.Null(PlaybackResolver.Url(item.Ref, source), "jamais pris pour la chaîne");
+                    Assert.Null(repo.ReplayItem(tf1, null), "sans programme");
+
+                    // Jamais dans l'historique, les favoris ni les reprises
+                    var lib = new LibraryData();
+                    lib.AddHistory(item.Ref);
+                    Assert.Equal(0, lib.History.Count, "pas dans l'historique");
+                    Assert.Null(lib.LastLiveId, "pas la dernière chaîne");
+                    Assert.False(lib.SavePosition(item.Ref, 600, 3600, DateTimeOffset.UtcNow), "pas de reprise");
+                    Assert.Equal(0, lib.Positions.Count, "aucune position");
+                    Assert.False(lib.ToggleFavorite(item.Ref), "pas un favori");
+                    Assert.Equal(0, lib.Favorites.Count, "aucun favori");
+
+                    // Dépôt refait sans vérifier le compte (langue changée, démarrage hors ligne) : fuseau gardé
+                    var later = new Repository(source, dir);
+                    Assert.Null(later.Account, "compte pas encore vérifié");
+                    Assert.Equal(item.Url, later.ReplayItem(tf1, summer).Url, "fuseau gardé dans le cache");
+                    later.ClearCache();
+                    Assert.Equal(TimeSpan.Zero, new Repository(source, dir).ServerOffsetAt(summer.Start), "déconnexion : oublié");
+
+                    // Le serveur donne son heure en UTC malgré son fuseau : son heure fait foi
+                    reported = TimeSpan.Zero;
+                    var utcRepo = new Repository(source, Dir());
+                    await utcRepo.CheckAccountAsync();
+                    Assert.Equal(server.Prefix.TrimEnd('/') + "/timeshift/u/p/60/2026-07-01:18-00/101.ts", utcRepo.ReplayItem(tf1, summer).Url, "heure du serveur");
+                }
+                finally { foreach (var d in dirs) Directory.Delete(d, true); }
+            }
+        }
+
+        /// <summary>Fuseau du serveur : table intégrée (pour .NET Native, sans noms IANA) identique au système, heure d'été comprise.</summary>
+        public static void TestServerTime()
+        {
+            TimeSpan B(string zone, int y, int mo, int d, int h, int mi = 0, int s = 0) =>
+                ServerTime.BuiltinRules(zone)(new DateTimeOffset(y, mo, d, h, mi, s, TimeSpan.Zero));
+            Assert.Equal(TimeSpan.FromHours(1), B("Europe/Paris", 2026, 1, 15, 12), "Paris, hiver");
+            Assert.Equal(TimeSpan.FromHours(2), B("Europe/Paris", 2026, 7, 15, 12), "Paris, été");
+            Assert.Equal(TimeSpan.FromHours(1), B("europe/paris", 2026, 3, 29, 0, 59, 59), "juste avant l'heure d'été");
+            Assert.Equal(TimeSpan.FromHours(2), B("Europe/Paris", 2026, 3, 29, 1), "heure d'été");
+            Assert.Equal(TimeSpan.FromHours(2), B("Europe/Paris", 2026, 10, 25, 0, 59, 59), "juste avant l'heure d'hiver");
+            Assert.Equal(TimeSpan.FromHours(1), B("Europe/Paris", 2026, 10, 25, 1), "heure d'hiver");
+            Assert.Equal(TimeSpan.FromHours(-5), B("America/New_York", 2026, 3, 8, 6, 59, 59), "New York, hiver");
+            Assert.Equal(TimeSpan.FromHours(-4), B("America/New_York", 2026, 3, 8, 7), "New York, été");
+            Assert.Equal(TimeSpan.FromHours(-4), B("America/New_York", 2026, 11, 1, 5, 59, 59), "New York, fin de l'été");
+            Assert.Equal(TimeSpan.FromHours(-5), B("America/New_York", 2026, 11, 1, 6), "New York, heure d'hiver");
+            Assert.Equal(new TimeSpan(5, 30, 0), B("Asia/Kolkata", 2026, 7, 15, 12), "Inde");
+            Assert.Equal(TimeSpan.FromHours(3), B("Etc/GMT-3", 2026, 7, 15, 12), "Etc/GMT-3 : UTC+3");
+            Assert.Equal(TimeSpan.FromHours(-5), B("Etc/GMT+5", 2026, 7, 15, 12), "Etc/GMT+5 : UTC−5");
+            Assert.Equal(TimeSpan.FromHours(2), B("UTC+02:00", 2026, 7, 15, 12), "UTC+02:00");
+            Assert.Equal(new TimeSpan(-3, -30, 0), B("GMT-3:30", 2026, 7, 15, 12), "GMT-3:30");
+            Assert.Null(ServerTime.BuiltinRules("Mars/Olympus"), "fuseau inconnu");
+            // La table donne les mêmes décalages que la base IANA du système (tzdata, sous Linux et macOS), sur un an à
+            // partir de décembre 2026 (tzdata 2026e). Sous Windows, .NET passe par les fuseaux Windows (un seul pour
+            // plusieurs noms IANA, règles mises à jour à leur rythme) : pas de comparaison
+            var wrong = new List<string>();
+            int compared = 0;
+            bool tzdata = !System.Runtime.InteropServices.RuntimeInformation.IsOSPlatform(System.Runtime.InteropServices.OSPlatform.Windows);
+            foreach (var zone in tzdata ? ServerTime.TableZones : Enumerable.Empty<string>())
+            {
+                TimeZoneInfo tz;
+                try { tz = TimeZoneInfo.FindSystemTimeZoneById(zone); }
+                catch (Exception) { continue; }
+                var rules = ServerTime.BuiltinRules(zone);
+                for (int m = 0; m < 12; m++)
+                {
+                    var at = new DateTimeOffset(2026, 12, 15, 12, 0, 0, TimeSpan.Zero).AddMonths(m);
+                    compared++;
+                    if (tz.GetUtcOffset(at) != rules(at)) wrong.Add(zone + " " + at.ToString("yyyy-MM") + " : " + tz.GetUtcOffset(at) + " ≠ " + rules(at));
+                }
+            }
+            Assert.True(wrong.Count == 0, compared + " comparaisons, différences : " + string.Join(" ; ", wrong.Take(12)));
+            // Le nom donne l'heure d'été, mais l'heure envoyée par le serveur fait foi si elle le contredit
+            var winter = new DateTimeOffset(2026, 1, 15, 12, 0, 0, TimeSpan.Zero);
+            var summer = new DateTimeOffset(2026, 7, 15, 12, 0, 0, TimeSpan.Zero);
+            Assert.Equal(TimeSpan.FromHours(2), ServerTime.Offset("Europe/Paris", TimeSpan.FromHours(1), winter, summer), "heure d'été d'après le nom");
+            Assert.Equal(TimeSpan.Zero, ServerTime.Offset("Europe/Paris", TimeSpan.Zero, winter, summer), "heure du serveur");
+            Assert.Equal(TimeSpan.FromHours(3), ServerTime.Offset("Mars/Olympus", TimeSpan.FromHours(3), winter, summer), "nom inconnu");
+            Assert.Equal(TimeSpan.FromHours(-4), ServerTime.Offset("US/Eastern", null, null, summer), "nom seul");
+            Assert.Equal(TimeSpan.Zero, ServerTime.Offset(null, null, null, summer), "rien de connu : UTC");
+            // Heure locale envoyée par le serveur (time_now)
+            var t = DateTimeOffset.FromUnixTimeSeconds(1760000000);
+            Assert.Equal((TimeSpan?)TimeSpan.FromHours(2), XtreamParse.ReportedOffset("2025-10-09 10:53:20", t), "Paris");
+            Assert.Equal((TimeSpan?)TimeSpan.FromHours(2), XtreamParse.ReportedOffset("2025-10-09 10:53:23", t), "à quelques secondes près");
+            Assert.Equal((TimeSpan?)new TimeSpan(-3, -30, 0), XtreamParse.ReportedOffset("2025-10-09 05:23:20", t), "Terre-Neuve");
+            Assert.Null(XtreamParse.ReportedOffset("2025-10-10 12:53:20", t), "écart impossible");
+            Assert.Null(XtreamParse.ReportedOffset("hier", t), "illisible");
+            var info = XtreamParse.Account("{\"user_info\":{\"auth\":1},\"server_info\":{\"timezone\":\"Europe/Paris\",\"timestamp_now\":1760000000,\"time_now\":\"2025-10-09 10:53:20\"}}");
+            Assert.Equal((TimeSpan?)TimeSpan.FromHours(2), info.ServerOffset, "décalage du serveur");
+            Assert.Equal((DateTimeOffset?)t, info.ServerNow, "heure du serveur");
+            Assert.Equal(TimeSpan.FromHours(1), info.OffsetAt(winter), "hiver");
+            var fixture = XtreamParse.Account(Fixture("account.json"));
+            Assert.Null(fixture.ServerOffset, "sans time_now");
+            Assert.Equal(TimeSpan.FromHours(2), fixture.OffsetAt(summer), "nom seul (fichier d'exemple)");
+        }
+
+        /// <summary>Favoris réordonnés parmi ceux du même genre ; l'ordre est enregistré.</summary>
+        public static void TestMoveFavorite()
+        {
+            var lib = new LibraryData();
+            foreach (var (id, kind) in new[] { ("live:1", ContentKind.Live), ("vod:5", ContentKind.Movie), ("live:2", ContentKind.Live),
+                                               ("ser:3", ContentKind.Series), ("live:4", ContentKind.Live) })
+                lib.ToggleFavorite(new ContentRef { Id = id, Kind = kind, Name = id });
+            IEnumerable<string> Live() => lib.FavoritesOf(ContentKind.Live).Select(f => f.Id);
+            Assert.True(lib.MoveFavorite("live:2", -1), "monte");
+            Assert.Seq(new[] { "live:2", "vod:5", "live:1", "ser:3", "live:4" }, lib.Favorites.Select(f => f.Id), "les autres genres gardent leur place");
+            Assert.False(lib.MoveFavorite("live:2", -1), "déjà en tête");
+            Assert.False(lib.MoveFavorite("vod:5", 1), "seul film");
+            Assert.False(lib.MoveFavorite("live:9", 1), "inconnu");
+            Assert.False(lib.MoveFavorite("live:1", 0), "delta nul");
+            Assert.False(lib.MoveFavorite(null, 1), "sans identifiant");
+            Assert.True(lib.MoveFavorite("live:2", 10), "jusqu'au bout");
+            Assert.Seq(new[] { "live:1", "live:4", "live:2" }, Live(), "en bas");
+            Assert.False(lib.MoveFavorite("live:2", 1), "déjà en bas");
+            // Chaîne masquée ou disparue : elle garde sa place sans retenir le déplacement
+            Assert.True(lib.MoveFavorite("live:2", -1, r => r.Id != "live:4"), "passe la chaîne visible");
+            Assert.Seq(new[] { "live:2", "live:4", "live:1" }, Live(), "la chaîne masquée garde sa place");
+            Assert.True(new[] { "live:1", "live:2", "live:4", "vod:5", "ser:3" }.All(lib.IsFavorite), "toujours favoris");
+            var again = LibraryData.FromJson(lib.ToJson());
+            Assert.Seq(lib.Favorites.Select(f => f.Id), again.Favorites.Select(f => f.Id), "ordre enregistré");
+        }
+
+        /// <summary>Code parental : jamais en clair (PBKDF2-HMAC-SHA256 salé), vérifié en temps constant.</summary>
+        public static void TestParentalPin()
+        {
+            foreach (var good in new[] { "0000", "1234", "9876" }) Assert.True(ParentalPin.IsValid(good), good);
+            foreach (var bad in new[] { "123", "12345", "12a4", " 123", "123 ", "１２３４", "", null }) Assert.False(ParentalPin.IsValid(bad), "« " + bad + " »");
+            var salt = ParentalPin.NewSalt();
+            var other = ParentalPin.NewSalt();
+            Assert.True(salt != other && Convert.FromBase64String(salt).Length == 16, "sel aléatoire");
+            var hash = ParentalPin.Hash("1234", salt);
+            Assert.Equal(32, Convert.FromBase64String(hash).Length, "empreinte de 32 octets");
+            Assert.Equal(hash, ParentalPin.Hash("1234", salt), "toujours la même");
+            Assert.True(hash != ParentalPin.Hash("1235", salt) && hash != ParentalPin.Hash("1234", other), "dépend du code et du sel");
+            Assert.False(hash.Contains("1234"), "pas en clair");
+            Assert.True(ParentalPin.Verify("1234", salt, hash), "bon code");
+            Assert.False(ParentalPin.Verify("4321", salt, hash), "mauvais code");
+            Assert.False(ParentalPin.Verify("1234", other, hash), "autre sel");
+            Assert.False(ParentalPin.Verify("1234", salt, hash.Substring(1)), "empreinte abîmée");
+            Assert.False(ParentalPin.Verify("12345", salt, hash) || ParentalPin.Verify(null, salt, hash) || ParentalPin.Verify("1234", "", hash)
+                         || ParentalPin.Verify("1234", salt, null), "entrées invalides");
+            // Même calcul que le PBKDF2 de .NET
+            var expected = System.Security.Cryptography.Rfc2898DeriveBytes.Pbkdf2("1234", Encoding.UTF8.GetBytes(salt), ParentalPin.Iterations,
+                                                                                  System.Security.Cryptography.HashAlgorithmName.SHA256, 32);
+            Assert.Equal(Convert.ToBase64String(expected), hash, "PBKDF2-HMAC-SHA256");
+            var one = System.Security.Cryptography.Rfc2898DeriveBytes.Pbkdf2(Encoding.UTF8.GetBytes("passwd"), Encoding.UTF8.GetBytes("salt"), 1,
+                                                                             System.Security.Cryptography.HashAlgorithmName.SHA256, 32);
+            Assert.Equal(Convert.ToBase64String(one), Convert.ToBase64String(ParentalPin.Pbkdf2(Encoding.UTF8.GetBytes("passwd"), Encoding.UTF8.GetBytes("salt"), 1)), "un tour");
+        }
+
+        /// <summary>Catégories masquées : texte simple, un identifiant (genre compris) par ligne.</summary>
+        public static void TestHiddenCategories()
+        {
+            Assert.Equal(0, HiddenCategories.Parse(null).Count, "rien");
+            Assert.Equal(0, HiddenCategories.Parse("").Count, "vide");
+            var set = HiddenCategories.Parse("live:10\r\nvod:Sports\n\nlive:10\n");
+            Assert.Seq(new[] { "live:10", "vod:Sports" }, set.OrderBy(x => x, StringComparer.Ordinal), "lignes lues");
+            Assert.Equal("live:10\nvod:Sports", HiddenCategories.Format(new[] { "vod:Sports", "live:10", "live:10", "", null, "deux\nlignes" }), "texte enregistré");
+            Assert.Equal("", HiddenCategories.Format(null), "rien à enregistrer");
+            var sports = HiddenCategories.Key(ContentKind.Live, "Sports");
+            Assert.Equal("live:Sports", sports);
+            Assert.True(sports != HiddenCategories.Key(ContentKind.Movie, "Sports") && HiddenCategories.Key(ContentKind.Movie, "Sports") != HiddenCategories.Key(ContentKind.Series, "Sports"),
+                        "même nom, genres différents");
+            var others = HiddenCategories.Key(ContentKind.Live, "");
+            Assert.Equal("live:", others, "« Autres »");
+            var round = HiddenCategories.Parse(HiddenCategories.Format(new[] { sports, others, HiddenCategories.Key(ContentKind.Episode, "7") }));
+            Assert.True(round.SetEquals(new[] { "live:Sports", "live:", "series:7" }), "aller-retour");
         }
     }
 

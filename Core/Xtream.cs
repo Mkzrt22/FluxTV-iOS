@@ -106,7 +106,10 @@ namespace FluxTV.Core
         public string EpisodeUrl(string episodeId, string ext) =>
             $"{Server}/series/{Enc(Username)}/{Enc(Password)}/{episodeId}.{(string.IsNullOrEmpty(ext) ? "mkv" : ext)}";
 
-        /// <summary>Replay d'un programme passé. L'heure s'exprime dans le fuseau DU SERVEUR.</summary>
+        /// <summary>
+        /// Replay d'un programme passé (ou commencé). L'heure de début s'exprime dans le fuseau DU SERVEUR, à la
+        /// minute : <paramref name="serverOffset"/> est son décalage à ce moment-là (voir <see cref="AccountInfo.OffsetAt"/>).
+        /// </summary>
         public string TimeshiftUrl(string streamId, DateTimeOffset start, int minutes, TimeSpan serverOffset) =>
             $"{Server}/timeshift/{Enc(Username)}/{Enc(Password)}/{Math.Max(1, minutes)}/" +
             $"{start.ToOffset(serverOffset).ToString("yyyy-MM-dd:HH-mm", CultureInfo.InvariantCulture)}/{streamId}.ts";
@@ -125,9 +128,20 @@ namespace FluxTV.Core
         public int? MaxConnections;
         public int? ActiveConnections;
         public List<string> AllowedFormats = new List<string>();
+        /// <summary>Fuseau du serveur (« Europe/Paris »), d'après server_info.timezone.</summary>
         public string ServerTimeZone;
+        /// <summary>Heure du serveur à la vérification (server_info.timestamp_now).</summary>
+        public DateTimeOffset? ServerNow;
+        /// <summary>
+        /// Décalage de l'heure locale du serveur à la vérification (server_info.time_now moins timestamp_now, au quart
+        /// d'heure près) : null s'il ne les donne pas.
+        /// </summary>
+        public TimeSpan? ServerOffset;
 
         public bool IsActive => Authenticated && (Status == null || Status.Equals("active", StringComparison.OrdinalIgnoreCase));
+
+        /// <summary>Décalage horaire du serveur à ce moment (heure d'été comprise) : voir <see cref="ServerTime.Offset"/>.</summary>
+        public TimeSpan OffsetAt(DateTimeOffset at) => ServerTime.Offset(ServerTimeZone, ServerOffset, ServerNow, at);
 
         /// <summary>Jours restants (null = illimité).</summary>
         public int? DaysLeft(DateTimeOffset now)
@@ -148,6 +162,183 @@ namespace FluxTV.Core
         }
     }
 
+    /// <summary>
+    /// Fuseau horaire d'un serveur Xtream : ses adresses de replay donnent l'heure de début dans CE fuseau, heure
+    /// d'été comprise. Le nom annoncé (« Europe/Paris ») est lu avec les fuseaux du système s'il les connaît (noms
+    /// IANA sur .NET récent, noms Windows partout), sinon avec une table des fuseaux courants (décalage standard,
+    /// heure d'été européenne ou nord-américaine) : .NET Native, sur la Xbox, ne connaît pas les noms IANA.
+    /// </summary>
+    public static class ServerTime
+    {
+        enum Summer { None, Europe, NorthAmerica }
+
+        static readonly TimeSpan Hour = TimeSpan.FromHours(1);
+
+        /// <summary>Fuseaux courants des serveurs : décalage standard (minutes) et règle d'heure d'été.</summary>
+        static readonly Dictionary<string, (int Minutes, Summer Rule)> Table = BuildTable(
+            (0, Summer.Europe, "Europe/London Europe/Dublin Europe/Lisbon Europe/Belfast Europe/Guernsey Europe/Isle_of_Man Europe/Jersey " +
+                               "Atlantic/Canary Atlantic/Madeira Atlantic/Faroe Atlantic/Faeroe GB Eire Portugal WET"),
+            (60, Summer.Europe, "Europe/Paris Europe/Berlin Europe/Madrid Europe/Rome Europe/Amsterdam Europe/Brussels Europe/Vienna " +
+                                "Europe/Zurich Europe/Stockholm Europe/Oslo Europe/Copenhagen Europe/Prague Europe/Warsaw Europe/Budapest " +
+                                "Europe/Belgrade Europe/Zagreb Europe/Ljubljana Europe/Bratislava Europe/Luxembourg Europe/Monaco " +
+                                "Europe/Malta Europe/Andorra Europe/Tirane Europe/Sarajevo Europe/Skopje Europe/Podgorica Europe/Gibraltar " +
+                                "Europe/Vaduz Europe/San_Marino Europe/Vatican Europe/Busingen Africa/Ceuta Arctic/Longyearbyen Poland CET MET"),
+            (120, Summer.Europe, "Europe/Athens Europe/Helsinki Europe/Kiev Europe/Kyiv Europe/Bucharest Europe/Sofia Europe/Riga " +
+                                 "Europe/Tallinn Europe/Vilnius Europe/Chisinau Europe/Mariehamn Europe/Uzhgorod Europe/Zaporozhye " +
+                                 "Europe/Nicosia Asia/Nicosia Asia/Famagusta EET"),
+            (-210, Summer.NorthAmerica, "America/St_Johns Canada/Newfoundland"),
+            (-240, Summer.NorthAmerica, "America/Halifax Atlantic/Bermuda Canada/Atlantic"),
+            (-300, Summer.NorthAmerica, "America/New_York America/Detroit America/Toronto America/Montreal America/Nassau America/Indianapolis " +
+                                        "America/Indiana/Indianapolis America/Kentucky/Louisville US/Eastern Canada/Eastern EST5EDT"),
+            (-360, Summer.NorthAmerica, "America/Chicago America/Indiana/Knox US/Central CST6CDT"),
+            (-420, Summer.NorthAmerica, "America/Denver America/Boise US/Mountain MST7MDT"),
+            (-480, Summer.NorthAmerica, "America/Los_Angeles America/Tijuana US/Pacific PST8PDT"),
+            (-540, Summer.NorthAmerica, "America/Anchorage US/Alaska"),
+            // Manitoba, Alberta et Colombie-Britannique : heure d'été toute l'année depuis le 1er novembre 2026 (tzdata 2026e)
+            (-300, Summer.None, "America/Winnipeg Canada/Central"),
+            (-360, Summer.None, "America/Edmonton Canada/Mountain"),
+            (-420, Summer.None, "America/Vancouver Canada/Pacific"),
+            // Maroc : UTC toute l'année (tzdata 2026e)
+            (0, Summer.None, "UTC GMT UT UCT Z Zulu Universal Greenwich GMT0 Etc/UTC Etc/GMT Etc/UCT Etc/Universal Etc/Zulu Etc/GMT0 " +
+                             "Etc/Greenwich Africa/Abidjan Africa/Accra Africa/Dakar Atlantic/Reykjavik Iceland Africa/Casablanca"),
+            (60, Summer.None, "Africa/Lagos Africa/Algiers Africa/Tunis Africa/Kinshasa Africa/Douala"),
+            (120, Summer.None, "Africa/Johannesburg Africa/Tripoli Africa/Khartoum Africa/Maputo Europe/Kaliningrad"),
+            (180, Summer.None, "Europe/Istanbul Asia/Istanbul Turkey Europe/Moscow Europe/Minsk Europe/Simferopol Asia/Riyadh Asia/Baghdad " +
+                               "Asia/Qatar Asia/Kuwait Asia/Bahrain Asia/Aden Asia/Amman Asia/Damascus Africa/Nairobi Africa/Addis_Ababa"),
+            (210, Summer.None, "Asia/Tehran Iran"),
+            (240, Summer.None, "Asia/Dubai Asia/Muscat Asia/Baku Asia/Tbilisi Asia/Yerevan Europe/Samara Indian/Mauritius"),
+            (300, Summer.None, "Asia/Karachi Asia/Tashkent Asia/Yekaterinburg Indian/Maldives"),
+            (330, Summer.None, "Asia/Kolkata Asia/Calcutta Asia/Colombo"),
+            (345, Summer.None, "Asia/Kathmandu Asia/Katmandu"),
+            (360, Summer.None, "Asia/Dhaka"),
+            (420, Summer.None, "Asia/Bangkok Asia/Jakarta Asia/Ho_Chi_Minh Asia/Saigon"),
+            (480, Summer.None, "Asia/Shanghai Asia/Hong_Kong Asia/Singapore Asia/Kuala_Lumpur Asia/Manila Asia/Taipei Australia/Perth PRC"),
+            (540, Summer.None, "Asia/Tokyo Asia/Seoul Japan"),
+            (-180, Summer.None, "America/Sao_Paulo America/Argentina/Buenos_Aires America/Buenos_Aires America/Montevideo"),
+            (-240, Summer.None, "America/Caracas America/Puerto_Rico America/Santo_Domingo America/La_Paz"),
+            (-300, Summer.None, "America/Bogota America/Lima America/Panama America/Jamaica America/Cancun"),
+            (-360, Summer.None, "America/Mexico_City America/Regina America/Guatemala America/Costa_Rica"),
+            (-420, Summer.None, "America/Phoenix"),
+            (-600, Summer.None, "Pacific/Honolulu US/Hawaii"));
+
+        /// <summary>Noms connus de la table (essais : comparée aux fuseaux du système).</summary>
+        internal static IEnumerable<string> TableZones => Table.Keys;
+
+        static Dictionary<string, (int, Summer)> BuildTable(params (int Minutes, Summer Rule, string Names)[] groups)
+        {
+            var table = new Dictionary<string, (int, Summer)>(StringComparer.OrdinalIgnoreCase);
+            foreach (var g in groups)
+                foreach (var name in g.Names.Split(' '))
+                    table[name] = (g.Minutes, g.Rule);
+            return table;
+        }
+
+        /// <summary>« UTC+2 », « GMT-03:30 », « +01:00 » ; « Etc/GMT-3 » à la manière POSIX (signe inversé : UTC+3).</summary>
+        static readonly Regex FixedName = new Regex(@"^(Etc/)?(?:UTC|GMT|UT)?\s*([+-])(\d{1,2})(?::?(\d{2}))?$",
+                                                    RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+
+        static readonly Dictionary<string, Func<DateTimeOffset, TimeSpan>> known =
+            new Dictionary<string, Func<DateTimeOffset, TimeSpan>>(StringComparer.OrdinalIgnoreCase);
+
+        /// <summary>
+        /// Décalage du serveur au moment <paramref name="at"/>. Le fuseau nommé donne l'heure d'été ; mais si le
+        /// serveur a envoyé son heure (<paramref name="reported"/>, mesurée à <paramref name="reportedAt"/>) et
+        /// qu'elle contredit ce nom, c'est elle qui fait foi (c'est avec elle qu'il lit l'heure des replays). Rien
+        /// de connu : UTC.
+        /// </summary>
+        public static TimeSpan Offset(string zone, TimeSpan? reported, DateTimeOffset? reportedAt, DateTimeOffset at)
+        {
+            var rules = Rules(zone);
+            if (rules != null && (reported == null || reportedAt == null || SafeOffset(rules, reportedAt.Value) == reported.Value))
+                return SafeOffset(rules, at);
+            return reported ?? TimeSpan.Zero;
+        }
+
+        static TimeSpan SafeOffset(Func<DateTimeOffset, TimeSpan> rules, DateTimeOffset at)
+        {
+            try { return rules(at); }
+            catch (ArgumentException) { return TimeSpan.Zero; }
+        }
+
+        /// <summary>Règles d'un fuseau : celles du système d'abord, puis la table, puis un décalage fixe écrit dans le nom.</summary>
+        static Func<DateTimeOffset, TimeSpan> Rules(string zone)
+        {
+            zone = zone?.Trim();
+            if (string.IsNullOrEmpty(zone)) return null;
+            lock (known)
+                if (known.TryGetValue(zone, out var found)) return found;
+            var rules = SystemRules(zone) ?? BuiltinRules(zone);
+            lock (known) known[zone] = rules;
+            return rules;
+        }
+
+        static Func<DateTimeOffset, TimeSpan> SystemRules(string zone)
+        {
+            try
+            {
+                var tz = TimeZoneInfo.FindSystemTimeZoneById(zone);
+                return at => tz.GetUtcOffset(at);
+            }
+            // Nom inconnu du système (TimeZoneNotFoundException…), données illisibles, accès refusé
+            catch (Exception) { return null; }
+        }
+
+        /// <summary>Règles de la table ou du nom seulement (sans le système) ; null si le nom n'y est pas.</summary>
+        internal static Func<DateTimeOffset, TimeSpan> BuiltinRules(string zone)
+        {
+            zone = zone?.Trim();
+            if (string.IsNullOrEmpty(zone)) return null;
+            if (Table.TryGetValue(zone, out var z))
+            {
+                var standard = TimeSpan.FromMinutes(z.Minutes);
+                switch (z.Rule)
+                {
+                    case Summer.Europe: return at => standard + (EuropeanSummer(at) ? Hour : TimeSpan.Zero);
+                    case Summer.NorthAmerica: return at => standard + (AmericanSummer(at, standard) ? Hour : TimeSpan.Zero);
+                    default: return at => standard;
+                }
+            }
+            var m = FixedName.Match(zone);
+            if (!m.Success) return null;
+            int h = int.Parse(m.Groups[3].Value, CultureInfo.InvariantCulture);
+            int min = m.Groups[4].Success ? int.Parse(m.Groups[4].Value, CultureInfo.InvariantCulture) : 0;
+            if (h > 14 || min >= 60) return null;
+            var offset = new TimeSpan(h, min, 0);
+            bool negative = m.Groups[2].Value == "-";
+            if (m.Groups[1].Success) negative = !negative;
+            if (negative) offset = offset.Negate();
+            return at => offset;
+        }
+
+        /// <summary>Heure d'été européenne : du dernier dimanche de mars au dernier dimanche d'octobre, à 1 h UTC.</summary>
+        static bool EuropeanSummer(DateTimeOffset at)
+        {
+            var utc = at.UtcDateTime;
+            return utc >= LastSunday(utc.Year, 3).AddHours(1) && utc < LastSunday(utc.Year, 10).AddHours(1);
+        }
+
+        /// <summary>Heure d'été nord-américaine : du 2e dimanche de mars au 1er dimanche de novembre, à 2 h (heure locale).</summary>
+        static bool AmericanSummer(DateTimeOffset at, TimeSpan standard)
+        {
+            var utc = at.UtcDateTime;
+            var start = NthSunday(utc.Year, 3, 2).AddHours(2) - standard;
+            var end = NthSunday(utc.Year, 11, 1).AddHours(2) - standard - Hour;
+            return utc >= start && utc < end;
+        }
+
+        static DateTime LastSunday(int year, int month)
+        {
+            var d = new DateTime(year, month, DateTime.DaysInMonth(year, month), 0, 0, 0, DateTimeKind.Utc);
+            return d.AddDays(-(int)d.DayOfWeek);
+        }
+
+        static DateTime NthSunday(int year, int month, int n)
+        {
+            var d = new DateTime(year, month, 1, 0, 0, 0, DateTimeKind.Utc);
+            return d.AddDays(((7 - (int)d.DayOfWeek) % 7) + 7 * (n - 1));
+        }
+    }
+
     /// <summary>Analyse des réponses player_api.php (fonctions pures : testées sans réseau).</summary>
     public static class XtreamParse
     {
@@ -156,6 +347,8 @@ namespace FluxTV.Core
             var root = Json.ParseObject(json);
             var ui = root?.Obj("user_info");
             if (ui == null) throw new FluxException(FluxError.UnexpectedResponse);
+            var si = root.Obj("server_info");
+            var serverNow = si?.UnixDate("timestamp_now");
             return new AccountInfo
             {
                 Authenticated = ui.Flag("auth"),
@@ -165,8 +358,25 @@ namespace FluxTV.Core
                 MaxConnections = ui.Int("max_connections"),
                 ActiveConnections = ui.Int("active_cons"),
                 AllowedFormats = (ui.Arr("allowed_output_formats") ?? new List<object>()).OfType<string>().ToList(),
-                ServerTimeZone = root.Obj("server_info")?.Str("timezone"),
+                ServerTimeZone = si?.Str("timezone"),
+                ServerNow = serverNow,
+                ServerOffset = ReportedOffset(si?.Str("time_now"), serverNow),
             };
+        }
+
+        /// <summary>
+        /// Décalage de l'heure locale du serveur (« 2025-10-09 10:53:20 ») sur son heure UTC du même instant,
+        /// arrondi au quart d'heure ; null s'il manque l'une des deux ou si l'écart n'est pas un décalage possible.
+        /// </summary>
+        internal static TimeSpan? ReportedOffset(string localNow, DateTimeOffset? utcNow)
+        {
+            if (localNow == null || utcNow == null) return null;
+            if (!DateTime.TryParseExact(localNow.Trim(), new[] { "yyyy-MM-dd HH:mm:ss", "yyyy-MM-dd HH:mm", "yyyy-MM-dd'T'HH:mm:ss" },
+                                        CultureInfo.InvariantCulture, DateTimeStyles.None, out var local))
+                return null;
+            var quarters = Math.Round((local - utcNow.Value.UtcDateTime).TotalMinutes / 15);
+            if (Math.Abs(quarters) > 14 * 4) return null;
+            return TimeSpan.FromMinutes(quarters * 15);
         }
 
         // Listes : lues élément par élément. Les versions « Stream » lisent un fichier du cache en flux et
@@ -379,25 +589,35 @@ namespace FluxTV.Core
             };
         }
 
-        /// <summary>get_short_epg / get_simple_data_table : titres et descriptions en base64.</summary>
-        public static List<Programme> EpgListings(string json)
+        /// <summary>
+        /// get_short_epg / get_simple_data_table : titres et descriptions en base64. Heures en secondes Unix (UTC) :
+        /// le fuseau du serveur n'y entre pas. « has_archive » (programmes passés enregistrés) est gardé tel quel, ou
+        /// null s'il manque (voir <see cref="Programme.Archive"/>).
+        /// </summary>
+        public static List<Programme> EpgListings(string json) => EpgListings(json, out _, out _);
+
+        /// <param name="readable">Réponse JSON (sinon : page d'erreur, réponse coupée).</param>
+        /// <param name="listed">La réponse a bien une liste « epg_listings » (même vide) : l'action est connue du serveur.</param>
+        internal static List<Programme> EpgListings(string json, out bool readable, out bool listed)
         {
-            var root = Json.ParseObject(json);
+            var parsed = Json.Parse(json);
+            var root = parsed as Dictionary<string, object>;
+            readable = parsed is Dictionary<string, object> || parsed is List<object>;
+            listed = root != null && root.ContainsKey("epg_listings");
             var arr = root?.Arr("epg_listings");
             var list = new List<Programme>();
             if (arr == null) return list;
             foreach (var item in arr)
             {
                 if (!(item is Dictionary<string, object> o)) continue;
-                var st = o.Long("start_timestamp");
-                var en = o.Long("stop_timestamp");
+                var st = o.UnixDate("start_timestamp");
+                var en = o.UnixDate("stop_timestamp") ?? o.UnixDate("end_timestamp");
                 if (st == null || en == null || en <= st) continue;
                 var title = Base64(o.Str("title")).Trim();
                 if (title.Length == 0) continue;
                 var desc = Base64(o.Str("description")).Trim();
-                list.Add(new Programme(
-                    DateTimeOffset.FromUnixTimeSeconds(st.Value), DateTimeOffset.FromUnixTimeSeconds(en.Value),
-                    title, desc.Length == 0 ? null : desc, o.Flag("has_archive")));
+                bool? archive = o.Str("has_archive") == null ? (bool?)null : o.Flag("has_archive");
+                list.Add(new Programme(st.Value, en.Value, title, desc.Length == 0 ? null : desc, archive));
             }
             var seen = new HashSet<DateTimeOffset>();
             return list.OrderBy(p => p.Start).Where(p => seen.Add(p.Start)).ToList();

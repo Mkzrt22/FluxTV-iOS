@@ -14,3 +14,5 @@ livraison/
 # Certificat de signature (clé privée) : jamais sur GitHub (secrets XBOX_PFX_BASE64 / XBOX_PFX_PASSWORD)
 Signature/
 *.pfx
+# Contrôle de compilation hors Windows : fichiers générés et téléchargés
+Outils/verification/.cache/

@@ -1,5 +1,6 @@
 # Paquet pour le Microsoft Store : .msixupload (paquet groupé x64, non signé : le Store le signe
-# lui-même). Il ne contient aucun compte : c'est la version publique. Résultat : build\store.
+# lui-même), avec ses symboles (.appxsym : plantages lisibles dans l'Espace partenaires). Il ne contient
+# aucun compte : c'est la version publique. Résultat : build\store.
 $ErrorActionPreference = 'Stop'
 Set-Location (Split-Path $PSScriptRoot -Parent)
 New-Item -ItemType Directory -Force build\store | Out-Null
@@ -8,6 +9,7 @@ msbuild FluxTV.Xbox.csproj /restore /m /nologo /verbosity:minimal `
   /p:Configuration=Release /p:Platform=x64 `
   /p:AppxBundle=Always /p:AppxBundlePlatforms=x64 /p:UapAppxPackageBuildMode=StoreUpload `
   /p:AppxPackageSigningEnabled=false /p:GenerateAppxPackageOnBuild=true `
+  /p:AppxSymbolPackageEnabled=true `
   /p:AppxPackageDir=build\StorePackages\ `
   "/flp:logfile=build\store.log;verbosity=normal"
 if ($LASTEXITCODE -ne 0) { throw "La compilation pour le Store a échoué" }
@@ -22,6 +24,8 @@ $zip = [System.IO.Compression.ZipFile]::OpenRead($upload.FullName)
 $contenu = $zip.Entries | ForEach-Object { $_.FullName }
 $zip.Dispose()
 $infos = @("Paquet : $($upload.Name) ($([math]::Round($upload.Length / 1MB, 1)) Mo)", "Contenu : $($contenu -join ', ')")
+$symboles = @($contenu | Where-Object { $_ -match '\.(appxsym|msixsym)$' })
+$infos += "Symboles : $(if ($symboles.Count -gt 0) { $symboles -join ', ' } else { 'aucun (anomalie : plantages illisibles dans l''Espace partenaires)' })"
 $bundle = Get-ChildItem build\StorePackages -Recurse -Include *.msixbundle | Select-Object -First 1
 if ($bundle) {
   $zip = [System.IO.Compression.ZipFile]::OpenRead($bundle.FullName)

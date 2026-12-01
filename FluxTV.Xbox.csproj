@@ -89,6 +89,7 @@
     <Content Include="Assets\*.png" />
     <Content Include="Assets\*.jpg" />
     <Content Include="Assets\Demo\*.png" />
+    <Content Include="Assets\Demo\*.mp4" />
     <Content Include="Assets\Intro\*.png" />
     <Content Include="Assets\Fonts\*.ttf" />
   </ItemGroup>

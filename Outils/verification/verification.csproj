@@ -1,0 +1,37 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Contrôle de compilation du code UWP de FluxTV Xbox hors de Windows (Linux, macOS) : .NET Framework 4.7.2 +
+       contrats du SDK Windows 10 1809 (17763) + Win2D, et classes partielles générées depuis les .xaml (gen.py :
+       champs x:Name, gestionnaires d'événements, chemins x:Bind). Ne remplace pas la vraie compilation .NET Native
+       de la CI Windows, mais attrape presque toutes les erreurs de C#. Lancement : bash Outils/verification/verifier.sh -->
+  <PropertyGroup>
+    <OutputType>Library</OutputType>
+    <TargetFramework>net472</TargetFramework>
+    <LangVersion>9.0</LangVersion>
+    <Nullable>disable</Nullable>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+    <GenerateAssemblyInfo>false</GenerateAssemblyInfo>
+    <DefineConstants>NETFX_CORE;WINDOWS_UWP</DefineConstants>
+    <NoWarn>CS1591;CS0169;CS0649;CS0414;CS0067;CS0108</NoWarn>
+    <BaseIntermediateOutputPath>.cache/obj/</BaseIntermediateOutputPath>
+    <OutputPath>.cache/bin/</OutputPath>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NETFramework.ReferenceAssemblies" Version="1.0.3" PrivateAssets="all" />
+    <PackageReference Include="Microsoft.Windows.SDK.Contracts" Version="10.0.17763.1000" />
+    <PackageReference Include="System.Numerics.Vectors" Version="4.5.0" />
+  </ItemGroup>
+  <ItemGroup>
+    <Compile Include="../../Core/*.cs" />
+    <Compile Include="../../Services/*.cs" />
+    <Compile Include="../../UI/*.cs" />
+    <Compile Include="../../Views/*.cs" />
+    <Compile Include="../../App.xaml.cs" />
+    <Compile Include=".cache/Xaml.g.cs" />
+  </ItemGroup>
+  <ItemGroup>
+    <Reference Include="System.Net.Http" />
+    <Reference Include="System.IO.Compression" />
+    <Reference Include="System.Numerics" />
+    <Reference Include="Microsoft.Graphics.Canvas"><HintPath>.cache/win2d/lib/uap10.0/Microsoft.Graphics.Canvas.winmd</HintPath></Reference>
+  </ItemGroup>
+</Project>

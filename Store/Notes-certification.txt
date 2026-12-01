@@ -10,9 +10,9 @@ The app is in English and French. On first launch it asks for the language (the 
 
 HOW TO TEST WITHOUT AN ACCOUNT
 After choosing the language, select "Try the demo". No login is required. The demo loads:
-- "Live test pattern": a public live test stream (Unified Streaming demo test card),
-- "Open Cinema" and "Open Animation": free open movies streamed as continuous channels,
-- 2 movies and 1 series made of free movies from the Blender Foundation (Big Buck Bunny, Tears of Steel, Creative Commons Attribution 3.0).
+- 10 live channels in 3 categories, all public test streams: "Live test pattern" and "Studio signal" (Unified Streaming live test cards), and channels such as "Open Cinema" or "Kids" that stream free open movies continuously (test streams hosted by Mux, THEOplayer and JW Player),
+- 12 movies and 2 series ("Open Movies", "Caminandes") made of the Blender Foundation's open movies (Big Buck Bunny, Elephants Dream, Sintel, Tears of Steel, Glass Half, Cosmos Laundromat, Hero, Spring, Coffee Run, Sprite Fright, Charge, Wing It!, Caminandes), licensed under Creative Commons Attribution (CC BY 2.5 to 4.0 depending on the film), streamed from download.blender.org, the Internet Archive and THEOplayer's test streams,
+- an original FluxTV test card bundled with the app: the "Offline test card" channel and the "FluxTV test card" movie (category "Offline") play even without an internet connection.
 
 CONTROLS (Xbox controller)
 - Left menu: Home, Live TV, Movies, Series, Search, Settings.

@@ -47,14 +47,19 @@ Ordre conseillé dans l'Espace partenaires (partner.microsoft.com › Apps et je
 - Réponds honnêtement. Points propres à FluxTV Player :
   - pas d'échanges entre utilisateurs, pas de partage de position, pas d'achats dans l'app ;
   - **accès à des contenus Internet non filtrés : oui** (l'app lit les sources de l'utilisateur) ;
-  - contenus fournis avec l'app : uniquement la démonstration (courts métrages libres de la Blender
-    Foundation : Big Buck Bunny, animation burlesque ; Tears of Steel, science-fiction avec des scènes
-    de combat contre des robots).
+  - contenus fournis avec l'app : uniquement la démonstration, c'est-à-dire des courts métrages libres de
+    la Blender Foundation (presque tous en animation) et une mire FluxTV :
+    - tout public : Big Buck Bunny et Caminandes (burlesque), Coffee Run, Glass Half, Hero, Spring, Wing It! ;
+    - avec des scènes plus fortes : Tears of Steel (combats contre des robots, armes), Charge (droïde de
+      sécurité armé), Sintel (combat contre un dragon, mort d'un personnage), Sprite Fright (comédie
+      horrifique, violence de dessin animé), Elephants Dream (ambiance inquiétante), Cosmos Laundromat
+      (un mouton suicidaire au début, sur le ton de la comédie fantastique).
 - La classification obtenue (souvent 12+ ou 16+ pour ce type de lecteur) s'applique automatiquement.
 
 ## 4. Packages
 
-- Glisse `FluxTV-Player-Store.msixupload` dans la zone de dépôt.
+- Glisse `FluxTV-Player-Store.msixupload` dans la zone de dépôt. Il contient les symboles (`.appxsym`, ligne
+  « Symboles » de `store.txt`) : les rapports de plantage de l'Espace partenaires sont lisibles.
 - **Familles d'appareils** : coche **Xbox**. Tu peux aussi cocher **Windows 10/11 Desktop** : l'app
   fonctionne sur PC (affichage adapté, souris et clavier, Échap = retour). Décoche HoloLens et Team.
 - Le Store signe lui-même le paquet : ne pas utiliser le certificat de test pour cette version.
@@ -192,20 +197,23 @@ Mode démonstration sans abonnement
 
 ### Captures d'écran (Xbox, PNG 1920 × 1080, 1 à 10)
 
-Dépose les fichiers du dossier `Captures` dans cet ordre, avec ces légendes :
+Dépose les fichiers du dossier `Captures` dans cet ordre, avec ces légendes. Ce sont les PNG de
+`captures/store` de la branche `ci-xbox`, faits sur la démonstration (courts métrages libres de la Blender
+Foundation, flux de test publics) : aucune chaîne réelle n'apparaît. L'historique est remis à zéro avant la
+série française et avant la série anglaise : les deux montrent le même état.
 
 | Fichier | Légende |
 |---|---|
-| `home.png` | Toutes vos chaînes, films et séries au même endroit |
-| `live.png` | La TV en direct avec le guide des programmes |
-| `telephone.png` | Ajoutez votre source depuis votre téléphone |
-| `play-channels.png` | Zappez sans quitter la lecture |
-| `movies.png` | Vos films en grandes affiches |
-| `movie.png` | Fiches détaillées et reprise automatique |
-| `seriesdetail.png` | Saisons et épisodes, enchaînés automatiquement |
+| `home.png` | Toutes tes chaînes, tes films et tes séries au même endroit |
 | `play-movie.png` | Un lecteur pensé pour la télé |
-| `search.png` | Une recherche instantanée |
-| `intro.png` | FluxTV Player |
+| `live.png` | La TV en direct, avec le programme en cours et le suivant |
+| `guide.png` | Le guide TV en grille, chaîne par chaîne |
+| `movies.png` | Tes films en grandes affiches |
+| `seriesdetail.png` | Saisons et épisodes, enchaînés automatiquement |
+| `search.png` | Une recherche instantanée dans tes chaînes, films et séries |
+| `telephone.png` | Ajoute ta source depuis ton téléphone |
+| `movie.png` | Des fiches détaillées, et la reprise là où tu t'es arrêté |
+| `play-channels.png` | Zappe sans quitter la lecture |
 
 ### Logos du Store et visuels Xbox (dossier `Images`)
 
@@ -334,18 +342,21 @@ In English and French
 
 ### Screenshots (Xbox, PNG 1920 × 1080) — files `Captures/*-en.png`
 
+Same order as the French listing (demo mode only: open movies from the Blender Foundation and public test
+streams).
+
 | File | Caption |
 |---|---|
 | `home-en.png` | All your channels, movies and series in one place |
-| `live-en.png` | Live TV with the program guide |
-| `telephone-en.png` | Add your source from your phone |
-| `play-channels-en.png` | Switch channels without leaving playback |
-| `movies-en.png` | Your movies as big posters |
-| `movie-en.png` | Detailed pages and auto-resume |
-| `seriesdetail-en.png` | Seasons and episodes, played back to back |
 | `play-movie-en.png` | A player designed for the TV |
-| `search-en.png` | Instant search |
-| `intro-en.png` | FluxTV Player |
+| `live-en.png` | Live TV, with what's on now and next |
+| `guide-en.png` | The TV guide as a grid, channel by channel |
+| `movies-en.png` | Your movies as big posters |
+| `seriesdetail-en.png` | Seasons and episodes, played back to back |
+| `search-en.png` | Instant search across your channels, movies and series |
+| `telephone-en.png` | Add your source from your phone |
+| `movie-en.png` | Detailed pages, and resume where you left off |
+| `play-channels-en.png` | Switch channels without leaving playback |
 
 ### Store logos and Xbox images
 

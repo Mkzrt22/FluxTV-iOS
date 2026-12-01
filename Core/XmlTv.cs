@@ -24,17 +24,29 @@ namespace FluxTV.Core
         /// </summary>
         public static string Key(string id) => (id ?? "").Trim().ToLowerInvariant();
 
+        /// <summary>Durée de vie d'un guide lu : il est relu (ou retéléchargé) au plus tard après ce délai.</summary>
+        public static readonly TimeSpan Lifetime = TimeSpan.FromHours(6);
+
+        /// <summary>Le guide en grille remonte jusqu'à 2 h avant maintenant…</summary>
+        public static readonly TimeSpan Before = TimeSpan.FromHours(2);
+
         /// <summary>
-        /// Programmes gardés : d'une heure avant maintenant à 12 h après, et au moins toute la journée en
-        /// cours (heure de l'appareil), pour le programme du jour.
+        /// … et va jusqu'à 12 h après, et cela pendant toute la vie d'un guide lu (<see cref="Lifetime"/>) : un guide
+        /// lu il y a 5 h couvre encore les 12 h à venir.
+        /// </summary>
+        public static readonly TimeSpan After = TimeSpan.FromHours(12) + Lifetime;
+
+        /// <summary>
+        /// Programmes gardés : de 2 h avant maintenant à 18 h après (voir <see cref="After"/>), et au moins toute
+        /// la journée en cours (heure de l'appareil), pour le programme du jour. Soit 24 à 42 h de programmes.
         /// </summary>
         public static (DateTimeOffset From, DateTimeOffset To) Window(DateTimeOffset now)
         {
             var local = now.ToLocalTime();
             var midnight = new DateTimeOffset(local.Date, local.Offset);
-            var from = now.AddHours(-1);
+            var from = now - Before;
             if (midnight < from) from = midnight;
-            var to = now.AddHours(12);
+            var to = now + After;
             var tomorrow = midnight.AddDays(1);
             if (tomorrow > to) to = tomorrow;
             return (from, to);

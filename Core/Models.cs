@@ -293,16 +293,61 @@ namespace FluxTV.Core
         public DateTimeOffset Stop { get; }
         public string Title { get; }
         public string Desc { get; }
-        public bool HasArchive { get; }
+        /// <summary>Le serveur dit que ce programme est enregistré (replay).</summary>
+        public bool HasArchive => Archive == true;
+        /// <summary>
+        /// Replay d'après le serveur (« has_archive » de Xtream) : vrai, faux, ou null s'il ne le précise pas
+        /// (guide XMLTV, réponse sans ce champ).
+        /// </summary>
+        public bool? Archive { get; }
 
-        public Programme(DateTimeOffset start, DateTimeOffset stop, string title, string desc = null, bool hasArchive = false)
+        public Programme(DateTimeOffset start, DateTimeOffset stop, string title, string desc = null, bool? hasArchive = null)
         {
             Start = start;
             Stop = stop;
             Title = title;
             Desc = desc;
-            HasArchive = hasArchive;
+            Archive = hasArchive;
         }
+
+        /// <summary>
+        /// Programmes qui chevauchent [from, to] (fin après from, début avant to), triés par début, prêts pour une
+        /// grille : un seul programme par heure de début (le premier donné), deux programmes du même titre qui se
+        /// chevauchent n'en font qu'un, et un programme qui déborde sur le suivant s'arrête à son début (jamais deux
+        /// blocs l'un sur l'autre). Programmes vides ou à l'envers ignorés. Liste neuve, jamais null.
+        /// </summary>
+        public static List<Programme> Window(IEnumerable<Programme> list, DateTimeOffset from, DateTimeOffset to)
+        {
+            var output = new List<Programme>();
+            if (list == null || to <= from) return output;
+            // Tri stable : à heure de début égale, l'ordre de la source décide
+            var sorted = list.Where(p => p != null && p.Stop > p.Start).OrderBy(p => p.Start).ToList();
+            var clean = new List<Programme>(sorted.Count);
+            foreach (var p in sorted)
+            {
+                if (clean.Count > 0)
+                {
+                    var last = clean[clean.Count - 1];
+                    if (p.Start == last.Start) continue;
+                    if (p.Start < last.Stop)
+                    {
+                        // Même programme en double (deux sources du guide, une minute d'écart) : un seul bloc
+                        if (string.Equals(p.Title?.Trim(), last.Title?.Trim(), StringComparison.OrdinalIgnoreCase))
+                        {
+                            if (p.Stop > last.Stop) clean[clean.Count - 1] = last.With(last.Start, p.Stop);
+                            continue;
+                        }
+                        clean[clean.Count - 1] = last.With(last.Start, p.Start);
+                    }
+                }
+                clean.Add(p);
+            }
+            foreach (var p in clean)
+                if (p.Stop > from && p.Start < to) output.Add(p);
+            return output;
+        }
+
+        Programme With(DateTimeOffset start, DateTimeOffset stop) => new Programme(start, stop, Title, Desc, Archive);
 
         public bool IsNow(DateTimeOffset now) => Start <= now && now < Stop;
 
@@ -335,6 +380,15 @@ namespace FluxTV.Core
         public static string Live(string streamId) => "live:" + streamId;
         public static string Vod(string streamId) => "vod:" + streamId;
         public static string Episode(string episodeId) => "ep:" + episodeId;
+
+        /// <summary>
+        /// Replay d'un programme : « replay:101:1760000000 » (chaîne, début en secondes Unix UTC). Distinct de
+        /// « live:101 » : jamais pris pour la chaîne (historique et favoris le refusent, pas de reprise).
+        /// </summary>
+        public static string Replay(string streamId, DateTimeOffset start) =>
+            "replay:" + streamId + ":" + start.ToUnixTimeSeconds().ToString(CultureInfo.InvariantCulture);
+
+        public static bool IsReplay(string id) => id != null && id.StartsWith("replay:", StringComparison.Ordinal);
 
         /// <summary>Partie numérique d'un identifiant typé ("vod:456" → "456"), sinon null.</summary>
         public static string NumericPart(string id)

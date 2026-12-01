@@ -58,6 +58,7 @@ namespace FluxTV.UI
         static Brush Get(string key) => (Brush)Application.Current.Resources[key];
         public static Brush Text => Get("TextBrush");
         public static Brush TextDim => Get("TextDimBrush");
+        public static Brush TextFaint => Get("TextFaintBrush");
         public static Brush Accent => Get("AccentBrush");
         public static Brush AccentBright => Get("AccentBrightBrush");
         public static Brush AccentSoft => Get("AccentSoftBrush");
@@ -260,5 +261,195 @@ namespace FluxTV.UI
 
         /// <summary>Nom lu par le Narrateur : choix, précision, choix en cours.</summary>
         public override string ToString() => Spoken.Join(Title, Detail, isCurrent ? Tr.T("sélection actuelle", "current choice") : null);
+    }
+
+    // ───────────────────────────── Guide TV ─────────────────────────────
+
+    /// <summary>Jours et heures du guide TV, dans la langue de l'app.</summary>
+    public static class GuideText
+    {
+        /// <summary>« Hier », « Demain », « lun. 3 » (« Mon 3 ») ; vide pour aujourd'hui (heure locale).</summary>
+        public static string Day(DateTimeOffset t, DateTimeOffset now)
+        {
+            var local = t.ToLocalTime();
+            var days = (local.Date - now.ToLocalTime().Date).Days;
+            if (days == 0) return "";
+            if (days == -1) return Tr.T("Hier", "Yesterday");
+            if (days == 1) return Tr.T("Demain", "Tomorrow");
+            return local.ToString("ddd d", Tr.Culture);
+        }
+
+        /// <summary>Comme <see cref="Day"/>, avec « Aujourd’hui » pour aujourd'hui.</summary>
+        public static string DayOrToday(DateTimeOffset t, DateTimeOffset now)
+        {
+            var d = Day(t, now);
+            return d.Length > 0 ? d : Tr.T("Aujourd’hui", "Today");
+        }
+
+        /// <summary>« 20:00 – 21:30 ».</summary>
+        public static string Range(DateTimeOffset start, DateTimeOffset stop) => Format.Hour(start) + " – " + Format.Hour(stop);
+    }
+
+    public enum ProgrammeState { Past, Now, Future }
+
+    /// <summary>
+    /// Programme d'une chaîne : case de la grille du guide TV, ou ligne du programme d'une chaîne (Ⓧ sur le Direct).
+    /// Sans <see cref="Programme"/> : créneau dont le guide ne dit rien, ou case provisoire d'une ligne en chargement.
+    /// État (passé, en cours, à venir) et replay remis à jour par <see cref="Refresh"/> (chaque minute).
+    /// </summary>
+    public sealed class ProgrammeItem : Bindable
+    {
+        public LiveChannel Channel { get; }
+        public Programme Programme { get; }
+        /// <summary>Début et fin affichés (bornés à la fenêtre du guide pour une case de la grille).</summary>
+        public DateTimeOffset Start { get; }
+        public DateTimeOffset Stop { get; }
+        /// <summary>Case provisoire d'une ligne du guide dont les programmes arrivent.</summary>
+        public bool IsLoading { get; }
+
+        public ProgrammeItem(LiveChannel channel, Programme programme, DateTimeOffset start, DateTimeOffset stop, bool loading = false)
+        {
+            Channel = channel;
+            Programme = programme;
+            Start = start;
+            Stop = stop;
+            IsLoading = loading;
+        }
+
+        public bool HasProgramme => Programme != null;
+
+        public string Title =>
+            Programme != null
+                ? (string.IsNullOrWhiteSpace(Programme.Title) ? Tr.T("Sans titre", "Untitled") : Programme.Title.Trim())
+                : IsLoading ? Tr.T("Chargement du programme…", "Loading schedule…") : Tr.T("Programme non communiqué", "No programme info");
+
+        public string Desc => Programme?.Desc?.Trim() ?? "";
+
+        /// <summary>Heure de début (ligne du programme d'une chaîne).</summary>
+        public string Time => Format.Hour(Start);
+
+        /// <summary>Horaire complet du programme (pas seulement la partie visible dans la grille).</summary>
+        public string Range => Programme != null ? GuideText.Range(Programme.Start, Programme.Stop) : GuideText.Range(Start, Stop);
+
+        ProgrammeState state;
+        public ProgrammeState State => state;
+        public bool IsNow => state == ProgrammeState.Now;
+        public bool IsPast => state == ProgrammeState.Past;
+        public bool IsFuture => state == ProgrammeState.Future;
+
+        bool canReplay;
+        /// <summary>Programme passé (ou en cours) que le serveur peut rejouer (<see cref="Repository.CanReplay"/>).</summary>
+        public bool CanReplay => canReplay;
+
+        string day = "";
+        /// <summary>« Hier », « Demain »… ; vide pour aujourd'hui.</summary>
+        public string Day => day;
+        public bool HasDay => day.Length > 0;
+
+        double progress;
+        public double Progress => progress;
+
+        string detail = "";
+        /// <summary>« En direct · reste 12 min », « Replay · 1 h », « À venir · 45 min »…</summary>
+        public string Detail => detail;
+
+        /// <summary>● pour le programme en cours, ↺ pour un programme passé rejouable.</summary>
+        public string Glyph => IsNow ? "●" : IsPast && canReplay ? "↺" : "";
+        public Brush GlyphBrush => IsNow ? Palette.OnAir : Palette.AccentBright;
+
+        /// <summary>Titre gris pâle pour un programme passé sans replay, gris pour un programme à venir.</summary>
+        public Brush TitleBrush => IsPast && !canReplay ? Palette.TextFaint : IsFuture ? Palette.TextDim : Palette.Text;
+
+        /// <summary>Durée du programme entier (ou du créneau).</summary>
+        double Seconds => Programme != null ? (Programme.Stop - Programme.Start).TotalSeconds : (Stop - Start).TotalSeconds;
+
+        /// <summary>
+        /// État au moment <paramref name="now"/>, replay (rien n'est demandé au serveur) et avancement. Renvoie true si
+        /// l'état ou le replay a changé (la case de la grille change alors d'aspect).
+        /// </summary>
+        public bool Refresh(DateTimeOffset now, Repository repo)
+        {
+            var start = Programme?.Start ?? Start;
+            var stop = Programme?.Stop ?? Stop;
+            var s = stop <= now ? ProgrammeState.Past : start <= now ? ProgrammeState.Now : ProgrammeState.Future;
+            var r = Programme != null && repo != null && repo.CanReplay(Channel, Programme);
+            var changed = s != state || r != canReplay;
+            state = s;
+            canReplay = r;
+            day = GuideText.Day(start, now);
+            progress = Programme != null && s == ProgrammeState.Now ? Programme.Progress(now) : 0;
+            if (Programme == null) detail = s == ProgrammeState.Now ? Tr.T("En direct", "Live") : "";
+            else if (s == ProgrammeState.Now) detail = Tr.T("En direct · ", "Live · ") + Format.Remaining((stop - now).TotalSeconds);
+            else if (s == ProgrammeState.Past) detail = (r ? Tr.T("Replay · ", "Replay · ") : Tr.T("Terminé · ", "Ended · ")) + Format.Duration(Seconds);
+            else detail = Tr.T("À venir · ", "Upcoming · ") + Format.Duration(Seconds);
+            Notify(nameof(State));
+            Notify(nameof(IsNow));
+            Notify(nameof(CanReplay));
+            Notify(nameof(Day));
+            Notify(nameof(HasDay));
+            Notify(nameof(Progress));
+            Notify(nameof(Detail));
+            Notify(nameof(Glyph));
+            Notify(nameof(GlyphBrush));
+            Notify(nameof(TitleBrush));
+            return changed;
+        }
+
+        /// <summary>État lu par le Narrateur et affiché au-dessus du titre (« EN DIRECT », « REPLAY ↺ »…).</summary>
+        public string StateText =>
+            IsLoading ? Tr.T("Chargement", "Loading")
+            : IsNow ? Tr.T("En direct", "Live")
+            : IsPast ? (canReplay ? Tr.T("Replay disponible", "Replay available") : Tr.T("Terminé", "Ended"))
+            : Tr.T("À venir", "Upcoming");
+
+        /// <summary>Nom lu par le Narrateur : chaîne, titre, jour, horaire, état.</summary>
+        public override string ToString() => Spoken.Join(
+            Channel?.Name,
+            Title,
+            day,
+            Programme != null ? Format.Hour(Programme.Start) + Tr.T(" à ", " to ") + Format.Hour(Programme.Stop) : null,
+            StateText);
+    }
+
+    /// <summary>
+    /// Ligne du guide TV : une chaîne et ses programmes de la fenêtre du guide (<see cref="Cells"/> null tant qu'ils
+    /// ne sont pas arrivés). Les cases sont dessinées par la page, pour les lignes à l'écran seulement.
+    /// </summary>
+    public sealed class GuideRow : Bindable
+    {
+        public LiveChannel Channel { get; }
+        /// <summary>Place dans la liste affichée.</summary>
+        public int Index { get; }
+        public string Name => Channel.Name;
+        public string Logo => Channel.Logo;
+        public string Number => Channel.Num > 0 ? Channel.Num.ToString() : "";
+
+        public GuideRow(LiveChannel channel, int index)
+        {
+            Channel = channel;
+            Index = index;
+        }
+
+        /// <summary>Cases de la ligne, dans l'ordre, sans trou ni chevauchement sur toute la fenêtre (null : pas encore chargées).</summary>
+        public List<ProgrammeItem> Cells { get; set; }
+
+        bool isCurrent;
+        /// <summary>Ligne du focus : nom en blanc et fond plus clair, la chaîne se repère d'un coup d'œil.</summary>
+        public bool IsCurrent
+        {
+            get => isCurrent;
+            set
+            {
+                if (!Set(ref isCurrent, value)) return;
+                Notify(nameof(NameBrush));
+                Notify(nameof(CellBrush));
+            }
+        }
+
+        public Brush NameBrush => isCurrent ? Palette.Text : Palette.TextDim;
+        public Brush CellBrush => isCurrent ? Palette.GlassStrong : Palette.Glass;
+
+        /// <summary>Nom lu par le Narrateur : nom et numéro de la chaîne.</summary>
+        public override string ToString() => Spoken.Join(Name, Spoken.Channel(Number));
     }
 }
