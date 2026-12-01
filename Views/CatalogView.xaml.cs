@@ -14,7 +14,8 @@ namespace FluxTV.Views
 {
     /// <summary>
     /// Catalogue de films ou de séries : catégories à gauche, affiches à droite, tri (mémorisé, commun aux films et aux
-    /// séries). Ⓨ : favori (la catégorie « Favoris » suit tout de suite, dans l'ordre d'ajout : pas de tri).
+    /// séries). Ⓨ : favori (la catégorie « Favoris » suit tout de suite, dans l'ordre d'ajout : pas de tri). ☰ sur une
+    /// catégorie : la masquer (contrôle parental ; code parental demandé s'il existe, sinon un second appui confirme).
     /// </summary>
     public sealed partial class CatalogView : UserControl
     {
@@ -22,6 +23,8 @@ namespace FluxTV.Views
         const string AllId = "\u0001all";
         /// <summary>Tris proposés, dans l'ordre de la pastille (valeurs du réglage CatalogSort).</summary>
         static readonly string[] SortKeys = { "provider", "recent", "title", "rating" };
+        /// <summary>Sans code parental : temps laissé pour confirmer le masquage d'une catégorie (second ☰), celui du message.</summary>
+        static readonly TimeSpan HideConfirmTime = TimeSpan.FromSeconds(4);
 
         readonly AppState app = AppState.Current;
         readonly DispatcherTimer categoryTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(420) };
@@ -41,6 +44,13 @@ namespace FluxTV.Views
         bool wantFocus;
         /// <summary>Dernière affiche choisie : le focus y revient en revenant sur l'onglet.</summary>
         string lastCardId;
+        /// <summary>Catégorie voisine d'une catégorie masquée à l'instant : affichée et focalisée après le rechargement.</summary>
+        string afterHideId;
+        /// <summary>Sans code parental : catégorie dont le masquage attend un second ☰, jusqu'à ce moment.</summary>
+        string confirmHideId;
+        DateTime confirmHideUntil;
+        /// <summary>Code parental demandé pour masquer une catégorie (pavé ouvert).</summary>
+        bool hiding;
 
         /// <summary>Séries (sinon films).</summary>
         public bool IsSeries { get; set; }
@@ -67,7 +77,8 @@ namespace FluxTV.Views
             GotFocus += (s, e) =>
             {
                 var focused = e.OriginalSource as DependencyObject;
-                ShowFocused(Tv.IsInside(focused, PosterGrid) ? Tv.ItemOf(PosterGrid, focused) as CardItem : null);
+                ShowFocused(Tv.IsInside(focused, PosterGrid) ? Tv.ItemOf(PosterGrid, focused) as CardItem : null,
+                            Tv.IsInside(focused, Categories) ? Tv.ItemOf(Categories, focused) as CategoryItem : null);
             };
             Loaded += (s, e) =>
             {
@@ -82,9 +93,10 @@ namespace FluxTV.Views
 
         /// <summary>
         /// En-tête et aides selon le focus. Sur une affiche : son titre entier (l'affiche le coupe après 2 lignes),
-        /// l'année et la note, Ⓐ Ouvrir et Ⓨ Favori. Ailleurs : la catégorie et son nombre.
+        /// l'année et la note, Ⓐ Ouvrir et Ⓨ Favori. Ailleurs : la catégorie et son nombre ; sur une catégorie du
+        /// fournisseur (<paramref name="category"/>), ☰ Masquer.
         /// </summary>
-        void ShowFocused(CardItem card)
+        void ShowFocused(CardItem card, CategoryItem category = null)
         {
             FocusPanel.Visibility = card != null ? Visibility.Visible : Visibility.Collapsed;
             CountText.Visibility = card != null ? Visibility.Collapsed : Visibility.Visible;
@@ -95,7 +107,11 @@ namespace FluxTV.Views
             }
             OpenHint.Text = card != null ? Tr.T("Ouvrir", "Open") : Tr.T("Choisir", "Select");
             FavoriteHint.Visibility = card != null ? Visibility.Visible : Visibility.Collapsed;
+            HideHint.Visibility = card == null && CanHide(category) ? Visibility.Visible : Visibility.Collapsed;
         }
+
+        /// <summary>Catégorie du fournisseur, que l'on peut masquer (pas « Favoris » ni « Tous les films »).</summary>
+        static bool CanHide(CategoryItem c) => c != null && c.Id != FavoritesId && c.Id != AllId;
 
         string Count(int n) => IsSeries ? Format.Count(n, "série", "séries", "series", "series") : Format.Count(n, "film", "films", "movie", "movies");
 
@@ -143,6 +159,9 @@ namespace FluxTV.Views
             var focusedCard = Tv.FocusedItem(PosterGrid) as CardItem;
             var keepCard = focusedCard?.Id ?? lastCardId;
             var categoryFocused = Tv.FocusedItem(Categories) is CategoryItem;
+            // Catégorie masquée à l'instant (☰) : sa voisine prend sa place, à l'écran et sous le focus
+            var follow = reload ? afterHideId : null;
+            afterHideId = null;
             loadedFor = key;
             if (!reload)
             {
@@ -159,10 +178,12 @@ namespace FluxTV.Views
                 var all = IsSeries ? await repo.SeriesCategoriesAsync() : await repo.VodCategoriesAsync();
                 if (!ReferenceEquals(repo, app.Repo)) return;
                 hiddenCategories = new HashSet<string>(all.Where(c => app.Settings.HideAdult && c.IsAdult).Select(c => c.Id));
-                categories = MakeCategories(app.Visible(all));
+                // Genre donné : une catégorie de séries masquée ne cache pas celle des films du même nom (playlist M3U)
+                categories = MakeCategories(app.Visible(all, Kind));
                 Categories.ItemsSource = categories;
                 shownFor = key;
-                var start = (keepCategory != null ? categories.FirstOrDefault(c => c.Id == keepCategory) : null) ?? StartCategory();
+                var after = follow != null ? categories.FirstOrDefault(c => c.Id == follow) : null;
+                var start = (keepCategory != null ? categories.FirstOrDefault(c => c.Id == keepCategory) : null) ?? after ?? StartCategory();
                 if (start == null)
                 {
                     current = null;
@@ -175,7 +196,8 @@ namespace FluxTV.Views
                         : Tr.T("Ta source ne propose pas de films.", "Your source has no movies."), false);
                     return;
                 }
-                if (categoryFocused) _ = Tv.FocusItemAsync(Categories, start);
+                if (after != null) _ = Tv.FocusItemAsync(Categories, after);
+                else if (categoryFocused) _ = Tv.FocusItemAsync(Categories, start);
                 // Même catégorie : l'ancienne grille reste affichée jusqu'à l'arrivée de la nouvelle
                 await ShowCategoryAsync(start, keepCard, quiet: start.Id == keepCategory);
             }
@@ -424,8 +446,9 @@ namespace FluxTV.Views
 
         void ShowLoading(string text)
         {
-            // Grille vidée : l'en-tête revient à la catégorie (l'affiche qui avait le focus n'est plus là)
-            ShowFocused(null);
+            // Grille vidée : l'en-tête revient à la catégorie (l'affiche qui avait le focus n'est plus là) ; une
+            // catégorie qui a le focus garde son aide ☰ Masquer
+            ShowFocused(null, Tv.FocusedItem(Categories) as CategoryItem);
             StatePanel.Visibility = Visibility.Visible;
             StateRing.Visibility = Visibility.Visible;
             StateRing.IsActive = true;
@@ -472,6 +495,55 @@ namespace FluxTV.Views
             pending = c;
             categoryTimer.Stop();
             if (c != current) categoryTimer.Start();
+        }
+
+        /// <summary>☰ sur une catégorie du fournisseur : la masquer.</summary>
+        void OnCategoryKeyDown(object sender, KeyRoutedEventArgs e)
+        {
+            if (!Keys.IsMenu(e.Key) || !(Tv.ItemOf(Categories, e.OriginalSource) is CategoryItem c) || !CanHide(c)) return;
+            e.Handled = true;
+            // Touche maintenue : une seule demande
+            if (!e.KeyStatus.WasKeyDown) _ = HideCategoryAsync(c);
+        }
+
+        /// <summary>
+        /// Masque une catégorie (contrôle parental) après le code parental s'il existe, sinon après un second ☰ dans les
+        /// 4 s (pas de catégorie masquée par mégarde). Elle disparaît partout, avec ses films ou ses séries ; sa voisine
+        /// prend sa place à l'écran et sous le focus (LoadAsync, relancé par le changement). Réaffichage : réglages.
+        /// </summary>
+        async Task HideCategoryAsync(CategoryItem c)
+        {
+            if (hiding) return;
+            if (app.Parental.HasPin)
+            {
+                hiding = true;
+                bool allowed;
+                try { allowed = await PinPad.AskAsync(Tr.T("Pour masquer «\u00A0" + c.Name + "\u00A0».", "To hide “" + c.Name + "”.")); }
+                finally { hiding = false; }
+                if (!allowed) return;
+            }
+            else if (confirmHideId != c.Id || DateTime.UtcNow > confirmHideUntil)
+            {
+                confirmHideId = c.Id;
+                confirmHideUntil = DateTime.UtcNow + HideConfirmTime;
+                app.Toast(Tr.T("Appuie encore sur ☰ pour masquer «\u00A0" + c.Name + "\u00A0»", "Press ☰ again to hide “" + c.Name + "”"));
+                return;
+            }
+            confirmHideId = null;
+            // Liste refaite pendant la demande du code (actualisation) : la catégorie est retrouvée par son identifiant
+            var i = categories.FindIndex(x => x.Id == c.Id);
+            if (i < 0) return;
+            var next = i + 1 < categories.Count ? categories[i + 1] : i > 0 ? categories[i - 1] : null;
+            afterHideId = next?.Id;
+            if (!app.HideCategory(Kind, c.Id, c.Name))
+            {
+                afterHideId = null;
+                app.Toast(Tr.T("La catégorie n’a pas pu être masquée", "The category couldn’t be hidden"));
+                return;
+            }
+            // Rechargement fait (ou lancé) par le changement : rien d'autre à garder
+            afterHideId = null;
+            app.Toast(Tr.T("«\u00A0" + c.Name + "\u00A0» masquée · réaffiche-la dans les réglages", "“" + c.Name + "” hidden · unhide it in Settings"));
         }
 
         async void OnCategoryClick(object sender, ItemClickEventArgs e)

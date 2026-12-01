@@ -1,15 +1,19 @@
 using System;
+using System.Collections.Generic;
+using System.Linq;
 using System.Threading.Tasks;
 using FluxTV.Core;
 using FluxTV.Services;
 using FluxTV.UI;
 using Windows.UI.Xaml;
+using Windows.UI.Xaml.Automation;
 using Windows.UI.Xaml.Controls;
+using Windows.UI.Xaml.Input;
 using Windows.UI.Xaml.Navigation;
 
 namespace FluxTV.Views
 {
-    /// <summary>Réglages : source, langue, lecture, direct, contenus, données, aide de la manette, version.</summary>
+    /// <summary>Réglages : source, langue, lecture, direct, contrôle parental, données, aide de la manette, version.</summary>
     public sealed partial class SettingsPage : TvPage
     {
         static readonly string[] Formats = { "auto", "m3u8", "ts" };
@@ -26,6 +30,13 @@ namespace FluxTV.Views
         bool buying;
         bool rating;
         bool refreshing;
+        /// <summary>Pavé du code parental ouvert depuis cette page (une demande à la fois).</summary>
+        bool pinBusy;
+        /// <summary>Lignes affichées des catégories masquées : leurs clés et leurs boutons « Réafficher », dans l'ordre.</summary>
+        readonly List<string> hiddenKeys = new List<string>();
+        readonly List<Button> hiddenButtons = new List<Button>();
+        /// <summary>Contenu de la liste affichée (clés et noms) : elle n'est refaite que s'il change (le focus y reste).</summary>
+        string hiddenShown;
 
         public SettingsPage()
         {
@@ -33,6 +44,9 @@ namespace FluxTV.Views
             NavigationCacheMode = NavigationCacheMode.Required;
             VersionText.Text = (app.ConsoleTexts ? Tr.T("FluxTV Player pour Xbox · version ", "FluxTV Player for Xbox · version ") : Tr.T("FluxTV Player · version ", "FluxTV Player · version "))
                                + AppInfo.Version;
+            // Crédits des films, séries et chaînes de la démonstration (tous les films, pas seulement les deux premiers)
+            DemoCredits.Text = Demo.Credits;
+            StreamCredits.Text = Demo.StreamCredits;
             if (!app.ConsoleTexts)
             {
                 // Sur PC : pas de console, pas de fréquence de télé à adapter, et les touches du clavier
@@ -85,6 +99,9 @@ namespace FluxTV.Views
             }
             RefreshButton.Focus(FocusState.Keyboard);
         }
+
+        /// <summary>Ⓑ pendant que le pavé du code parental est ouvert (ou juste refermé par ce même appui) : pour le pavé.</summary>
+        public override bool HandleBack() => PinPad.HandleBack();
 
         /// <summary>Retour sur les réglages après un changement de langue : le focus revient sur le choix de langue.</summary>
         protected override void OnNavigatedTo(NavigationEventArgs e)
@@ -248,6 +265,7 @@ namespace FluxTV.Views
             RefreshRateLiveSwitch.IsOn = app.Settings.MatchFrameRateLive;
             RefreshRateLivePanel.Visibility = RefreshRateSwitch.IsOn ? Visibility.Visible : Visibility.Collapsed;
             AdultSwitch.IsOn = app.Settings.HideAdult;
+            FillParental();
             FillFormat();
             FillStart();
             FillBuffer();
@@ -454,15 +472,205 @@ namespace FluxTV.Views
         void OnToggled(object sender, RoutedEventArgs e)
         {
             if (loading) return;
-            var hideAdultChanged = app.Settings.HideAdult != AdultSwitch.IsOn;
             app.Settings.AutoplayNext = AutoplaySwitch.IsOn;
             app.Settings.MatchFrameRate = RefreshRateSwitch.IsOn;
             app.Settings.MatchFrameRateLive = RefreshRateLiveSwitch.IsOn;
             // « Aussi pour le direct » n'a de sens que si la fréquence est adaptée
             RefreshRateLivePanel.Visibility = RefreshRateSwitch.IsOn ? Visibility.Visible : Visibility.Collapsed;
-            app.Settings.HideAdult = AdultSwitch.IsOn;
-            // Listes refaites sans (ou avec) les contenus pour adultes, à partir de celles déjà chargées
-            if (hideAdultChanged) app.NotifyFilterChanged();
+        }
+
+        // ───────────────────────────── Contrôle parental ─────────────────────────────
+
+        /// <summary>État du code (« Code actif » ou « Aucun code »), ses boutons, et les catégories masquées.</summary>
+        void FillParental()
+        {
+            var has = app.Parental.HasPin;
+            // Cadenas fermé ou ouvert
+            PinGlyph.Text = has ? "" : "";
+            PinTitle.Text = has ? Tr.T("Code actif", "PIN active") : Tr.T("Aucun code", "No PIN");
+            PinDetail.Text = has
+                ? Tr.T("Il est demandé pour afficher les contenus pour adultes, et pour masquer ou réafficher une catégorie.",
+                       "It’s required to show adult content, and to hide or unhide a category.")
+                : Tr.T("Crée un code à 4 chiffres pour protéger les contenus pour adultes et les catégories masquées.",
+                       "Create a 4-digit PIN to protect adult content and hidden categories.");
+            PinCreateButton.Visibility = has ? Visibility.Collapsed : Visibility.Visible;
+            PinChangeButton.Visibility = has ? Visibility.Visible : Visibility.Collapsed;
+            PinRemoveButton.Visibility = has ? Visibility.Visible : Visibility.Collapsed;
+            FillHidden();
+        }
+
+        /// <summary>Focus sur un bouton qui vient d'apparaître (mise en page faite d'abord, sinon juste après).</summary>
+        static void FocusShown(Control c)
+        {
+            c.UpdateLayout();
+            if (!c.Focus(FocusState.Keyboard)) Tv.Later(() => c.Focus(FocusState.Keyboard));
+        }
+
+        async void OnCreatePin(object sender, RoutedEventArgs e)
+        {
+            if (pinBusy) return;
+            pinBusy = true;
+            try
+            {
+                if (!await PinPad.CreateAsync()) return;
+                // « Créer un code » laisse sa place à « Changer le code », qui prend le focus
+                PinChangeButton.Visibility = Visibility.Visible;
+                FocusShown(PinChangeButton);
+                FillParental();
+                app.Toast(Tr.T("Code parental créé", "Parental PIN created"));
+            }
+            finally { pinBusy = false; }
+        }
+
+        /// <summary>« Changer le code » : le code actuel, puis deux fois le nouveau.</summary>
+        async void OnChangePin(object sender, RoutedEventArgs e)
+        {
+            if (pinBusy) return;
+            pinBusy = true;
+            try
+            {
+                if (!await PinPad.ChangeAsync()) return;
+                FillParental();
+                app.Toast(Tr.T("Code parental changé", "Parental PIN changed"));
+            }
+            finally { pinBusy = false; }
+        }
+
+        /// <summary>« Supprimer le code » : le code actuel est demandé ; ensuite, plus rien n'est protégé.</summary>
+        async void OnRemovePin(object sender, RoutedEventArgs e)
+        {
+            if (pinBusy) return;
+            pinBusy = true;
+            try
+            {
+                if (!await PinPad.RemoveAsync()) return;
+                // « Changer » et « Supprimer » laissent la place à « Créer un code », qui prend le focus
+                PinCreateButton.Visibility = Visibility.Visible;
+                FocusShown(PinCreateButton);
+                FillParental();
+                app.Toast(Tr.T("Code parental supprimé", "Parental PIN removed"));
+            }
+            finally { pinBusy = false; }
+        }
+
+        /// <summary>
+        /// « Masquer les contenus pour adultes » : l'activer est libre ; le désactiver demande le code parental s'il
+        /// existe (refusé : l'interrupteur revient). Les listes sont refaites à partir de celles déjà chargées.
+        /// </summary>
+        async void OnAdultToggled(object sender, RoutedEventArgs e)
+        {
+            if (loading) return;
+            var hide = AdultSwitch.IsOn;
+            if (hide == app.Settings.HideAdult) return;
+            if (!hide)
+            {
+                if (pinBusy)
+                {
+                    SetAdultSwitch(true);
+                    return;
+                }
+                pinBusy = true;
+                bool allowed;
+                try { allowed = await PinPad.AskAsync(Tr.T("Pour afficher les contenus pour adultes.", "To show adult content.")); }
+                finally { pinBusy = false; }
+                if (!allowed)
+                {
+                    SetAdultSwitch(app.Settings.HideAdult);
+                    return;
+                }
+            }
+            app.Settings.HideAdult = hide;
+            // Remis en place aussi s'il a été relu pendant la demande du code (listes actualisées entre-temps)
+            SetAdultSwitch(hide);
+            app.NotifyFilterChanged();
+        }
+
+        /// <summary>Interrupteur des contenus pour adultes placé sans déclencher son changement.</summary>
+        void SetAdultSwitch(bool on)
+        {
+            loading = true;
+            AdultSwitch.IsOn = on;
+            loading = false;
+        }
+
+        /// <summary>
+        /// Catégories masquées de la source en place : une ligne chacune (nom, là où elle était, « Réafficher »), ou un
+        /// message si la liste est vide. Refaite seulement si elle a changé ; une ligne qui avait le focus le laisse à la
+        /// même catégorie, sinon à celle qui prend sa place (liste vidée : à l'interrupteur des contenus pour adultes).
+        /// </summary>
+        void FillHidden()
+        {
+            var list = app.HiddenCategoryList();
+            HiddenDetail.Text = list.Count == 0
+                ? Tr.T("Aucune. Pour masquer une catégorie, appuie sur ☰ sur son nom.", "None. To hide a category, press ☰ on its name.")
+                : Tr.T("Ni elles ni leurs contenus n’apparaissent dans l’app. Pour en masquer une autre, appuie sur ☰ sur son nom.",
+                       "They and their content don’t appear anywhere in the app. To hide another one, press ☰ on its name.");
+            var shown = string.Join("\n", list.Select(c => c.Key + "\u001F" + c.Name));
+            if (shown == hiddenShown) return;
+            hiddenShown = shown;
+            var focusedAt = hiddenButtons.IndexOf(FocusManager.GetFocusedElement() as Button);
+            var focusedKey = focusedAt >= 0 ? hiddenKeys[focusedAt] : null;
+            HiddenList.Children.Clear();
+            hiddenKeys.Clear();
+            hiddenButtons.Clear();
+            foreach (var c in list)
+            {
+                HiddenList.Children.Add(HiddenRow(c, out var button));
+                hiddenKeys.Add(c.Key);
+                hiddenButtons.Add(button);
+            }
+            if (focusedAt < 0) return;
+            var same = hiddenKeys.IndexOf(focusedKey);
+            var target = same >= 0 ? same : Math.Min(focusedAt, hiddenButtons.Count - 1);
+            if (target >= 0) FocusShown(hiddenButtons[target]);
+            else AdultSwitch.Focus(FocusState.Keyboard);
+        }
+
+        /// <summary>Ligne d'une catégorie masquée : son nom, là où elle était (« Films »), et « Réafficher ».</summary>
+        Grid HiddenRow(HiddenCategory c, out Button button)
+        {
+            var row = new Grid { Margin = new Thickness(0, 12, 0, 0) };
+            row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            var texts = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 16, 0) };
+            texts.Children.Add(new TextBlock { Text = c.Name ?? "", Style = (Style)Resources["SettingTitle"], TextWrapping = TextWrapping.NoWrap });
+            texts.Children.Add(new TextBlock { Text = c.Place, Style = (Style)Resources["SettingText"], TextWrapping = TextWrapping.NoWrap });
+            row.Children.Add(texts);
+            var label = new StackPanel { Orientation = Orientation.Horizontal };
+            label.Children.Add(new TextBlock
+            {
+                Text = "", Style = (Style)Application.Current.Resources["IconText"], FontSize = 13, Foreground = Palette.AccentBright,
+            });
+            label.Children.Add(new TextBlock { Text = Tr.T("Réafficher", "Unhide"), Margin = new Thickness(8, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center });
+            button = new Button
+            {
+                Style = (Style)Application.Current.Resources["ChipButton"],
+                Content = label,
+                VerticalAlignment = VerticalAlignment.Center,
+            };
+            AutomationProperties.SetName(button, Tr.T("Réafficher ", "Unhide ") + (c.Name ?? ""));
+            Grid.SetColumn(button, 1);
+            button.Click += (s, e) => ShowHidden(c);
+            row.Children.Add(button);
+            return row;
+        }
+
+        /// <summary>« Réafficher » : la catégorie et ses contenus reviennent partout (code parental demandé s'il existe).</summary>
+        async void ShowHidden(HiddenCategory c)
+        {
+            if (pinBusy) return;
+            pinBusy = true;
+            try
+            {
+                if (!await PinPad.AskAsync(Tr.T("Pour réafficher «\u00A0" + c.Name + "\u00A0».", "To unhide “" + c.Name + "”."))) return;
+                var shown = app.ShowCategory(c.Key);
+                // Listes refaites partout (app.ShowCategory) ; ici, la ligne disparaît et le focus passe à sa voisine
+                FillHidden();
+                app.Toast(shown
+                    ? Tr.T("«\u00A0" + c.Name + "\u00A0» est de nouveau visible", "“" + c.Name + "” is visible again")
+                    : Tr.T("La catégorie n’a pas pu être réaffichée", "The category couldn’t be unhidden"));
+            }
+            finally { pinBusy = false; }
         }
 
         async void OnRefresh(object sender, RoutedEventArgs e)

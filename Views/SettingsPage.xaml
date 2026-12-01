@@ -199,12 +199,54 @@
                 </StackPanel>
             </Border>
 
-            <!-- Contenus -->
-            <TextBlock Text="{ui:T Fr='CONTENUS', En='CONTENT'}" Style="{StaticResource EyebrowText}" Margin="0,24,0,0" />
+            <!-- Contrôle parental : code à 4 chiffres (jamais affiché), contenus pour adultes, catégories masquées. Avec un
+                 code, il est demandé pour afficher les contenus pour adultes et pour réafficher une catégorie. -->
+            <TextBlock Text="{ui:T Fr='CONTRÔLE PARENTAL', En='PARENTAL CONTROLS'}" Style="{StaticResource EyebrowText}" Margin="0,24,0,0" />
             <Border Style="{StaticResource Card}">
                 <StackPanel>
-                    <ToggleSwitch x:Name="AdultSwitch" Header="{ui:T Fr='Masquer les contenus pour adultes', En='Hide adult content'}" OnContent="{ui:T Fr='Oui', En='On'}" OffContent="{ui:T Fr='Non', En='Off'}" Toggled="OnToggled" />
+                    <!-- État du code (cadenas fermé ou ouvert), puis « Créer un code », ou « Changer » et « Supprimer » -->
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+                        <Border Width="44" Height="44" CornerRadius="22" Background="{StaticResource AccentSoftBrush}" VerticalAlignment="Top">
+                            <TextBlock x:Name="PinGlyph" Text="&#xE72E;" Style="{StaticResource IconText}" FontSize="18"
+                                       Foreground="{StaticResource AccentBrightBrush}" />
+                        </Border>
+                        <StackPanel Grid.Column="1" Margin="16,0,0,0" VerticalAlignment="Center">
+                            <TextBlock x:Name="PinTitle" Style="{StaticResource SettingTitle}" />
+                            <TextBlock x:Name="PinDetail" Style="{StaticResource SettingText}" />
+                        </StackPanel>
+                    </Grid>
+                    <StackPanel Orientation="Horizontal" Margin="0,14,0,0">
+                        <Button x:Name="PinCreateButton" Style="{StaticResource ChipButton}" Click="OnCreatePin">
+                            <StackPanel Orientation="Horizontal">
+                                <TextBlock Text="&#xE72E;" Style="{StaticResource IconText}" FontSize="13" Foreground="{StaticResource AccentBrightBrush}" />
+                                <TextBlock Text="{ui:T Fr='Créer un code', En='Create a PIN'}" Margin="8,0,0,0" VerticalAlignment="Center" />
+                            </StackPanel>
+                        </Button>
+                        <Button x:Name="PinChangeButton" Style="{StaticResource ChipButton}" Click="OnChangePin">
+                            <StackPanel Orientation="Horizontal">
+                                <TextBlock Text="&#xE70F;" Style="{StaticResource IconText}" FontSize="13" Foreground="{StaticResource AccentBrightBrush}" />
+                                <TextBlock Text="{ui:T Fr='Changer le code', En='Change PIN'}" Margin="8,0,0,0" VerticalAlignment="Center" />
+                            </StackPanel>
+                        </Button>
+                        <Button x:Name="PinRemoveButton" Style="{StaticResource ChipButton}" Margin="10,0,0,0" Click="OnRemovePin">
+                            <StackPanel Orientation="Horizontal">
+                                <TextBlock Text="&#xE74D;" Style="{StaticResource IconText}" FontSize="13" Foreground="{StaticResource ErrorBrush}" />
+                                <TextBlock Text="{ui:T Fr='Supprimer le code', En='Remove PIN'}" Margin="8,0,0,0" VerticalAlignment="Center" />
+                            </StackPanel>
+                        </Button>
+                    </StackPanel>
+                    <!-- L'activer est libre ; le désactiver demande le code s'il existe -->
+                    <ToggleSwitch x:Name="AdultSwitch" Header="{ui:T Fr='Masquer les contenus pour adultes', En='Hide adult content'}" OnContent="{ui:T Fr='Oui', En='On'}" OffContent="{ui:T Fr='Non', En='Off'}"
+                                  Toggled="OnAdultToggled" Margin="0,18,0,0" />
                     <TextBlock Style="{StaticResource SettingText}" Text="{ui:T Fr='Les catégories et contenus pour adultes n’apparaissent ni dans les listes, ni dans les favoris, ni dans la recherche.', En='Adult categories and content don’t appear in lists, favorites or search.'}" />
+                    <!-- Catégories masquées (☰ sur une catégorie) : une ligne chacune, avec « Réafficher » (lignes faites par le code) -->
+                    <TextBlock Text="{ui:T Fr='Catégories masquées', En='Hidden categories'}" Style="{StaticResource SettingTitle}" Margin="0,18,0,0" />
+                    <TextBlock x:Name="HiddenDetail" Style="{StaticResource SettingText}" />
+                    <StackPanel x:Name="HiddenList" />
                 </StackPanel>
             </Border>
 
@@ -263,7 +305,7 @@
                     </StackPanel>
                     <!-- Flèches du texte (pas d'émoji) : celles de la police Manrope -->
                     <TextBlock Style="{StaticResource SettingText}" Margin="0,12,0,0"
-                               Text="{ui:T Fr='Options de lecture&#160;: audio, sous-titres, format d’image, mise en veille. Direct&#160;: ↑ ↓ pour zapper. Films et séries&#160;: ← → pour reculer ou avancer de 10&#160;secondes (maintenir pour aller plus loin).', En='Playback options: audio, subtitles, picture size, sleep timer. Live: ↑ ↓ to switch channels. Movies and series: ← → to skip back or forward 10&#160;seconds (hold to go further).'}" />
+                               Text="{ui:T Fr='Options de lecture&#160;: audio, sous-titres, format d’image, mise en veille. Direct&#160;: ↑ ↓ pour zapper&#160;; avec le replay, «&#160;Depuis le début&#160;» relance le programme en cours (Ⓑ ramène au direct). Films, séries et replays&#160;: ← → pour reculer ou avancer de 10&#160;secondes (maintenir pour aller plus loin).', En='Playback options: audio, subtitles, picture size, sleep timer. Live: ↑ ↓ to switch channels; with replay, “From the start” restarts the current show (Ⓑ goes back to live). Movies, series and replays: ← → to skip back or forward 10&#160;seconds (hold to go further).'}" />
                     <!-- PC : les touches du clavier qui remplacent la manette -->
                     <TextBlock x:Name="KeyboardText" Style="{StaticResource SettingText}" Margin="0,10,0,0" Visibility="Collapsed"
                                Text="{ui:T Fr='Au clavier&#160;: Entrée = Ⓐ, Échap = Ⓑ, L = Ⓧ, F = Ⓨ, M = ☰, I = ⧉, Page préc. / Page suiv. = LB / RB, Début / Fin = LT / RT.', En='Keyboard: Enter = Ⓐ, Esc = Ⓑ, L = Ⓧ, F = Ⓨ, M = ☰, I = ⧉, Page Up / Page Down = LB / RB, Home / End = LT / RT.'}" />
@@ -324,10 +366,9 @@
                         <TextBlock x:Name="CreditsLabel" Text="{ui:T Fr='Crédits et licences', En='Credits and licenses'}" />
                     </Button>
                     <StackPanel x:Name="Credits" Visibility="Collapsed" Margin="0,8,0,0">
-                        <TextBlock Style="{StaticResource SettingText}"
-                                   Text="{ui:T Fr='Films de démonstration&#160;: Big Buck Bunny (2008) et Tears of Steel (2012), © Blender Foundation, blender.org, sous licence Creative Commons Attribution&#160;3.0.', En='Demo movies: Big Buck Bunny (2008) and Tears of Steel (2012), © Blender Foundation, blender.org, licensed under Creative Commons Attribution&#160;3.0.'}" />
-                        <TextBlock Style="{StaticResource SettingText}"
-                                   Text="{ui:T Fr='Mire en direct&#160;: flux de démonstration public d’Unified Streaming. Flux de test hébergés par Mux et Unified&#160;Streaming.', En='Live test pattern: Unified Streaming’s public demo stream. Test streams hosted by Mux and Unified&#160;Streaming.'}" />
+                        <!-- Films, séries et chaînes de la démonstration : textes du cœur (Demo.Credits, Demo.StreamCredits) -->
+                        <TextBlock x:Name="DemoCredits" Style="{StaticResource SettingText}" />
+                        <TextBlock x:Name="StreamCredits" Style="{StaticResource SettingText}" />
                         <TextBlock Style="{StaticResource SettingText}"
                                    Text="{ui:T Fr='Polices Sora et Manrope&#160;: SIL Open Font License 1.1. Animation de lancement dessinée avec Win2D&#160;(licence&#160;MIT).', En='Sora and Manrope fonts: SIL Open Font License 1.1. Launch animation drawn with Win2D&#160;(MIT&#160;license).'}" />
                     </StackPanel>
