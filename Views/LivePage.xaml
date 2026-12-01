@@ -78,7 +78,16 @@
         <!-- Programme de la chaîne (Ⓧ) : panneau à droite, par-dessus les détails et une partie de la liste (marges de la
              zone sûre : 27 en haut, 48 à droite ; la liste s'arrête 58 epx au-dessus du bas, aides manette) -->
         <Grid x:Name="ProgrammePanel" Grid.RowSpan="3" Grid.ColumnSpan="5" Margin="0,-27,-48,-32" Visibility="Collapsed">
-            <Rectangle Width="560" HorizontalAlignment="Right" Fill="{StaticResource PanelShade}" />
+            <!-- Fond opaque sous le programme (rien de la page ne transparaît), bord gauche en fondu -->
+            <Rectangle Width="500" HorizontalAlignment="Right" Fill="{StaticResource AbyssBrush}" Opacity="0.97" />
+            <Rectangle Width="72" HorizontalAlignment="Right" Margin="0,0,500,0">
+                <Rectangle.Fill>
+                    <LinearGradientBrush StartPoint="1,0" EndPoint="0,0">
+                        <GradientStop Color="#F704040D" Offset="0" />
+                        <GradientStop Color="#0004040D" Offset="1" />
+                    </LinearGradientBrush>
+                </Rectangle.Fill>
+            </Rectangle>
             <Grid Width="400" HorizontalAlignment="Right" Margin="0,27,48,58">
                 <Grid.RowDefinitions>
                     <RowDefinition Height="Auto" />

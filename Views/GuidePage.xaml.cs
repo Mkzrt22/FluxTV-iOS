@@ -467,7 +467,17 @@ namespace FluxTV.Views
             NowPillText.Text = Format.Hour(now);
             NowPill.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
             var width = NowPill.DesiredSize.Width;
-            NowPill.Margin = new Thickness(Math.Max(0, Math.Min(areaWidth - width, x - width / 2)), 0, 0, 0);
+            var left = Math.Max(0, Math.Min(areaWidth - width, x - width / 2));
+            NowPill.Margin = new Thickness(left, 0, 0, 0);
+            // Une heure de la règle cachée par la pastille n'est pas dessinée dessous (plus de chiffres superposés)
+            foreach (var child in Ruler.Children)
+            {
+                if (!(child is TextBlock label)) continue;
+                label.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
+                var lx = Canvas.GetLeft(label);
+                var overlaps = lx < left + width + 4 && lx + label.DesiredSize.Width > left - 4;
+                label.Opacity = overlaps ? 0 : 1;
+            }
         }
 
         /// <summary>

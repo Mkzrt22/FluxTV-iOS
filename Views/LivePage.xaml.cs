@@ -648,6 +648,9 @@ namespace FluxTV.Views
             ProgrammeRing.IsActive = true;
             ProgrammeStateText.Text = Tr.T("Chargement du programme…", "Loading schedule…");
             ProgrammePanel.Visibility = Visibility.Visible;
+            // Le reste de la page s'efface derrière le programme (plus de texte qui transparaît)
+            Details.Opacity = 0;
+            Channels.Opacity = 0.35;
             programmeOpen = true;
             ProgrammeList.Focus(FocusState.Keyboard);
             UpdateHints();
@@ -738,6 +741,8 @@ namespace FluxTV.Views
             programmeChannel = null;
             if (focus && !(ch != null && channelById.TryGetValue(ch.Id, out var item) && FocusChannel(item))) FocusDefault();
             ProgrammePanel.Visibility = Visibility.Collapsed;
+            Details.Opacity = 1;
+            Channels.Opacity = 1;
             ProgrammeList.ItemsSource = null;
             programmeItems = null;
             UpdateHints();
