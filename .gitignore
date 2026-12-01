@@ -10,3 +10,6 @@ ipa/
 *-perso.ipa
 compte.flux
 __pycache__/
+
+# Planche de contrôle de Design/visuels.py
+Design/planche.png

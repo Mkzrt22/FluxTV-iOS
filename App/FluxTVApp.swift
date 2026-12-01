@@ -51,6 +51,10 @@ struct RootView: View {
     var body: some View {
         ZStack {
             AppBackground()
+            if askLanguage || app.phase != .ready {
+                WelcomeBackground()
+                    .transition(.opacity)
+            }
             if askLanguage {
                 LanguageView { code in
                     askLanguage = false

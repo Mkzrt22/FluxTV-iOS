@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 
 /// Charte FluxTV : nuit profonde, indigo et violet, typographies Sora (titres) et Manrope.
 enum Theme {
@@ -69,6 +70,27 @@ struct AppBackground: View {
                            startRadius: 0, endRadius: Theme.s(460))
         }
         .ignoresSafeArea()
+    }
+}
+
+/// Écrans de bienvenue (langue, connexion, lancement) : visuel « flux » plein écran (vertical sur
+/// iPhone, panoramique sur iPad et Apple TV), assombri vers le bas pour le texte. Tant que le
+/// visuel n'est pas fourni avec l'app, le fond habituel reste seul.
+struct WelcomeBackground: View {
+    var body: some View {
+        GeometryReader { g in
+            if let image = UIImage(named: g.size.height > g.size.width ? "WelcomePortrait" : "WelcomeLandscape") {
+                Image(uiImage: image)
+                    .resizable()
+                    .scaledToFill()
+                    .frame(width: g.size.width, height: g.size.height)
+                    .clipped()
+                    .overlay(LinearGradient(colors: [Theme.abyss.opacity(0.2), Theme.abyss.opacity(0.45), Theme.abyss.opacity(0.8)],
+                                            startPoint: .top, endPoint: .bottom))
+            }
+        }
+        .ignoresSafeArea()
+        .accessibilityHidden(true)
     }
 }
 
@@ -267,13 +289,28 @@ struct StateMessage: View {
     var actionTitle: String?
     var action: (() -> Void)?
 
+    /// Illustration 3D de la charte pour chaque symbole, quand elle est fournie avec l'app.
+    private static let illustrations = [
+        "magnifyingglass": "IllusRecherche", "questionmark.circle": "IllusAucunResultat",
+        "tv": "IllusTV", "film": "IllusClap", "rectangle.stack": "IllusEpisodes",
+        "wifi.exclamationmark": "IllusConnexion",
+    ]
+
     var body: some View {
         VStack(spacing: Theme.s(12)) {
-            Image(systemName: systemImage)
-                .font(.system(size: Theme.s(36), weight: .semibold))
-                .foregroundStyle(Theme.accentBright)
-                .frame(width: Theme.s(76), height: Theme.s(76))
-                .background(Circle().fill(Theme.accent.opacity(0.14)))
+            if let name = Self.illustrations[systemImage], let image = UIImage(named: name) {
+                Image(uiImage: image)
+                    .resizable()
+                    .scaledToFit()
+                    .frame(width: Theme.s(116), height: Theme.s(116))
+                    .accessibilityHidden(true)
+            } else {
+                Image(systemName: systemImage)
+                    .font(.system(size: Theme.s(36), weight: .semibold))
+                    .foregroundStyle(Theme.accentBright)
+                    .frame(width: Theme.s(76), height: Theme.s(76))
+                    .background(Circle().fill(Theme.accent.opacity(0.14)))
+            }
             Text(title).font(Theme.title(18)).foregroundStyle(Theme.text).multilineTextAlignment(.center)
             if let message {
                 Text(message).font(Theme.bodyRegular(14)).foregroundStyle(Theme.textDim).multilineTextAlignment(.center)

@@ -77,7 +77,19 @@ def police(nom, taille):
 
 
 def fond(w, h):
-    """Dégradé sombre de l'app, avec deux halos (indigo et violet)."""
+    """Visuel « flux » de l'app (fond.jpg, fabriqué par Design/visuels.py), voilé en haut pour le
+    titre ; sans lui, dégradé sombre de l'app avec deux halos (indigo et violet)."""
+    visuel = os.path.join(ICI, "fond.jpg")
+    if os.path.exists(visuel):
+        img = Image.open(visuel).convert("RGB")
+        k = max(w / img.width, h / img.height)
+        img = img.resize((round(img.width * k), round(img.height * k)), Image.LANCZOS)
+        x, y = (img.width - w) // 2, (img.height - h) // 2
+        img = img.crop((x, y, x + w, y + h))
+        # Voile de la nuit de l'app : 60 % en haut (titre), 25 % à partir de 45 % de la hauteur
+        masque = Image.linear_gradient("L").resize((w, h))
+        masque = masque.point(lambda v: round(255 * (0.6 - 0.35 * min(1.0, v / 255 / 0.45))))
+        return Image.composite(Image.new("RGB", (w, h), ABYSS), img, masque)
     img = Image.new("RGB", (w, h), BG)
     d = ImageDraw.Draw(img)
     for y in range(h):
