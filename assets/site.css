@@ -459,3 +459,30 @@ code.copy.done::after { content: "  ✓ copié"; color: var(--ok); font-family: 
 .follow a { text-decoration: underline; text-underline-offset: 3px; }
 /* Pages annexes : un vrai titre principal (h1), à l'allure des titres de section */
 .head h1, .titre { font-family: Sora, Manrope, sans-serif; margin: 0; letter-spacing: -.02em; font-size: clamp(30px, 4.6vw, 54px); line-height: 1.06; font-weight: 700; }
+
+/* ─────────────── Pages par appareil (xbox/, pc/, android/, iphone/) ─────────────── */
+.guide { background: linear-gradient(180deg, var(--abyss), var(--night)); }
+.guide .head { margin-bottom: 0; }
+.guide .btn-row { margin-top: 28px; }
+.guide-note { margin-top: 14px; }
+.guide h2 { font-size: clamp(24px, 3.2vw, 34px); margin: clamp(48px, 7vw, 72px) 0 20px; }
+.guide h3 { margin: 34px 0 16px; }
+.guide .faq { margin-top: -6px; }
+.guide-shot { display: block; width: 100%; height: auto; margin-top: clamp(32px, 5vw, 48px); border-radius: var(--radius); box-shadow: 0 0 0 1px var(--stroke), 0 30px 80px -40px rgba(99, 102, 241, .7); }
+.guide-shot.portrait { width: min(260px, 70%); margin-left: auto; margin-right: auto; border-radius: 28px; }
+.guide .privacy-points { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.guide-addr { margin-top: 18px; color: var(--text-dim); font-size: 15.5px; }
+.guide-addr code, .guide .steps code { display: inline-block; padding: 3px 10px; border-radius: 8px; font: 600 15px ui-monospace, SFMono-Regular, Menlo, monospace; color: #fff;
+  background: rgba(99, 102, 241, .18); box-shadow: inset 0 0 0 1px rgba(142, 151, 255, .4); word-break: break-all; }
+.guide p.small { margin-top: 14px; }
+.guide-links { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+.guide-links a { display: block; height: 100%; padding: 18px 20px; border-radius: 16px; background: var(--card); box-shadow: inset 0 0 0 1px var(--stroke);
+  font: 600 16px/1.35 Sora; color: var(--text); transition: box-shadow .3s var(--ease), transform .3s var(--ease); }
+.guide-links a:hover { transform: translateY(-2px); box-shadow: inset 0 0 0 1px var(--stroke-hi); }
+.guide-links small { display: block; margin-top: 6px; font: 400 14px/1.45 Manrope; color: var(--text-faint); }
+/* Accueil : lien de chaque carte de téléchargement vers la page de l'appareil */
+.plat-guide { align-self: flex-start; font: 600 15px Manrope; }
+.plat-guide::after { content: " ›"; }
+@media (max-width: 860px) {
+  .guide .privacy-points, .guide-links { grid-template-columns: minmax(0, 1fr); }
+}

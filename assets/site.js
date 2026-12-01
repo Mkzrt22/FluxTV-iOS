@@ -242,12 +242,15 @@
   }
 
   // ─────────────── Compteur de téléchargements, en direct ───────────────
-  // Service Abacus : un compteur « total » (toutes plateformes) et un par plateforme. Le total arrive
-  // en direct (flux d'événements) ; sans flux, il est relu toutes les 30 s. Rien ne s'affiche tant
-  // qu'aucun téléchargement n'a eu lieu, ni si le service ne répond pas.
+  // Service Abacus : un compteur par plateforme, et un compteur « total » qui sert seulement à prévenir
+  // en direct (flux d'événements) qu'un téléchargement a eu lieu. Le chiffre affiché est la somme des
+  // plateformes : envoyé à part, le compteur « total » a déjà raté un clic (76 affiché pour 77).
+  // Sans flux, il est relu toutes les 30 s. Rien ne s'affiche tant qu'aucun téléchargement n'a eu lieu,
+  // ni si le service ne répond pas pour l'une des plateformes.
   // Sans pastille de compteur dans la page, aucune connexion n'est ouverte : les clics restent comptés.
   const Compteur = (() => {
     const API = 'https://abacus.jasoncameron.dev', NS = 'fluxtv-mkzrt22';
+    const PLATEFORMES = ['android', 'iphone', 'appletv', 'xbox', 'windows']; // celles du total (comme la page de stats)
     const blocs = $$('[data-compteur]');
     const fmt = new Intl.NumberFormat(T('fr-FR', 'en-US'));
     let shown = -1, target = 0, es = null, poll = 0, anim = 0;
@@ -276,7 +279,9 @@
       };
       anim = requestAnimationFrame(step);
     }
-    const read = () => fetch(`${API}/get/${NS}/total`).then((r) => r.json()).then((d) => show(d.value)).catch(() => {});
+    // Clé jamais comptée : 0 ; une plateforme qui ne répond pas : rien n'est affiché (total faux sinon)
+    const valeur = (k) => fetch(`${API}/get/${NS}/${k}`).then((r) => r.json()).then((d) => (typeof d.value === 'number' && d.value >= 0 ? d.value : 0));
+    const read = () => Promise.all(PLATEFORMES.map(valeur)).then((v) => show(v.reduce((a, b) => a + b, 0))).catch(() => {});
     function startPoll() { if (!poll) { read(); poll = setInterval(read, 30000); } }
     function stop() { if (es) { es.close(); es = null; } clearInterval(poll); poll = 0; }
     function connect() {
@@ -284,7 +289,7 @@
       if (!blocs.length) return;
       if (!('EventSource' in window)) return startPoll();
       es = new EventSource(`${API}/stream/${NS}/total`);
-      es.onmessage = (e) => { try { show(JSON.parse(e.data).value); } catch (err) { /* message illisible : ignoré */ } };
+      es.onmessage = () => read(); // un téléchargement vient d'avoir lieu : nouvelle somme
       es.onerror = () => { if (es && es.readyState === EventSource.CLOSED) { es = null; startPoll(); } };
     }
     // Onglet caché : plus de connexion ouverte ; au retour, valeur à jour aussitôt
@@ -295,9 +300,13 @@
       const mark = 'fluxtv-compte-' + platform;
       try { if (localStorage.getItem(mark)) return; localStorage.setItem(mark, '1'); } catch (e) { /* navigation privée : compté quand même */ }
       const go = (key) => fetch(`${API}/hit/${NS}/${key}`, { keepalive: true }).then((r) => r.json());
-      go(platform).catch(() => {});
+      const compte = go(platform);
       // L'assistant FluxTV Home, le soutien et les dons sont comptés à part, pas dans le total
-      if (platform !== 'assistant' && platform !== 'soutien' && !platform.startsWith('don-')) go('total').then((d) => show(d.value)).catch(() => {});
+      if (PLATEFORMES.includes(platform)) {
+        go('total').catch(() => {});
+        if (blocs.length) compte.then(read, () => {});
+      }
+      compte.catch(() => {});
     }
     $$('[data-compte]').forEach((a) => a.addEventListener('click', () => hit(a.dataset.compte)));
 

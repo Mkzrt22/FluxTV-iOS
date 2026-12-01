@@ -75,6 +75,9 @@
 <script>
 (() => {
   const API = 'https://abacus.jasoncameron.dev', NS = 'fluxtv-mkzrt22';
+  // Le total est la somme de ces plateformes, comme sur l'accueil : le compteur \u00ab total \u00bb du service,
+  // envoy\u00e9 \u00e0 part, a d\u00e9j\u00e0 rat\u00e9 un clic (76 affich\u00e9 pour 77 t\u00e9l\u00e9chargements).
+  const PLATEFORMES = ['android', 'iphone', 'appletv', 'xbox', 'windows'];
   const nf = new Intl.NumberFormat('fr-FR'), fmt = { format: (v) => nf.format(v).replace(/\u202f/g, '\u00a0') };
   // Clé absente (jamais visitée) : 0
   const get = (k) => fetch(`${API}/get/${NS}/${k}`).then((r) => r.json()).then((d) => (typeof d.value === 'number' && d.value >= 0 ? d.value : 0)).catch(() => null);
@@ -89,10 +92,13 @@
   async function refresh() {
     const dl = [...document.querySelectorAll('#liste li')], lg = [...document.querySelectorAll('#langues li')];
     const src = [...document.querySelectorAll('#sources li[data-k^="src-"]')], autres = document.querySelector('#sources li[data-k="autres"]');
-    const [total, visites, ...vals] = await Promise.all([get('total'), get('visites'), ...dl.map((li) => get(li.dataset.k)), ...src.map((li) => get(li.dataset.k)), ...lg.map((li) => get(li.dataset.k))]);
-    if (total !== null) document.getElementById('total').textContent = fmt.format(total);
+    const [visites, ...vals] = await Promise.all([get('visites'), ...dl.map((li) => get(li.dataset.k)), ...src.map((li) => get(li.dataset.k)), ...lg.map((li) => get(li.dataset.k))]);
+    const dv = vals.slice(0, dl.length);
+    // Total affiché seulement si chaque plateforme a répondu (sinon il serait faux)
+    const parts = dl.map((li, i) => (PLATEFORMES.includes(li.dataset.k) ? dv[i] : 0));
+    if (!parts.includes(null)) document.getElementById('total').textContent = fmt.format(parts.reduce((a, v) => a + v, 0));
     if (visites !== null) document.getElementById('visites').textContent = fmt.format(visites);
-    bars(dl, vals.slice(0, dl.length));
+    bars(dl, dv);
     const sv = vals.slice(dl.length, dl.length + src.length);
     bars(lg, vals.slice(dl.length + src.length));
     src.forEach((li, i) => { li.hidden = !sv[i]; });
