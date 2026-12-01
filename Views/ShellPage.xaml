@@ -159,6 +159,16 @@
                             <TextBlock Text="{ui:T Fr='TV en direct', En='Live TV'}" Style="{StaticResource RailLabel}" />
                         </StackPanel>
                     </Button>
+                    <Button x:Name="NavGuide" Tag="guide" Style="{StaticResource RailButton}" Click="OnNavClick" Margin="0,0,0,6"
+                            AutomationProperties.Name="{ui:T Fr='Guide TV', En='TV guide'}">
+                        <StackPanel Orientation="Horizontal">
+                            <Grid>
+                                <Border x:Name="MarkGuide" Style="{StaticResource RailMark}" />
+                                <TextBlock Text="&#xE787;" Style="{StaticResource RailIcon}" />
+                            </Grid>
+                            <TextBlock Text="{ui:T Fr='Guide TV', En='TV guide'}" Style="{StaticResource RailLabel}" />
+                        </StackPanel>
+                    </Button>
                     <Button x:Name="NavMovies" Tag="movies" Style="{StaticResource RailButton}" Click="OnNavClick" Margin="0,0,0,6"
                             AutomationProperties.Name="{ui:T Fr='Films', En='Movies'}">
                         <StackPanel Orientation="Horizontal">

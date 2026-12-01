@@ -52,12 +52,26 @@ menu « … » de FluxTV Player, « Uninstall ».
     ☰  sur « Continuer à regarder » : retirer (appuyer deux fois)
     Ⓐ ou Ⓑ pendant l'animation de lancement : la passer
   Écrans « TV en direct », « Films », « Séries », fiches et recherche
-    LB / RB  (TV en direct) catégorie précédente / suivante ; catégorie « Récentes »
+    LB / RB  (TV en direct, Guide TV) catégorie précédente / suivante ; catégorie « Récentes »
     Pastille de tri (Films, Séries) : ordre du fournisseur, ajouts récents, A → Z,
         mieux notés (l'app s'en souvient)
     Ⓧ  (fiche d'un film ou d'une série) lire depuis le début ce qui est commencé
     Fiche d'une série : « Saison vue » ; fiche d'un film : « Bande-annonce »
     Recherche : champ vide = dernières recherches (Ⓐ relance, ☰ retire)
+  TV en direct
+    Ⓧ  sur une chaîne : son programme de la journée ; Ⓐ regarde le direct ou revoit
+        un programme passé marqué ↺ (replay) ; Ⓑ ou Ⓧ le referme
+    ☰  sur une catégorie : la masquer (appuyer deux fois, puis le code parental
+        s'il existe ; elle se réaffiche dans les réglages)
+    ☰  sur une chaîne des « Favoris » : la déplacer avec ⬆ ⬇ ; Ⓐ ou Ⓑ pour valider
+  Guide TV (menu à gauche, sous « TV en direct »)
+    ⬅ ➡  programme précédent / suivant (un long programme fait d'abord défiler l'heure)
+    ⬆ ⬇  chaîne d'avant / d'après, à la même heure
+    LT / RT  2 h 30 plus tôt / plus tard           ⧉  revenir à maintenant
+    Ⓐ  regarder le programme en cours, ou revoir un programme passé marqué ↺ (replay) ;
+        sur un programme à venir : son heure de début
+    Ⓧ  programme en cours depuis le début (chaîne avec replay)
+    Ⓨ  ajouter la chaîne aux favoris ou l'en retirer
   Pendant la lecture d'une chaîne
     ⬆ ⬇ ou LB / RB  chaîne d'avant / d'après dans la liste
     ⧉  revenir à la chaîne regardée juste avant (encore ⧉ : retour)

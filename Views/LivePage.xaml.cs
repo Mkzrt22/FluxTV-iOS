@@ -1,9 +1,12 @@
 using System;
 using System.Collections.Generic;
+using System.Collections.ObjectModel;
 using System.Linq;
+using System.Threading;
 using FluxTV.Core;
 using FluxTV.Services;
 using FluxTV.UI;
+using Windows.System;
 using Windows.UI.Xaml;
 using Windows.UI.Xaml.Controls;
 using Windows.UI.Xaml.Input;
@@ -13,7 +16,9 @@ namespace FluxTV.Views
 {
     /// <summary>
     /// TV en direct : catégories (Favoris, Récentes, toutes les chaînes, puis celles du fournisseur), chaînes avec le
-    /// programme en cours, détails de la chaîne sous le focus. LB/RB : catégorie précédente / suivante.
+    /// programme en cours, détails de la chaîne sous le focus. LB/RB : catégorie précédente / suivante. Ⓧ sur une
+    /// chaîne : son programme de la journée (direct, replay ↺, à venir). ☰ sur une catégorie du fournisseur : la masquer
+    /// (contrôle parental) ; sur une chaîne des favoris : la déplacer (⬆⬇, Ⓐ ou Ⓑ pour finir).
     /// </summary>
     public sealed partial class LivePage : TvPage
     {
@@ -25,7 +30,8 @@ namespace FluxTV.Views
         readonly DispatcherTimer categoryTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(380) };
         readonly DispatcherTimer tick = new DispatcherTimer { Interval = TimeSpan.FromSeconds(30) };
         List<CategoryItem> categories = new List<CategoryItem>();
-        List<ChannelItem> channels = new List<ChannelItem>();
+        /// <summary>Chaînes affichées ; collection suivie : un favori déplacé change de place sans refaire la liste.</summary>
+        ObservableCollection<ChannelItem> channels = new ObservableCollection<ChannelItem>();
         readonly Dictionary<string, ChannelItem> channelById = new Dictionary<string, ChannelItem>();
         CategoryItem current;
         CategoryItem pending;
@@ -36,6 +42,17 @@ namespace FluxTV.Views
         PlayerRequest playRequest;
         /// <summary>Dernière chaîne de l'historique à l'ouverture du lecteur : si elle change, une chaîne a été regardée.</summary>
         ContentRef historyHead;
+        /// <summary>Favori en cours de déplacement (☰ dans « Favoris ») ; <see cref="moved"/> : sa place a changé.</summary>
+        ChannelItem moving;
+        bool moved;
+        /// <summary>☰ sur une catégorie : un second appui avant cette heure la masque.</summary>
+        string hideId;
+        DateTime hideUntil;
+        /// <summary>Panneau « Programme » (Ⓧ) ouvert : chaîne montrée, programmes affichés, chargement en cours.</summary>
+        bool programmeOpen;
+        LiveChannel programmeChannel;
+        List<ProgrammeItem> programmeItems;
+        CancellationTokenSource programmeCancel;
 
         public LivePage()
         {
@@ -50,6 +67,12 @@ namespace FluxTV.Views
             {
                 foreach (var c in channels) ApplyProgramme(c);
                 ShowDetails(detail);
+                // Programme ouvert : en cours, passé (replay), à venir remis à l'heure
+                var items = programmeItems;
+                if (items == null) return;
+                var now = DateTimeOffset.UtcNow;
+                foreach (var p in items) p.Refresh(now, app.Repo);
+                UpdateHints();
             };
             app.LiveChanged += () => { if (shown) Build(); };
             app.SourceChanged += () => { builtFor = null; if (shown) Build(); };
@@ -66,24 +89,28 @@ namespace FluxTV.Views
             {
                 shown = false;
                 tick.Stop();
+                EndMove();
+                CloseProgramme(false);
             };
             PreviewKeyDown += OnPagePreviewKeyDown;
-            // Aides du bas : Ⓐ Regarder et Ⓨ Favori sur une chaîne, Ⓐ Choisir ailleurs (catégories, Réessayer) ;
-            // LB/RB dans les listes
-            GotFocus += (s, e) =>
+            PreviewKeyUp += OnPagePreviewKeyUp;
+            // Programme ouvert : le focus ne quitte pas le panneau pour le reste de la page (le lecteur, le menu et le pavé
+            // du code, hors de la page, ne sont pas concernés)
+            GettingFocus += (s, e) =>
             {
-                var focused = e.OriginalSource as DependencyObject;
-                var onChannel = Tv.IsInside(focused, Channels);
-                OpenHint.Text = onChannel ? Tr.T("Regarder", "Watch") : Tr.T("Choisir", "Select");
-                FavoriteHint.Visibility = onChannel ? Visibility.Visible : Visibility.Collapsed;
-                CategoryHint.Visibility = (onChannel || Tv.IsInside(focused, Categories)) && categories.Count > 1
-                    ? Visibility.Visible : Visibility.Collapsed;
+                if (programmeOpen && e.NewFocusedElement is DependencyObject target && !Tv.IsInside(target, ProgrammePanel)) e.TryCancel();
             };
+            // Aides du bas : elles suivent le focus
+            GotFocus += (s, e) => UpdateHints();
         }
 
         public override void FocusDefault()
         {
-            if (channels.Count > 0)
+            if (programmeOpen)
+            {
+                FocusProgramme();
+            }
+            else if (channels.Count > 0)
             {
                 var target = detail != null && channels.Contains(detail) ? detail : channels[0];
                 _ = Tv.FocusItemAsync(Channels, target);
@@ -128,6 +155,12 @@ namespace FluxTV.Views
             var id = WatchedChannelId();
             playRequest = null;
             historyHead = null;
+            // Replay lancé depuis le programme d'une chaîne : retour sur le même programme, panneau toujours ouvert
+            if (programmeOpen)
+            {
+                if (!base.Refocus(saved)) FocusProgramme();
+                return true;
+            }
             if (id != null && channelById.TryGetValue(id, out var watched) && FocusChannel(watched)) return true;
             if (base.Refocus(saved)) return true;
             // Liste refaite pendant la lecture (favoris, récentes) : la même chaîne si elle y est encore
@@ -144,6 +177,22 @@ namespace FluxTV.Views
             var list = req.Channels;
             if (list != null && req.ChannelIndex >= 0 && req.ChannelIndex < list.Count) return list[req.ChannelIndex].Id;
             return req.Item?.Ref?.Id;
+        }
+
+        /// <summary>Ⓑ : fin du déplacement d'un favori, ou fermeture du programme d'une chaîne.</summary>
+        public override bool HandleBack()
+        {
+            if (moving != null)
+            {
+                EndMove();
+                return true;
+            }
+            if (programmeOpen)
+            {
+                CloseProgramme();
+                return true;
+            }
+            return false;
         }
 
         /// <summary>Focus sur une chaîne de la liste affichée (la liste défile jusqu'à elle).</summary>
@@ -164,10 +213,12 @@ namespace FluxTV.Views
             if (live == null)
             {
                 builtFor = null;
+                EndMove();
+                CloseProgramme(false);
                 Categories.ItemsSource = null;
                 Channels.ItemsSource = null;
                 categories = new List<CategoryItem>();
-                channels = new List<ChannelItem>();
+                channels = new ObservableCollection<ChannelItem>();
                 Details.Visibility = Visibility.Collapsed;
                 ShowState();
                 return;
@@ -204,6 +255,9 @@ namespace FluxTV.Views
             }
             current = null;
             if (start != null) ShowCategory(start, focusId);
+            // Programme ouvert d'une chaîne disparue (catégorie masquée, nouvelle source) : il se ferme
+            if (programmeOpen && (!(app.Channel(programmeChannel?.Id) is LiveChannel shownChannel) || app.IsHidden(shownChannel)))
+                CloseProgramme();
             if (index >= 0) RefocusChannel(keepChannel, index);
             else if (categoryFocused && current != null) _ = Tv.FocusItemAsync(Categories, current);
         }
@@ -220,7 +274,7 @@ namespace FluxTV.Views
             var recent = app.RecentChannels.Count;
             if (recent > 0) list.Add(new CategoryItem { Id = RecentId, Name = Tr.T("Récentes", "Recent"), Count = recent.ToString() });
             list.Add(new CategoryItem { Id = AllId, Name = Tr.T("Toutes les chaînes", "All channels"), Count = visible.Count.ToString() });
-            foreach (var c in app.Visible(app.Live.Categories))
+            foreach (var c in app.Visible(app.Live.Categories, ContentKind.Live))
                 if (counts.TryGetValue(c.Id, out var count))
                     list.Add(new CategoryItem { Id = c.Id, Name = c.Name, Count = count.ToString() });
             return list;
@@ -260,17 +314,19 @@ namespace FluxTV.Views
 
         void ShowCategory(CategoryItem c, string focusChannelId)
         {
+            // Liste refaite pendant un déplacement (actualisation…) : il se termine là
+            EndMove();
             if (current != null) current.IsCurrent = false;
             current = c;
             c.IsCurrent = true;
             channelById.Clear();
-            channels = ChannelsOf(c).Select(ch =>
+            channels = new ObservableCollection<ChannelItem>(ChannelsOf(c).Select(ch =>
             {
                 var item = new ChannelItem(ch) { IsFavorite = app.Library.IsFavorite(ch.Id) };
                 ApplyProgramme(item);
                 channelById[ch.Id] = item;
                 return item;
-            }).ToList();
+            }));
             Channels.ItemsSource = channels;
             CountText.Text = c.Name + " · " + Format.Count(channels.Count, "chaîne", "chaînes", "channel", "channels");
             var target = focusChannelId != null && channelById.TryGetValue(focusChannelId, out var f) ? f : channels.FirstOrDefault();
@@ -373,9 +429,36 @@ namespace FluxTV.Views
         /// </summary>
         void OnPagePreviewKeyDown(object sender, KeyRoutedEventArgs e)
         {
-            var previous = Keys.IsPreviousPage(e.Key);
-            if (!previous && !Keys.IsNextPage(e.Key)) return;
+            var k = e.Key;
             var focused = FocusManager.GetFocusedElement() as DependencyObject;
+            // Déplacement d'un favori : ⬆⬇ le déplacent, ☰ ou Ⓐ (au relâchement) le terminent, comme Ⓑ (retour du
+            // système, voir HandleBack) ; les autres touches sont ignorées
+            if (moving != null)
+            {
+                if (IsBack(k)) return;
+                e.Handled = true;
+                if (Keys.IsUp(k) || Keys.IsDown(k)) MoveBy(Keys.IsDown(k) ? 1 : -1);
+                else if (Keys.IsMenu(k) && !e.KeyStatus.WasKeyDown) EndMove();
+                return;
+            }
+            // Programme ouvert : Ⓧ le referme ; la croix reste dans sa liste (⬅➡, LB/RB, Ⓨ et ☰ n'y font rien) ; tant
+            // qu'il charge, seuls Ⓑ et Ⓧ répondent
+            if (programmeOpen)
+            {
+                if (Keys.IsX(k))
+                {
+                    e.Handled = true;
+                    if (!e.KeyStatus.WasKeyDown) CloseProgramme();
+                }
+                else if (!IsBack(k) && (!Tv.IsInside(focused, ProgrammePanel) || Keys.IsLeft(k) || Keys.IsRight(k)
+                         || Keys.IsPreviousPage(k) || Keys.IsNextPage(k) || Keys.IsFavorite(k) || Keys.IsMenu(k)))
+                {
+                    e.Handled = true;
+                }
+                return;
+            }
+            var previous = Keys.IsPreviousPage(k);
+            if (!previous && !Keys.IsNextPage(k)) return;
             var inChannels = Tv.IsInside(focused, Channels);
             if (!inChannels && !Tv.IsInside(focused, Categories)) return;
             e.Handled = true;
@@ -399,6 +482,27 @@ namespace FluxTV.Views
             else _ = Tv.FocusItemAsync(Categories, target);
         }
 
+        /// <summary>Ⓑ ou Échap : laissés au retour du système (ShellPage → HandleBack).</summary>
+        static bool IsBack(VirtualKey k) => k == VirtualKey.GamepadB || k == VirtualKey.Escape;
+
+        /// <summary>
+        /// Relâchement de Ⓐ (Entrée, Espace) : termine le déplacement d'un favori sans lancer la chaîne ; ne lance rien
+        /// non plus tant que le programme ouvert charge (focus resté sur la chaîne).
+        /// </summary>
+        void OnPagePreviewKeyUp(object sender, KeyRoutedEventArgs e)
+        {
+            if (!Keys.IsAccept(e.Key)) return;
+            if (moving != null)
+            {
+                e.Handled = true;
+                EndMove();
+            }
+            else if (programmeOpen && !Tv.IsInside(FocusManager.GetFocusedElement() as DependencyObject, ProgrammePanel))
+            {
+                e.Handled = true;
+            }
+        }
+
         void OnChannelFocus(object sender, RoutedEventArgs e)
         {
             if (Tv.ItemOf(Channels, e.OriginalSource) is ChannelItem item) ShowDetails(item);
@@ -406,17 +510,306 @@ namespace FluxTV.Views
 
         void OnChannelClick(object sender, ItemClickEventArgs e)
         {
+            // Déplacement en cours : Ⓐ le termine (au relâchement), sans lancer la chaîne
+            if (moving != null || programmeOpen) return;
             if (e.ClickedItem is ChannelItem item) app.Play(item.Channel, channels.Select(c => c.Channel).ToList());
         }
 
+        /// <summary>
+        /// Ⓧ : programme de la chaîne ; Ⓨ : favori ; ☰ : comme Ⓨ, sauf dans « Favoris » où il déplace la chaîne.
+        /// </summary>
         void OnChannelKeyDown(object sender, KeyRoutedEventArgs e)
         {
-            if (!Keys.IsFavorite(e.Key) && !Keys.IsMenu(e.Key)) return;
+            var x = Keys.IsX(e.Key);
+            var menu = Keys.IsMenu(e.Key);
+            if (!x && !menu && !Keys.IsFavorite(e.Key)) return;
             if (!(Tv.ItemOf(Channels, e.OriginalSource) is ChannelItem item)) return;
             e.Handled = true;
             // Touche maintenue : une seule action, pas une rafale
             if (e.KeyStatus.WasKeyDown) return;
-            app.ToggleFavorite(item.Channel.Ref(app.CategoryName(item.Channel.CategoryId)));
+            if (x) OpenProgramme(item);
+            else if (menu && current?.Id == FavoritesId) StartMove(item);
+            else app.ToggleFavorite(item.Channel.Ref(app.CategoryName(item.Channel.CategoryId)));
+        }
+
+        // ───────────────────────────── Contrôle parental : masquer une catégorie ─────────────────────────────
+
+        /// <summary>Catégories du fournisseur seulement (pas Favoris, Récentes ni « Toutes les chaînes »).</summary>
+        static bool CanHide(CategoryItem c) => c != null && c.Id != FavoritesId && c.Id != RecentId && c.Id != AllId;
+
+        /// <summary>☰ sur une catégorie du fournisseur : un message demande un second appui, qui la masque.</summary>
+        void OnCategoryKeyDown(object sender, KeyRoutedEventArgs e)
+        {
+            if (!Keys.IsMenu(e.Key) || !(Tv.ItemOf(Categories, e.OriginalSource) is CategoryItem c)) return;
+            e.Handled = true;
+            if (e.KeyStatus.WasKeyDown || !CanHide(c)) return;
+            var now = DateTime.UtcNow;
+            if (hideId != c.Id || now > hideUntil)
+            {
+                hideId = c.Id;
+                hideUntil = now.AddSeconds(3);
+                app.Toast(Tr.T("Appuie encore sur ☰ pour masquer « " + c.Name + " »", "Press ☰ again to hide “" + c.Name + "”"));
+                return;
+            }
+            hideId = null;
+            HideCategory(c);
+        }
+
+        /// <summary>
+        /// Masque une catégorie, après le code parental s'il existe : elle disparaît partout (Direct, guide, recherche,
+        /// favoris) ; les réglages permettent de la réafficher. Le focus va sur la catégorie qui prend sa place.
+        /// </summary>
+        async void HideCategory(CategoryItem c)
+        {
+            var name = c.Name;
+            if (!await PinPad.AskAsync(Tr.T("Entre ton code pour masquer « " + name + " ».", "Enter your PIN to hide “" + name + "”."))) return;
+            var index = categories.IndexOf(c);
+            // Les écrans sont refaits tout de suite (catégories du Direct comprises)
+            if (!app.HideCategory(ContentKind.Live, c.Id, name))
+            {
+                app.Toast(Tr.T("Impossible de masquer cette catégorie", "Couldn’t hide this category"));
+                return;
+            }
+            app.Toast(Tr.T("« " + name + " » est masquée. Tu peux la réafficher dans les réglages.",
+                           "“" + name + "” is hidden. You can show it again in Settings."));
+            if (!shown || categories.Count == 0 || index < 0) return;
+            var target = categories[Math.Min(index, categories.Count - 1)];
+            categoryTimer.Stop();
+            pending = null;
+            if (target != current) ShowCategory(target, null);
+            _ = Tv.FocusItemAsync(Categories, target);
+        }
+
+        // ───────────────────────────── Favoris : déplacer une chaîne ─────────────────────────────
+
+        /// <summary>☰ sur une chaîne des favoris : mode « Déplacer » (⬆⬇ la déplacent, Ⓐ ou Ⓑ terminent).</summary>
+        void StartMove(ChannelItem item)
+        {
+            if (channels.Count < 2 || !channels.Contains(item)) return;
+            moving = item;
+            moved = false;
+            item.IsMoving = true;
+            UpdateHints();
+        }
+
+        /// <summary>
+        /// Un cran plus haut ou plus bas. C'est la voisine qui change de place dans la liste affichée : la ligne déplacée
+        /// garde son conteneur et donc le focus. Les autres écrans ne sont prévenus qu'à la fin (voir <see cref="EndMove"/>).
+        /// </summary>
+        void MoveBy(int delta)
+        {
+            var item = moving;
+            var i = channels.IndexOf(item);
+            var j = i + delta;
+            if (i < 0 || j < 0 || j >= channels.Count) return;
+            if (!app.MoveFavoriteChannel(item.Channel, delta, notify: false)) return;
+            moved = true;
+            var neighbor = channels[j];
+            channels.RemoveAt(j);
+            channels.Insert(i, neighbor);
+            if (!ReferenceEquals(Tv.FocusedItem(Channels), item)) FocusChannel(item);
+            (Channels.ContainerFromItem(item) as UIElement)?.StartBringIntoView();
+        }
+
+        /// <summary>Fin du déplacement : la ligne reprend son aspect, l'accueil et le guide prennent le nouvel ordre.</summary>
+        void EndMove()
+        {
+            var item = moving;
+            if (item == null) return;
+            moving = null;
+            item.IsMoving = false;
+            UpdateHints();
+            if (!moved) return;
+            moved = false;
+            app.Library.NotifyChanged();
+        }
+
+        // ───────────────────────────── Programme d'une chaîne (Ⓧ) ─────────────────────────────
+
+        /// <summary>
+        /// Panneau « Programme » : la journée de la chaîne (de minuit à minuit, et au moins 6 h avant et après
+        /// maintenant), programmes passés rejouables marqués ↺, programme en cours mis en avant, à venir. Le focus va
+        /// sur le programme en cours. Ⓐ : direct ou replay ; Ⓑ ou Ⓧ : fermer.
+        /// </summary>
+        async void OpenProgramme(ChannelItem item)
+        {
+            EndMove();
+            var ch = item.Channel;
+            programmeCancel?.Cancel();
+            var cancel = new CancellationTokenSource();
+            programmeCancel = cancel;
+            programmeChannel = ch;
+            programmeItems = null;
+            ProgrammeList.ItemsSource = null;
+            ProgrammeName.Text = ch.Name;
+            ProgrammeInfo.Text = ProgrammeInfoOf(ch);
+            ProgrammeState.Visibility = Visibility.Visible;
+            ProgrammeRing.Visibility = Visibility.Visible;
+            ProgrammeRing.IsActive = true;
+            ProgrammeStateText.Text = Tr.T("Chargement du programme…", "Loading schedule…");
+            ProgrammePanel.Visibility = Visibility.Visible;
+            programmeOpen = true;
+            ProgrammeList.Focus(FocusState.Keyboard);
+            UpdateHints();
+            var repo = app.Repo;
+            var (from, to) = DayOf(DateTimeOffset.UtcNow);
+            List<Programme> list;
+            try
+            {
+                list = repo == null ? new List<Programme>() : await repo.GuideAsync(ch, from, to, cancel.Token);
+            }
+            catch (OperationCanceledException)
+            {
+                return;
+            }
+            catch (Exception)
+            {
+                list = new List<Programme>();
+            }
+            finally
+            {
+                if (ReferenceEquals(programmeCancel, cancel)) programmeCancel = null;
+                cancel.Dispose();
+            }
+            if (!programmeOpen || !ReferenceEquals(programmeChannel, ch)) return;
+            var now = DateTimeOffset.UtcNow;
+            var items = list.Select(p => new ProgrammeItem(ch, p, p.Start, p.Stop)).ToList();
+            foreach (var p in items) p.Refresh(now, repo);
+            programmeItems = items;
+            ProgrammeList.ItemsSource = items;
+            ProgrammeRing.IsActive = false;
+            ProgrammeRing.Visibility = Visibility.Collapsed;
+            if (items.Count == 0)
+            {
+                ProgrammeStateText.Text = Tr.T("Ton fournisseur ne donne pas de programme pour cette chaîne.",
+                                               "Your provider doesn’t list a schedule for this channel.");
+                return;
+            }
+            ProgrammeState.Visibility = Visibility.Collapsed;
+            FocusProgramme();
+        }
+
+        /// <summary>« N° 2 · Cinéma · ↺ Replay 7 jours » (replay : compte Xtream, chaîne avec archive).</summary>
+        string ProgrammeInfoOf(LiveChannel ch)
+        {
+            var parts = new List<string>();
+            if (ch.Num > 0) parts.Add(Tr.T("N° ", "Ch. ") + ch.Num);
+            var category = app.CategoryName(ch.CategoryId);
+            if (!string.IsNullOrEmpty(category)) parts.Add(category);
+            if (ch.ArchiveDays > 0 && app.Source?.Kind == SourceKind.Xtream)
+                parts.Add("↺ " + Tr.T("Replay ", "Replay ") + Format.Count(ch.ArchiveDays, "jour", "jours", "day", "days"));
+            return string.Join(" · ", parts);
+        }
+
+        /// <summary>Journée affichée : de minuit à minuit (heure locale), et au moins de 6 h avant à 6 h après maintenant.</summary>
+        static (DateTimeOffset From, DateTimeOffset To) DayOf(DateTimeOffset now)
+        {
+            var local = now.ToLocalTime();
+            var midnight = new DateTimeOffset(local.Date, local.Offset);
+            var from = midnight < now.AddHours(-6) ? midnight : now.AddHours(-6);
+            var to = midnight.AddDays(1) > now.AddHours(6) ? midnight.AddDays(1) : now.AddHours(6);
+            return (from, to);
+        }
+
+        /// <summary>Focus sur le programme en cours (sinon le prochain), avec le précédent visible au-dessus.</summary>
+        void FocusProgramme()
+        {
+            var items = programmeItems;
+            if (items == null || items.Count == 0)
+            {
+                ProgrammeList.Focus(FocusState.Keyboard);
+                return;
+            }
+            var target = items.FirstOrDefault(p => p.IsNow) ?? items.FirstOrDefault(p => p.IsFuture) ?? items[items.Count - 1];
+            var index = items.IndexOf(target);
+            ProgrammeList.ScrollIntoView(items[Math.Max(0, index - 1)], ScrollIntoViewAlignment.Leading);
+            ProgrammeList.UpdateLayout();
+            _ = Tv.FocusItemAsync(ProgrammeList, target);
+        }
+
+        /// <summary>Programme refermé : le focus revient sur la chaîne (s'il est demandé).</summary>
+        void CloseProgramme(bool focus = true)
+        {
+            if (!programmeOpen) return;
+            programmeOpen = false;
+            programmeCancel?.Cancel();
+            programmeCancel = null;
+            var ch = programmeChannel;
+            programmeChannel = null;
+            if (focus && !(ch != null && channelById.TryGetValue(ch.Id, out var item) && FocusChannel(item))) FocusDefault();
+            ProgrammePanel.Visibility = Visibility.Collapsed;
+            ProgrammeList.ItemsSource = null;
+            programmeItems = null;
+            UpdateHints();
+        }
+
+        /// <summary>
+        /// Ⓐ sur un programme : en cours → le direct (le panneau se ferme) ; passé → son replay s'il existe ; à venir →
+        /// l'heure à laquelle il commence.
+        /// </summary>
+        void OnProgrammeClick(object sender, ItemClickEventArgs e)
+        {
+            if (!(e.ClickedItem is ProgrammeItem p) || p.Channel == null) return;
+            var now = DateTimeOffset.UtcNow;
+            p.Refresh(now, app.Repo);
+            if (p.IsNow)
+            {
+                var ch = p.Channel;
+                var list = channels.Select(c => c.Channel).ToList();
+                CloseProgramme();
+                app.Play(ch, list.Any(c => c.Id == ch.Id) ? list : null);
+                return;
+            }
+            if (p.IsPast)
+            {
+                if (p.CanReplay && app.PlayReplay(p.Channel, p.Programme)) return;
+                app.Toast(Tr.T("Pas de replay pour ce programme", "No replay for this programme"));
+                return;
+            }
+            app.Toast(GuideText.StartsAt(p, now));
+        }
+
+        /// <summary>Captures automatiques : programme de la chaîne affichée (en démonstration, Ciné libre).</summary>
+        public void ShowProgrammeForTest()
+        {
+            var item = detail != null && channels.Contains(detail) ? detail : channels.FirstOrDefault();
+            if (item != null) OpenProgramme(item);
+        }
+
+        // ───────────────────────────── Aides manette ─────────────────────────────
+
+        /// <summary>
+        /// Aides selon le focus. Chaîne : Ⓐ Regarder, Ⓧ Programme, Ⓨ Favori, ☰ Déplacer (favoris), LB/RB ; catégorie :
+        /// Ⓐ Choisir, ☰ Masquer (celles du fournisseur), LB/RB ; programme ouvert : Ⓐ Regarder ou Revoir, Ⓑ Fermer ;
+        /// déplacement : ⬆⬇ Déplacer, Ⓐ Ⓑ Valider.
+        /// </summary>
+        void UpdateHints()
+        {
+            var focused = FocusManager.GetFocusedElement() as DependencyObject;
+            var movingNow = moving != null;
+            MoveHints.Visibility = movingNow ? Visibility.Visible : Visibility.Collapsed;
+            BackHint.Visibility = movingNow ? Visibility.Collapsed : Visibility.Visible;
+            if (movingNow || programmeOpen)
+            {
+                ProgrammeHint.Visibility = FavoriteHint.Visibility = MenuHint.Visibility = CategoryHint.Visibility = Visibility.Collapsed;
+                var p = programmeOpen ? Tv.FocusedItem(ProgrammeList) as ProgrammeItem : null;
+                var open = p == null ? null : p.IsNow ? Tr.T("Regarder", "Watch") : p.IsPast && p.CanReplay ? Tr.T("Revoir", "Replay") : null;
+                OpenHint.Text = open ?? "";
+                OpenHint.Visibility = !movingNow && open != null ? Visibility.Visible : Visibility.Collapsed;
+                BackHint.Text = Tr.T("Fermer", "Close");
+                return;
+            }
+            BackHint.Text = "Menu";
+            var onChannel = Tv.IsInside(focused, Channels);
+            var category = Tv.IsInside(focused, Categories) ? Tv.FocusedItem(Categories) as CategoryItem : null;
+            OpenHint.Visibility = Visibility.Visible;
+            OpenHint.Text = onChannel ? Tr.T("Regarder", "Watch") : Tr.T("Choisir", "Select");
+            ProgrammeHint.Visibility = onChannel ? Visibility.Visible : Visibility.Collapsed;
+            FavoriteHint.Visibility = onChannel ? Visibility.Visible : Visibility.Collapsed;
+            var canMove = onChannel && current?.Id == FavoritesId && channels.Count > 1;
+            MenuHint.Text = canMove ? Tr.T("Déplacer", "Move") : Tr.T("Masquer", "Hide");
+            MenuHint.Visibility = canMove || CanHide(category) ? Visibility.Visible : Visibility.Collapsed;
+            CategoryHint.Visibility = (onChannel || category != null) && categories.Count > 1 ? Visibility.Visible : Visibility.Collapsed;
         }
 
         void OnChannelRealized(ListViewBase sender, ContainerContentChangingEventArgs args)

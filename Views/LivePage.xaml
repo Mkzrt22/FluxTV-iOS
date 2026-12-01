@@ -28,10 +28,10 @@
             <TextBlock x:Name="CountText" Style="{StaticResource FaintText}" VerticalAlignment="Bottom" Margin="12,0,0,3" />
         </StackPanel>
 
-        <!-- Catégories -->
+        <!-- Catégories (☰ : masquer celle du fournisseur sous le focus) -->
         <ListView x:Name="Categories" Grid.Row="1" Style="{StaticResource ColumnListStyle}"
                   ItemContainerStyle="{StaticResource RowItemStyle}" ItemTemplate="{StaticResource CategoryTemplate}"
-                  ItemClick="OnCategoryClick" GotFocus="OnCategoryFocus" Margin="-4,0,0,0" Padding="4,2,4,2"
+                  ItemClick="OnCategoryClick" GotFocus="OnCategoryFocus" KeyDown="OnCategoryKeyDown" Margin="-4,0,0,0" Padding="4,2,4,2"
                   ui:TvScroll.Margins="0,30,0,30" />
 
         <!-- Chaînes -->
@@ -75,16 +75,61 @@
             </StackPanel>
         </StackPanel>
 
-        <!-- Aides manette, en bas à gauche comme partout : Ⓨ seulement sur une chaîne ; LB/RB (catégorie précédente /
-             suivante) dans les listes : deux pastilles côte à côte pour un seul libellé -->
+        <!-- Programme de la chaîne (Ⓧ) : panneau à droite, par-dessus les détails et une partie de la liste (marges de la
+             zone sûre : 27 en haut, 48 à droite ; la liste s'arrête 58 epx au-dessus du bas, aides manette) -->
+        <Grid x:Name="ProgrammePanel" Grid.RowSpan="3" Grid.ColumnSpan="5" Margin="0,-27,-48,-32" Visibility="Collapsed">
+            <Rectangle Width="560" HorizontalAlignment="Right" Fill="{StaticResource PanelShade}" />
+            <Grid Width="400" HorizontalAlignment="Right" Margin="0,27,48,58">
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="*" />
+                </Grid.RowDefinitions>
+                <StackPanel Margin="12,0,0,10">
+                    <TextBlock Text="{ui:T Fr='PROGRAMME', En='SCHEDULE'}" Style="{StaticResource EyebrowText}" />
+                    <TextBlock x:Name="ProgrammeName" Style="{StaticResource TitleText}" FontSize="20" Margin="0,5,0,0" />
+                    <TextBlock x:Name="ProgrammeInfo" Style="{StaticResource FaintText}" Margin="0,3,0,0" />
+                </StackPanel>
+                <ListView x:Name="ProgrammeList" Grid.Row="1" Style="{StaticResource ColumnListStyle}"
+                          ItemContainerStyle="{StaticResource RowItemStyle}" ItemTemplate="{StaticResource ProgrammeRowTemplate}"
+                          ItemClick="OnProgrammeClick" Padding="4,2,4,2" ui:TvScroll.Margins="0,60,0,60" />
+                <StackPanel x:Name="ProgrammeState" Grid.Row="1" VerticalAlignment="Center" HorizontalAlignment="Center" MaxWidth="320">
+                    <ProgressRing x:Name="ProgrammeRing" Width="30" Height="30" Foreground="{StaticResource AccentBrightBrush}" />
+                    <TextBlock x:Name="ProgrammeStateText" Style="{StaticResource BodyText}" TextAlignment="Center" HorizontalAlignment="Center"
+                               Margin="0,12,0,0" />
+                </StackPanel>
+            </Grid>
+        </Grid>
+
+        <!-- Aides manette, en bas à gauche comme partout : Ⓧ et Ⓨ seulement sur une chaîne, ☰ sur une catégorie du
+             fournisseur (masquer) ou une chaîne des favoris (déplacer) ; LB/RB (catégorie précédente / suivante) dans les
+             listes : deux pastilles côte à côte pour un seul libellé. Déplacement d'un favori : ⬆⬇ Déplacer, Ⓐ Ⓑ Valider. -->
         <StackPanel Grid.Row="2" Grid.ColumnSpan="5" Orientation="Horizontal" Margin="0,10,0,0" IsHitTestVisible="False">
             <ui:Hint x:Name="OpenHint" Key="A" Text="{ui:T Fr='Regarder', En='Watch'}" />
+            <ui:Hint x:Name="ProgrammeHint" Key="X" Text="{ui:T Fr='Programme', En='Schedule'}" />
             <ui:Hint x:Name="FavoriteHint" Key="Y" Text="{ui:T Fr='Favori', En='Favorite'}" />
+            <ui:Hint x:Name="MenuHint" Key="Menu" Text="{ui:T Fr='Masquer', En='Hide'}" Visibility="Collapsed" />
             <StackPanel x:Name="CategoryHint" Orientation="Horizontal" Visibility="Collapsed">
                 <ui:Hint Key="LB" Margin="0,0,-2,0" />
                 <ui:Hint Key="RB" Text="{ui:T Fr='Catégories', En='Categories'}" />
             </StackPanel>
-            <ui:Hint Key="B" Text="Menu" />
+            <StackPanel x:Name="MoveHints" Orientation="Horizontal" Visibility="Collapsed">
+                <!-- Pastille de la croix (⬆⬇), comme celles des boutons : flèches de Segoe MDL2 -->
+                <StackPanel Orientation="Horizontal" Margin="0,0,20,0">
+                    <Border Height="22" MinWidth="22" CornerRadius="11" Padding="6,0" Background="#FFC9CCE6" VerticalAlignment="Center">
+                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                            <TextBlock Text="&#xE70E;" FontFamily="{StaticResource FontIcons}" FontSize="9" Foreground="{StaticResource AbyssBrush}"
+                                       IsTextScaleFactorEnabled="False" VerticalAlignment="Center" />
+                            <TextBlock Text="&#xE70D;" FontFamily="{StaticResource FontIcons}" FontSize="9" Foreground="{StaticResource AbyssBrush}"
+                                       IsTextScaleFactorEnabled="False" VerticalAlignment="Center" Margin="2,0,0,0" />
+                        </StackPanel>
+                    </Border>
+                    <TextBlock Text="{ui:T Fr='Déplacer', En='Move'}" FontFamily="{StaticResource FontSemi}" FontWeight="SemiBold" FontSize="14"
+                               Foreground="{StaticResource TextDimBrush}" Margin="8,0,0,0" VerticalAlignment="Center" IsTextScaleFactorEnabled="False" />
+                </StackPanel>
+                <ui:Hint Key="A" Margin="0,0,-2,0" />
+                <ui:Hint Key="B" Text="{ui:T Fr='Valider', En='Done'}" />
+            </StackPanel>
+            <ui:Hint x:Name="BackHint" Key="B" Text="Menu" />
         </StackPanel>
     </Grid>
 </local:TvPage>

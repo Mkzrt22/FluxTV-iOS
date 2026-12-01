@@ -66,6 +66,11 @@ namespace FluxTV.UI
         public static Brush Gold => Get("GoldBrush");
         public static Brush Glass => Get("GlassBrush");
         public static Brush GlassStrong => Get("GlassStrongBrush");
+        // Cases du guide TV : programme passé, en cours, à venir, créneau sans programme (ou en chargement)
+        public static Brush GuidePast => Get("GuidePastBrush");
+        public static Brush GuideNow => Get("GuideNowBrush");
+        public static Brush GuideFuture => Get("GuideFutureBrush");
+        public static Brush GuideEmpty => Get("GuideEmptyBrush");
     }
 
     public enum CardKind { Channel, Movie, Series, Resume }
@@ -183,7 +188,25 @@ namespace FluxTV.UI
         public double Progress { get => progress; set => Set(ref progress, value); }
 
         bool isFavorite;
-        public bool IsFavorite { get => isFavorite; set => Set(ref isFavorite, value); }
+        public bool IsFavorite
+        {
+            get => isFavorite;
+            set { if (Set(ref isFavorite, value)) Notify(nameof(ShowsStar)); }
+        }
+
+        bool isMoving;
+        /// <summary>
+        /// Chaîne favorite en cours de déplacement (☰ dans « Favoris » sur le Direct) : ligne teintée d'accent et
+        /// flèches ⬆⬇ à la place de l'étoile.
+        /// </summary>
+        public bool IsMoving
+        {
+            get => isMoving;
+            set { if (Set(ref isMoving, value)) Notify(nameof(ShowsStar)); }
+        }
+
+        /// <summary>Étoile des favoris (remplacée par les flèches pendant un déplacement).</summary>
+        public bool ShowsStar => isFavorite && !isMoving;
 
         bool isPlaying;
         /// <summary>
@@ -199,13 +222,14 @@ namespace FluxTV.UI
         /// <summary>Numéro affiché dans la ligne (remplacé par l'indicateur de lecture sur la chaîne en cours).</summary>
         public bool ShowsNumber => !isPlaying;
 
-        /// <summary>Nom lu par le Narrateur : nom, numéro, lecture en cours, programme en cours, favori.</summary>
+        /// <summary>Nom lu par le Narrateur : nom, numéro, lecture en cours, programme en cours, favori, déplacement.</summary>
         public override string ToString() => Spoken.Join(
             Name,
             Spoken.Channel(Number),
             isPlaying ? Tr.T("en cours de lecture", "now playing") : null,
             HasNow ? Tr.T("en ce moment : ", "now: ") + nowTitle : null,
-            isFavorite ? Tr.T("dans tes favoris", "in your favorites") : null);
+            isFavorite ? Tr.T("dans tes favoris", "in your favorites") : null,
+            isMoving ? Tr.T("en cours de déplacement", "moving") : null);
     }
 
     /// <summary>Épisode d'une série.</summary>
@@ -288,6 +312,20 @@ namespace FluxTV.UI
 
         /// <summary>« 20:00 – 21:30 ».</summary>
         public static string Range(DateTimeOffset start, DateTimeOffset stop) => Format.Hour(start) + " – " + Format.Hour(stop);
+
+        /// <summary>
+        /// Ⓐ sur un programme à venir : « « Sintel » commence à 20:30 », « … demain à 06:00 », « … le mercredi 3 à 21:00 ».
+        /// </summary>
+        public static string StartsAt(ProgrammeItem c, DateTimeOffset now)
+        {
+            if (c?.Programme == null) return Tr.T("Pas encore de programme pour ce créneau", "No programme listed for this slot yet");
+            var start = c.Programme.Start;
+            var local = start.ToLocalTime();
+            var days = (local.Date - now.ToLocalTime().Date).Days;
+            var day = days <= 0 ? "" : days == 1 ? Tr.T("demain ", "tomorrow ") : Tr.T("le ", "on ") + local.ToString("dddd d", Tr.Culture) + " ";
+            var hour = Format.Hour(start);
+            return Tr.T("« " + c.Title + " » commence " + day + "à " + hour, "“" + c.Title + "” starts " + day + "at " + hour);
+        }
     }
 
     public enum ProgrammeState { Past, Now, Future }
@@ -432,6 +470,12 @@ namespace FluxTV.UI
 
         /// <summary>Cases de la ligne, dans l'ordre, sans trou ni chevauchement sur toute la fenêtre (null : pas encore chargées).</summary>
         public List<ProgrammeItem> Cells { get; set; }
+
+        /// <summary>
+        /// Case provisoire « Chargement du programme… » couvrant toute la fenêtre, montrée tant que <see cref="Cells"/>
+        /// est null (créée par la page au premier affichage de la ligne).
+        /// </summary>
+        public List<ProgrammeItem> Pending { get; set; }
 
         bool isCurrent;
         /// <summary>Ligne du focus : nom en blanc et fond plus clair, la chaîne se repère d'un coup d'œil.</summary>

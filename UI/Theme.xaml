@@ -800,7 +800,8 @@
     </DataTemplate>
 
     <!-- Chaîne (liste du direct, panneau des chaînes du lecteur) : logo lisible, programme en cours.
-         Chaîne en cours de lecture (IsPlaying) : ▷ d'accent à la place du numéro et logo cerclé d'accent, distincts du focus blanc. -->
+         Chaîne en cours de lecture (IsPlaying) : ▷ d'accent à la place du numéro et logo cerclé d'accent, distincts du focus blanc.
+         Favori en cours de déplacement (IsMoving, ☰ dans « Favoris ») : ligne teintée d'accent, flèches à la place de l'étoile. -->
     <DataTemplate x:Key="ChannelRowTemplate" x:DataType="ui:ChannelItem">
         <Grid Height="60">
             <Grid.ColumnDefinitions>
@@ -809,6 +810,9 @@
                 <ColumnDefinition Width="*" />
                 <ColumnDefinition Width="Auto" />
             </Grid.ColumnDefinitions>
+            <!-- En retrait de 2 : le liseré blanc du focus reste net autour -->
+            <Border Grid.ColumnSpan="4" Margin="-10,2" CornerRadius="8" Background="{StaticResource AccentSoftBrush}"
+                    Visibility="{x:Bind IsMoving, Mode=OneWay}" />
             <TextBlock Text="{x:Bind Number}" Style="{StaticResource FaintText}" VerticalAlignment="Center"
                        Visibility="{x:Bind ShowsNumber, Mode=OneWay}" />
             <TextBlock Text="&#xE768;" Style="{StaticResource IconText}" FontSize="14" Foreground="{StaticResource AccentBrightBrush}"
@@ -829,7 +833,12 @@
                              Visibility="{x:Bind HasNow, Mode=OneWay}" x:Phase="2" AutomationProperties.AccessibilityView="Raw" />
             </StackPanel>
             <TextBlock Grid.Column="3" Text="&#xE735;" Style="{StaticResource IconText}" FontSize="13" Foreground="{StaticResource GoldBrush}"
-                       Visibility="{x:Bind IsFavorite, Mode=OneWay}" Margin="0,0,2,0" x:Phase="2" AutomationProperties.AccessibilityView="Raw" />
+                       Visibility="{x:Bind ShowsStar, Mode=OneWay}" Margin="0,0,2,0" x:Phase="2" AutomationProperties.AccessibilityView="Raw" />
+            <StackPanel Grid.Column="3" VerticalAlignment="Center" Margin="0,0,2,0" Visibility="{x:Bind IsMoving, Mode=OneWay}"
+                        AutomationProperties.AccessibilityView="Raw">
+                <TextBlock Text="&#xE70E;" Style="{StaticResource IconText}" FontSize="11" Foreground="{StaticResource AccentBrightBrush}" />
+                <TextBlock Text="&#xE70D;" Style="{StaticResource IconText}" FontSize="11" Foreground="{StaticResource AccentBrightBrush}" Margin="0,2,0,0" />
+            </StackPanel>
         </Grid>
     </DataTemplate>
 
@@ -989,8 +998,38 @@
         </Setter>
     </Style>
 
+    <!-- Ligne du guide TV : la chaîne (numéro, logo, nom) puis, dans le Canvas, les cases des programmes posées par la page
+         (GuidePage) selon l'heure. Mêmes colonnes que la règle des heures de la page (190 + 8 d'écart) ; ligne du focus en clair. -->
+    <DataTemplate x:Key="GuideRowTemplate" x:DataType="ui:GuideRow">
+        <Grid Height="44">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="190" />
+                <ColumnDefinition Width="8" />
+                <ColumnDefinition Width="*" />
+            </Grid.ColumnDefinitions>
+            <Border CornerRadius="10" Background="{x:Bind CellBrush, Mode=OneWay}" />
+            <Grid Padding="8,0,8,0">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="24" />
+                    <ColumnDefinition Width="64" />
+                    <ColumnDefinition Width="*" />
+                </Grid.ColumnDefinitions>
+                <TextBlock Text="{x:Bind Number}" Style="{StaticResource FaintText}" VerticalAlignment="Center" />
+                <Grid Grid.Column="1" Width="56" Height="34" HorizontalAlignment="Left">
+                    <Border CornerRadius="8" Background="{StaticResource GlassBrush}" />
+                    <ui:RemoteImage Url="{x:Bind Logo}" ImageStretch="Uniform" DecodeWidth="56" Radius="0" Margin="5,4" Glyph="&#xE7F4;"
+                                    x:Phase="1" />
+                </Grid>
+                <!-- Nom sur 2 lignes au plus (le panneau du haut le donne en entier) -->
+                <TextBlock Grid.Column="2" Text="{x:Bind Name}" Style="{StaticResource LabelText}" FontSize="13" LineHeight="16"
+                           TextWrapping="WrapWholeWords" MaxLines="2" VerticalAlignment="Center" Foreground="{x:Bind NameBrush, Mode=OneWay}" />
+            </Grid>
+            <Canvas Grid.Column="2" />
+        </Grid>
+    </DataTemplate>
+
     <!-- Programme d'une chaîne (Ⓧ sur le Direct) : heure (et jour s'il n'est pas aujourd'hui), ● en cours ou ↺ replay,
-         titre, état et durée ; avancement sous le programme en cours -->
+         titre, état et durée ; programme en cours mis en avant (fond indigo, avancement) -->
     <DataTemplate x:Key="ProgrammeRowTemplate" x:DataType="ui:ProgrammeItem">
         <Grid Height="54">
             <Grid.ColumnDefinitions>
@@ -998,6 +1037,9 @@
                 <ColumnDefinition Width="22" />
                 <ColumnDefinition Width="*" />
             </Grid.ColumnDefinitions>
+            <!-- En retrait de 2 : le liseré blanc du focus reste net autour -->
+            <Border Grid.ColumnSpan="3" Margin="-10,2" CornerRadius="8" Background="{StaticResource GuideNowBrush}"
+                    Visibility="{x:Bind IsNow, Mode=OneWay}" />
             <StackPanel VerticalAlignment="Center">
                 <TextBlock Text="{x:Bind Time}" Style="{StaticResource LabelText}" Foreground="{x:Bind TitleBrush, Mode=OneWay}" />
                 <TextBlock Text="{x:Bind Day, Mode=OneWay}" Style="{StaticResource FaintText}" FontSize="12" Margin="0,1,0,0"

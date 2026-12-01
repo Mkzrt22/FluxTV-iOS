@@ -62,7 +62,7 @@ namespace FluxTV.Views
         int navigations;
 
         /// <summary>Pages principales qu'une relance après une fermeture par le système peut rouvrir.</summary>
-        static readonly string[] MainPages = { "home", "live", "movies", "series", "search", "settings" };
+        static readonly string[] MainPages = { "home", "live", "guide", "movies", "series", "search", "settings" };
         const string LastPageKey = "lastPage";
 
         public ShellPage()
@@ -250,12 +250,12 @@ namespace FluxTV.Views
         /// <summary>
         /// Listes mises à jour en arrière-plan : montrées tout de suite sur les réglages et l'écran de la source ;
         /// ailleurs, le direct seulement (les rangées de l'accueil gardent le focus) et le reste au prochain
-        /// changement de section ; sur le Direct, tout attend (sa liste serait refaite sous la manette).
+        /// changement de section ; sur le Direct et le guide TV, tout attend (la liste serait refaite sous la manette).
         /// </summary>
         void OnListsUpdatedInBackground()
         {
             if (player == null && (setupMode || currentKey == "settings")) _ = app.ShowUpdatedListsAsync(false);
-            else if (setupMode || currentKey != "live") _ = app.ShowUpdatedListsAsync(true);
+            else if (setupMode || (currentKey != "live" && currentKey != "guide")) _ = app.ShowUpdatedListsAsync(true);
         }
 
         void ShowSetup()
@@ -314,6 +314,7 @@ namespace FluxTV.Views
             switch (key)
             {
                 case "live": return typeof(LivePage);
+                case "guide": return typeof(GuidePage);
                 case "movies": return typeof(MoviesPage);
                 case "series": return typeof(SeriesPage);
                 case "search": return typeof(SearchPage);
@@ -366,12 +367,12 @@ namespace FluxTV.Views
 
         // ───────────────────────────── Menu latéral ─────────────────────────────
 
-        IEnumerable<Button> NavButtons => new[] { NavHome, NavLive, NavMovies, NavSeries, NavSearch, NavSettings };
+        IEnumerable<Button> NavButtons => new[] { NavHome, NavLive, NavGuide, NavMovies, NavSeries, NavSearch, NavSettings };
 
         /// <summary>Boutons du menu et barre d'accent qui signale la page en cours.</summary>
         IEnumerable<(Button Button, Border Mark)> NavItems => new[]
         {
-            (NavHome, MarkHome), (NavLive, MarkLive), (NavMovies, MarkMovies),
+            (NavHome, MarkHome), (NavLive, MarkLive), (NavGuide, MarkGuide), (NavMovies, MarkMovies),
             (NavSeries, MarkSeries), (NavSearch, MarkSearch), (NavSettings, MarkSettings),
         };
 
@@ -382,6 +383,7 @@ namespace FluxTV.Views
                 switch (currentKey)
                 {
                     case "live": return NavLive;
+                    case "guide": return NavGuide;
                     case "movies": return NavMovies;
                     case "series": return NavSeries;
                     case "search": return NavSearch;
@@ -499,6 +501,8 @@ namespace FluxTV.Views
 
         public bool Back()
         {
+            // Pavé du code parental ouvert (ou refermé par ce même appui) : Ⓑ est pour lui
+            if (PinPad.HandleBack()) return true;
             if (introBlocking)
             {
                 // Ⓑ pendant l'intro : elle se termine dès que l'app est prête
@@ -748,8 +752,26 @@ namespace FluxTV.Views
                 case "settings":
                     Navigate(screen);
                     break;
+                case "guide":
+                    // Guide en grille, focus sur la 2ᵉ chaîne (Ciné libre) au programme en cours
+                    Navigate("guide");
+                    await Task.Delay(1200);
+                    (ContentFrame.Content as GuidePage)?.ShowForTest();
+                    break;
+                case "programme":
+                    // Programme d'une chaîne (Ⓧ sur le Direct), ouvert sur la première chaîne affichée
+                    Navigate("live");
+                    await Task.Delay(1200);
+                    (ContentFrame.Content as LivePage)?.ShowProgrammeForTest();
+                    break;
+                case "pin":
+                    // Création du code parental (deux chiffres déjà tapés, rien n'est enregistré), par-dessus les réglages
+                    Navigate("settings");
+                    await Task.Delay(800);
+                    PinPad.ShowForTest();
+                    break;
                 case "search":
-                    Navigate("search", "bunny");
+                    Navigate("search", "in");
                     break;
                 case "rail":
                     FocusRail();
