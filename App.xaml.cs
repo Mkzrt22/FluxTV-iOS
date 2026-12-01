@@ -20,12 +20,16 @@ namespace FluxTV
     sealed partial class App : Application
     {
         bool started;
+        /// <summary>App passée en arrière-plan (tableau de bord, autre app) : à son retour, les listes périmées sont mises à jour.</summary>
+        bool inBackground;
 
         public App()
         {
             InitializeComponent();
             Suspending += OnSuspending;
             Resuming += OnResuming;
+            EnteredBackground += OnEnteredBackground;
+            LeavingBackground += OnLeavingBackground;
             UnhandledException += OnUnhandledException;
             TaskScheduler.UnobservedTaskException += OnUnobservedTaskException;
         }
@@ -43,6 +47,10 @@ namespace FluxTV
                 Accent.Apply(Support.GoldActive);
                 Support.Changed += () => Accent.Apply(Support.GoldActive);
                 var args = e.Arguments ?? "";
+                // Version du Store : les essais automatiques n'existent pas (« test:home-or » donnerait le thème Or sans achat)
+                if (args.StartsWith("test:", StringComparison.Ordinal) && Support.IsStorePackage) args = "";
+                // Relance après une fermeture par le système (mémoire) : intro courte, retour sur la dernière page
+                var restored = e.PreviousExecutionState == ApplicationExecutionState.Terminated;
                 if (args.StartsWith("test:", StringComparison.Ordinal))
                 {
                     // Captures d'écran automatiques du serveur de compilation : « test:home@en » en anglais
@@ -65,7 +73,7 @@ namespace FluxTV
                 else
                 {
                     Lang.Apply();
-                    NewShell().Start();
+                    NewShell().Start(restored);
                 }
                 // Licence du pack relue en arrière-plan (achat sur une autre console, remboursement)
                 if (!args.StartsWith("test:", StringComparison.Ordinal)) _ = Support.RefreshAsync();
@@ -128,6 +136,56 @@ namespace FluxTV
             {
                 Journal.Write("Reprise : " + Clean(ex.ToString()));
             }
+        }
+
+        /// <summary>
+        /// App passée en arrière-plan : hors lecture, les grosses listes sont libérées (relues du disque à la demande),
+        /// pour que la console ne ferme pas l'app faute de mémoire. Fait sur le fil de l'interface, avant la mise en veille.
+        /// </summary>
+        void OnEnteredBackground(object sender, EnteredBackgroundEventArgs e)
+        {
+            inBackground = true;
+            Windows.Foundation.Deferral deferral = null;
+            try
+            {
+                deferral = e.GetDeferral();
+                OnInterface(() =>
+                {
+                    try
+                    {
+                        if (ShellPage.Current?.IsPlaying != true) AppState.Current.ReleaseMemory();
+                    }
+                    catch (Exception ex) { Journal.Write("Arrière-plan : " + Clean(ex.ToString())); }
+                    finally { deferral?.Complete(); }
+                });
+            }
+            catch (Exception ex)
+            {
+                deferral?.Complete();
+                Journal.Write("Arrière-plan : " + Clean(ex.ToString()));
+            }
+        }
+
+        /// <summary>Retour au premier plan (après la veille ou une autre app) : les listes périmées sont mises à jour en arrière-plan.</summary>
+        void OnLeavingBackground(object sender, LeavingBackgroundEventArgs e)
+        {
+            // Au lancement, l'évènement arrive aussi : rien à mettre à jour
+            if (!inBackground) return;
+            inBackground = false;
+            try { OnInterface(() => AppState.Current.RefreshStale()); }
+            catch (Exception ex) { Journal.Write("Premier plan : " + Clean(ex.ToString())); }
+        }
+
+        /// <summary>Exécute sur le fil de l'interface (tout de suite si l'on y est déjà).</summary>
+        static void OnInterface(Action action)
+        {
+            var dispatcher = CoreApplication.MainView?.CoreWindow?.Dispatcher;
+            if (dispatcher == null || dispatcher.HasThreadAccess)
+            {
+                action();
+                return;
+            }
+            _ = dispatcher.RunAsync(CoreDispatcherPriority.Normal, () => action());
         }
 
         void OnCoreKeyDown(CoreWindow sender, KeyEventArgs args)

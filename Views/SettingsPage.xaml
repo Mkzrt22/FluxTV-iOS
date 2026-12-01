@@ -46,7 +46,10 @@
                         <StackPanel Grid.Column="1" Margin="16,0,0,0" VerticalAlignment="Center">
                             <TextBlock x:Name="SourceTitle" Style="{StaticResource SettingTitle}" />
                             <TextBlock x:Name="SourceDetail" Style="{StaticResource SettingText}" />
+                            <!-- Compte Xtream : identifiant, échéance, connexions utilisées -->
+                            <TextBlock x:Name="UserDetail" Style="{StaticResource SettingText}" Visibility="Collapsed" />
                             <TextBlock x:Name="AccountDetail" Style="{StaticResource SettingText}" />
+                            <TextBlock x:Name="ConnectionsDetail" Style="{StaticResource SettingText}" Visibility="Collapsed" />
                             <!-- Dernière erreur du guide TV (playlist avec guide XMLTV) -->
                             <TextBlock x:Name="GuideDetail" Style="{StaticResource SettingText}" Foreground="{StaticResource GoldBrush}"
                                        MaxLines="3" Visibility="Collapsed" />
@@ -86,13 +89,23 @@
                             </StackPanel>
                         </Button>
                     </StackPanel>
-                    <!-- Suppression : deux appuis, la source enregistrée et ses listes sont effacées -->
-                    <Button x:Name="RemoveButton" Style="{StaticResource ChipButton}" Margin="0,14,0,0" Click="OnRemoveSource" GotFocus="OnTopFocus">
-                        <StackPanel Orientation="Horizontal">
-                            <TextBlock Text="&#xE74D;" Style="{StaticResource IconText}" FontSize="13" Foreground="{StaticResource ErrorBrush}" />
-                            <TextBlock Text="{ui:T Fr='Supprimer la source', En='Remove source'}" Margin="8,0,0,0" VerticalAlignment="Center" />
-                        </StackPanel>
-                    </Button>
+                    <!-- Compte Xtream : nouvelle vérification (échéance, connexions). Suppression : deux appuis, la source
+                         enregistrée et ses listes sont effacées -->
+                    <StackPanel Orientation="Horizontal" Margin="0,14,0,0">
+                        <Button x:Name="CheckAccountButton" Style="{StaticResource ChipButton}" Margin="0,0,10,0" Click="OnCheckAccount" GotFocus="OnTopFocus"
+                                Visibility="Collapsed">
+                            <StackPanel Orientation="Horizontal">
+                                <TextBlock Text="&#xE73E;" Style="{StaticResource IconText}" FontSize="13" Foreground="{StaticResource AccentBrightBrush}" />
+                                <TextBlock x:Name="CheckAccountLabel" Text="{ui:T Fr='Vérifier le compte', En='Check account'}" Margin="8,0,0,0" VerticalAlignment="Center" />
+                            </StackPanel>
+                        </Button>
+                        <Button x:Name="RemoveButton" Style="{StaticResource ChipButton}" Click="OnRemoveSource" GotFocus="OnTopFocus">
+                            <StackPanel Orientation="Horizontal">
+                                <TextBlock Text="&#xE74D;" Style="{StaticResource IconText}" FontSize="13" Foreground="{StaticResource ErrorBrush}" />
+                                <TextBlock Text="{ui:T Fr='Supprimer la source', En='Remove source'}" Margin="8,0,0,0" VerticalAlignment="Center" />
+                            </StackPanel>
+                        </Button>
+                    </StackPanel>
                     <TextBlock x:Name="ConfirmText" Style="{StaticResource SettingText}" Foreground="{StaticResource GoldBrush}" Visibility="Collapsed"
                                Margin="0,10,0,0"
                                Text="{ui:T Fr='Appuie encore sur «&#160;Supprimer la source&#160;» pour confirmer&#160;: la source et ses listes seront effacées de cette console, tu reviendras à l’écran de bienvenue. Tes favoris et tes reprises sont gardés.', En='Press “Remove source” again to confirm: the source and its lists will be erased from this console and you’ll go back to the welcome screen. Your favorites and progress are kept.'}" />
@@ -131,9 +144,42 @@
                 <StackPanel>
                     <ToggleSwitch x:Name="AutoplaySwitch" Header="{ui:T Fr='Enchaîner les épisodes', En='Autoplay next episode'}" OnContent="{ui:T Fr='Oui', En='On'}" OffContent="{ui:T Fr='Non', En='Off'}" Toggled="OnToggled" />
                     <TextBlock Style="{StaticResource SettingText}" Text="{ui:T Fr='À la fin d’un épisode, le suivant démarre tout seul après un court compte à rebours.', En='When an episode ends, the next one starts by itself after a short countdown.'}" />
-                    <ToggleSwitch x:Name="RefreshRateSwitch" Header="{ui:T Fr='Adapter la fréquence de la télé', En='Match TV refresh rate'}" OnContent="{ui:T Fr='Oui', En='On'}" OffContent="{ui:T Fr='Non', En='Off'}"
-                                  Toggled="OnToggled" Margin="0,16,0,0" />
-                    <TextBlock Style="{StaticResource SettingText}" Text="{ui:T Fr='La télé passe en 24, 50 ou 60&#160;Hz selon la vidéo&#160;: images plus fluides, sans saccades. Active aussi «&#160;Autoriser 24&#160;Hz&#160;» et «&#160;Autoriser 50&#160;Hz&#160;» dans les réglages vidéo de la Xbox.', En='The TV switches to 24, 50 or 60&#160;Hz to match the video: smoother motion, no judder. Also turn on “Allow 24&#160;Hz” and “Allow 50&#160;Hz” in the Xbox video settings.'}" />
+                    <!-- Langues des pistes : choisies pendant la lecture, reprises pour les vidéos suivantes -->
+                    <TextBlock Text="{ui:T Fr='Langues audio et sous-titres', En='Audio and subtitle languages'}" Style="{StaticResource SettingTitle}" Margin="0,18,0,0" />
+                    <TextBlock x:Name="TracksDetail" Style="{StaticResource SettingText}" />
+                    <TextBlock Style="{StaticResource SettingText}"
+                               Text="{ui:T Fr='Choisies pendant la lecture, elles sont reprises pour les vidéos suivantes.', En='Chosen during playback, they’re used again for the next videos.'}" />
+                    <Button x:Name="ResetTracksButton" Style="{StaticResource ChipButton}" Margin="0,10,0,0" Click="OnResetTracks" Visibility="Collapsed">
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock Text="&#xE7A7;" Style="{StaticResource IconText}" FontSize="13" />
+                            <TextBlock Text="{ui:T Fr='Revenir aux pistes par défaut', En='Back to default tracks'}" Margin="8,0,0,0" VerticalAlignment="Center" />
+                        </StackPanel>
+                    </Button>
+                    <!-- Fréquence de la télé : Xbox seulement ; le direct à part (la télé se resynchronise à chaque chaîne) -->
+                    <StackPanel x:Name="RefreshRatePanel">
+                        <ToggleSwitch x:Name="RefreshRateSwitch" Header="{ui:T Fr='Adapter la fréquence de la télé', En='Match TV refresh rate'}" OnContent="{ui:T Fr='Oui', En='On'}" OffContent="{ui:T Fr='Non', En='Off'}"
+                                      Toggled="OnToggled" Margin="0,16,0,0" />
+                        <TextBlock Style="{StaticResource SettingText}" Text="{ui:T Fr='La télé passe en 24, 50 ou 60&#160;Hz selon la vidéo&#160;: images plus fluides, sans saccades. Active aussi «&#160;Autoriser 24&#160;Hz&#160;» et «&#160;Autoriser 50&#160;Hz&#160;» dans les réglages vidéo de la Xbox.', En='The TV switches to 24, 50 or 60&#160;Hz to match the video: smoother motion, no judder. Also turn on “Allow 24&#160;Hz” and “Allow 50&#160;Hz” in the Xbox video settings.'}" />
+                        <StackPanel x:Name="RefreshRateLivePanel" Visibility="Collapsed">
+                            <ToggleSwitch x:Name="RefreshRateLiveSwitch" Header="{ui:T Fr='Aussi pour le direct', En='Also for live TV'}" OnContent="{ui:T Fr='Oui', En='On'}" OffContent="{ui:T Fr='Non', En='Off'}"
+                                          Toggled="OnToggled" Margin="0,14,0,0" />
+                            <TextBlock Style="{StaticResource SettingText}"
+                                       Text="{ui:T Fr='À chaque chaîne, l’image peut rester noire 1 à 2&#160;secondes, le temps que la télé change de fréquence.', En='On each channel, the picture may stay black for 1 to 2&#160;seconds while the TV switches.'}" />
+                        </StackPanel>
+                    </StackPanel>
+                </StackPanel>
+            </Border>
+
+            <!-- TV en direct -->
+            <TextBlock Text="{ui:T Fr='TV EN DIRECT', En='LIVE TV'}" Style="{StaticResource EyebrowText}" Margin="0,24,0,0" />
+            <Border Style="{StaticResource Card}">
+                <StackPanel>
+                    <!-- Au lancement : accueil, ou dernière chaîne regardée (après l'intro) -->
+                    <TextBlock Text="{ui:T Fr='Au lancement', En='On launch'}" Style="{StaticResource SettingTitle}" />
+                    <TextBlock x:Name="StartDetail" Style="{StaticResource SettingText}" />
+                    <Button x:Name="StartButton" Style="{StaticResource ChipButton}" Margin="0,10,0,0" Click="OnStartChoice">
+                        <TextBlock x:Name="StartText" />
+                    </Button>
                     <Grid Margin="0,18,0,0">
                         <StackPanel>
                             <TextBlock Text="{ui:T Fr='Format du direct', En='Live format'}" Style="{StaticResource SettingTitle}" />
@@ -142,6 +188,13 @@
                     </Grid>
                     <Button x:Name="FormatButton" Style="{StaticResource ChipButton}" Margin="0,10,0,0" Click="OnFormat">
                         <TextBlock x:Name="FormatText" />
+                    </Button>
+                    <!-- Mémoire tampon du direct (HLS) : plus longue = moins de coupures, un peu plus de retard -->
+                    <TextBlock Text="{ui:T Fr='Mémoire tampon du direct', En='Live buffer'}" Style="{StaticResource SettingTitle}" Margin="0,18,0,0" />
+                    <TextBlock Style="{StaticResource SettingText}"
+                               Text="{ui:T Fr='Si le direct coupe souvent, allonge-la&#160;: l’image aura quelques secondes de retard (format HLS).', En='If live TV often cuts out, make it longer: the picture will be a few seconds behind (HLS format).'}" />
+                    <Button x:Name="BufferButton" Style="{StaticResource ChipButton}" Margin="0,10,0,0" Click="OnBuffer">
+                        <TextBlock x:Name="BufferText" />
                     </Button>
                 </StackPanel>
             </Border>
@@ -155,8 +208,31 @@
                 </StackPanel>
             </Border>
 
-            <!-- Manette -->
-            <TextBlock Text="{ui:T Fr='MANETTE', En='CONTROLLER'}" Style="{StaticResource EyebrowText}" Margin="0,24,0,0" />
+            <!-- Mes données : effacement en deux appuis, comme « Supprimer la source » -->
+            <TextBlock Text="{ui:T Fr='MES DONNÉES', En='MY DATA'}" Style="{StaticResource EyebrowText}" Margin="0,24,0,0" />
+            <Border Style="{StaticResource Card}">
+                <StackPanel>
+                    <TextBlock x:Name="DataText" Style="{StaticResource SettingText}" Margin="0"
+                               Text="{ui:T Fr='Favoris, reprises et historique restent uniquement sur cette console.', En='Favorites, resume points and history stay on this console only.'}" />
+                    <Button x:Name="ClearHistoryButton" Style="{StaticResource ChipButton}" Margin="0,12,0,0" Click="OnClearHistory">
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock Text="&#xE74D;" Style="{StaticResource IconText}" FontSize="13" Foreground="{StaticResource ErrorBrush}" />
+                            <TextBlock Text="{ui:T Fr='Effacer l’historique et les reprises', En='Clear history and resume points'}" Margin="8,0,0,0" VerticalAlignment="Center" />
+                        </StackPanel>
+                    </Button>
+                    <Button x:Name="ClearFavoritesButton" Style="{StaticResource ChipButton}" Margin="0,10,0,0" Click="OnClearFavorites">
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock Text="&#xE74D;" Style="{StaticResource IconText}" FontSize="13" Foreground="{StaticResource ErrorBrush}" />
+                            <TextBlock Text="{ui:T Fr='Effacer les favoris et les contenus vus', En='Clear favorites and watched items'}" Margin="8,0,0,0" VerticalAlignment="Center" />
+                        </StackPanel>
+                    </Button>
+                    <TextBlock x:Name="ClearConfirmText" Style="{StaticResource SettingText}" Foreground="{StaticResource GoldBrush}" Visibility="Collapsed"
+                               Margin="0,10,0,0" />
+                </StackPanel>
+            </Border>
+
+            <!-- Manette (et clavier sur PC) -->
+            <TextBlock x:Name="ControllerTitle" Text="{ui:T Fr='MANETTE', En='CONTROLLER'}" Style="{StaticResource EyebrowText}" Margin="0,24,0,0" />
             <Border Style="{StaticResource Card}">
                 <StackPanel>
                     <TextBlock Text="{ui:T Fr='Pendant la lecture', En='During playback'}" Style="{StaticResource SettingTitle}" />
@@ -164,11 +240,17 @@
                         <ui:Hint Key="A" Text="{ui:T Fr='Commandes', En='Controls'}" />
                         <ui:Hint Key="B" Text="{ui:T Fr='Retour', En='Back'}" />
                         <ui:Hint Key="X" Text="{ui:T Fr='Chaînes', En='Channels'}" />
-                        <ui:Hint Key="Y" Text="{ui:T Fr='Audio et sous-titres', En='Audio and subtitles'}" />
+                        <ui:Hint Key="Y" Text="{ui:T Fr='Options de lecture', En='Playback options'}" />
                     </StackPanel>
                     <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
                         <ui:Hint Key="LB" Text="{ui:T Fr='Chaîne précédente / −30&#160;s', En='Previous channel / −30&#160;s'}" />
                         <ui:Hint Key="RB" Text="{ui:T Fr='Chaîne suivante / +30&#160;s', En='Next channel / +30&#160;s'}" />
+                    </StackPanel>
+                    <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
+                        <TextBlock Style="{StaticResource SettingText}" Margin="0,0,14,0" VerticalAlignment="Center"
+                                   Text="{ui:T Fr='Direct&#160;:', En='Live:'}" />
+                        <ui:Hint Key="Vue" Text="{ui:T Fr='Chaîne regardée avant', En='Last channel'}" />
+                        <ui:Hint Key="0–9" Text="{ui:T Fr='Numéro de chaîne', En='Channel number'}" />
                     </StackPanel>
                     <!-- Films et séries : touches en plus, sur leur propre ligne (les aides plus grandes ne tiennent pas sur
                          une seule, et UWP n'a pas de WrapPanel) -->
@@ -181,7 +263,10 @@
                     </StackPanel>
                     <!-- Flèches du texte (pas d'émoji) : celles de la police Manrope -->
                     <TextBlock Style="{StaticResource SettingText}" Margin="0,12,0,0"
-                               Text="{ui:T Fr='Direct&#160;: ↑ ↓ pour zapper. Films et séries&#160;: ← → pour reculer ou avancer de 10&#160;secondes.', En='Live: ↑ ↓ to switch channels. Movies and series: ← → to skip back or forward 10&#160;seconds.'}" />
+                               Text="{ui:T Fr='Options de lecture&#160;: audio, sous-titres, format d’image, mise en veille. Direct&#160;: ↑ ↓ pour zapper. Films et séries&#160;: ← → pour reculer ou avancer de 10&#160;secondes (maintenir pour aller plus loin).', En='Playback options: audio, subtitles, picture size, sleep timer. Live: ↑ ↓ to switch channels. Movies and series: ← → to skip back or forward 10&#160;seconds (hold to go further).'}" />
+                    <!-- PC : les touches du clavier qui remplacent la manette -->
+                    <TextBlock x:Name="KeyboardText" Style="{StaticResource SettingText}" Margin="0,10,0,0" Visibility="Collapsed"
+                               Text="{ui:T Fr='Au clavier&#160;: Entrée = Ⓐ, Échap = Ⓑ, L = Ⓧ, F = Ⓨ, M = ☰, I = ⧉, Page préc. / Page suiv. = LB / RB, Début / Fin = LT / RT.', En='Keyboard: Enter = Ⓐ, Esc = Ⓑ, L = Ⓧ, F = Ⓨ, M = ☰, I = ⧉, Page Up / Page Down = LB / RB, Home / End = LT / RT.'}" />
                 </StackPanel>
             </Border>
 
@@ -230,7 +315,7 @@
                         <Image Source="ms-appx:///Assets/BrandMark.png" Width="40" Height="40" />
                         <StackPanel Margin="14,0,0,0" VerticalAlignment="Center">
                             <TextBlock x:Name="VersionText" Style="{StaticResource SettingTitle}" />
-                            <TextBlock Style="{StaticResource SettingText}" Text="{ui:T Fr='Tes identifiants restent chiffrés sur cette console.', En='Your credentials stay encrypted on this console.'}" />
+                            <TextBlock x:Name="PrivacyText" Style="{StaticResource SettingText}" Text="{ui:T Fr='Tes identifiants restent chiffrés sur cette console.', En='Your credentials stay encrypted on this console.'}" />
                         </StackPanel>
                     </StackPanel>
                     <TextBlock Style="{StaticResource SettingText}" Margin="0,12,0,0"

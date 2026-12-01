@@ -1,9 +1,12 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Threading;
 using System.Threading.Tasks;
 using FluxTV.Core;
+using Windows.ApplicationModel.Core;
 using Windows.Storage;
+using Windows.UI.Core;
 
 namespace FluxTV.Services
 {
@@ -37,12 +40,18 @@ namespace FluxTV.Services
         /// <summary>Abonnement expiré, suspendu ou identifiants refusés : message à afficher (null si tout va bien).</summary>
         public string AccountProblem { get; private set; }
         public LiveCatalog Live { get; private set; }
-        public bool LiveLoading { get; private set; }
+        /// <summary>Chargement du direct de la source en place en cours (celui d'une ancienne source ne compte pas).</summary>
+        public bool LiveLoading => liveRuns > 0 && ReferenceEquals(liveRepo, Repo);
         public string LiveError { get; private set; }
         /// <summary>Compte intégré à une copie personnelle de l'app (null sinon).</summary>
         public Source Embedded { get; private set; }
         /// <summary>Essais automatiques (captures d'écran) : rien n'est enregistré.</summary>
         public bool TestMode { get; set; }
+        /// <summary>
+        /// Textes et réglages de la console (« console », Ⓑ, fréquence de la télé) : sur Xbox, et pour les captures
+        /// automatiques, prises sur PC mais montrées sur la fiche Xbox du Store. Sinon, ceux du PC.
+        /// </summary>
+        public bool ConsoleTexts => FluxTV.UI.Device.IsXbox || TestMode;
 
         /// <summary>Nouvelle source, ou listes actualisées : les pages rechargent leurs contenus.</summary>
         public event Action SourceChanged;
@@ -52,6 +61,11 @@ namespace FluxTV.Services
         public event Action<string> ProgrammesLoaded;
         public event Action<string> ToastRequested;
         public event Action<PlayerRequest> PlayRequested;
+        /// <summary>
+        /// Listes remplacées en arrière-plan (copie périmée montrée d'abord, retour de veille), déjà en mémoire : la
+        /// coque choisit quand les montrer (<see cref="ShowUpdatedListsAsync"/>), sans refaire l'écran sous la manette.
+        /// </summary>
+        public event Action ListsUpdatedInBackground;
 
         readonly Dictionary<string, List<Programme>> programmes = new Dictionary<string, List<Programme>>();
         readonly Dictionary<string, DateTimeOffset> programmesAt = new Dictionary<string, DateTimeOffset>();
@@ -64,6 +78,15 @@ namespace FluxTV.Services
         /// <summary>Anti double appui sur une reprise de l'accueil.</summary>
         string lastPlayId;
         DateTime lastPlayAt;
+        /// <summary>Dépôt dont les mises à jour en arrière-plan sont suivies, et le gestionnaire abonné.</summary>
+        Repository watchedRepo;
+        Action watchedHandler;
+        /// <summary>Mise à jour en arrière-plan pas encore montrée : direct à relire, autres listes à refaire.</summary>
+        bool liveOutdated, listsOutdated;
+        /// <summary>Chargement du direct : dépôt concerné, chargements en cours pour lui, et la tâche à attendre.</summary>
+        Repository liveRepo;
+        int liveRuns;
+        Task liveTask;
 
         static string CacheBase => ApplicationData.Current.LocalCacheFolder.Path;
 
@@ -98,6 +121,7 @@ namespace FluxTV.Services
         {
             Source = s;
             Repo = s == null ? null : new Repository(s, CacheBase);
+            Watch(Repo);
             Account = null;
             AccountProblem = null;
             Live = null;
@@ -120,27 +144,31 @@ namespace FluxTV.Services
         /// Vérifie la source puis l'adopte. Lève une erreur lisible si elle ne fonctionne pas : la source en
         /// place reste alors inchangée. <paramref name="accepted"/> est appelé dès qu'elle est acceptée,
         /// juste avant que l'app passe à l'accueil (le téléphone affiche alors « C'est fait »).
+        /// <paramref name="cancel"/> (« Annuler », Ⓑ) arrête la vérification : OperationCanceledException, rien ne
+        /// change. Une fois la source acceptée, il est trop tard pour annuler.
         /// </summary>
-        public async Task ConnectAsync(Source s, Action accepted = null)
+        public async Task ConnectAsync(Source s, Action accepted = null, CancellationToken cancel = default)
         {
             var candidate = new Repository(s, CacheBase);
             AccountInfo info = null;
             if (s.Kind == SourceKind.Xtream)
             {
-                info = await candidate.CheckAccountAsync();
+                info = await candidate.CheckAccountAsync(cancel);
             }
             else
             {
-                var l = await candidate.LiveAsync(true);
-                var vod = await candidate.VodCategoriesAsync();
-                var series = await candidate.SeriesCategoriesAsync();
+                var l = await candidate.LiveAsync(true, cancel);
+                var vod = await candidate.VodCategoriesAsync(cancel: cancel);
+                var series = await candidate.SeriesCategoriesAsync(cancel: cancel);
                 if (l.Channels.Count == 0 && vod.Count == 0 && series.Count == 0) throw new FluxException(FluxError.EmptyPlaylist);
             }
+            cancel.ThrowIfCancellationRequested();
             if (!TestMode) SourceStore.Save(s);
             accepted?.Invoke();
             var old = Repo;
             Source = s;
             Repo = candidate;
+            Watch(candidate);
             Account = info;
             AccountProblem = null;
             Live = null;
@@ -167,6 +195,7 @@ namespace FluxTV.Services
             ProgrammesLoaded = null;
             ToastRequested = null;
             PlayRequested = null;
+            ListsUpdatedInBackground = null;
             Library.ClearSubscribers();
             var s = Source;
             if (s == null) return;
@@ -189,30 +218,41 @@ namespace FluxTV.Services
 
         /// <summary>
         /// Vérifie l'abonnement. Expiré, suspendu ou identifiants refusés : le compte (statut, échéance) est
-        /// gardé et <see cref="AccountProblem"/> explique pourquoi les chaînes ne se lisent plus.
+        /// gardé et <see cref="AccountProblem"/> explique pourquoi les chaînes ne se lisent plus. Renvoie null si
+        /// le compte est actif (ou s'il n'y a rien à vérifier), sinon le message à afficher (« Vérifier le compte »).
         /// </summary>
-        public async Task RefreshAccountAsync()
+        public async Task<string> RefreshAccountAsync()
         {
             var repo = Repo;
-            if (repo == null || Source?.Kind != SourceKind.Xtream) return;
+            if (repo == null || Source?.Kind != SourceKind.Xtream) return null;
             try
             {
                 var info = await repo.CheckAccountAsync();
-                if (!ReferenceEquals(repo, Repo)) return;
+                if (!ReferenceEquals(repo, Repo)) return null;
                 Account = info;
                 AccountProblem = null;
                 AccountChanged?.Invoke();
+                return null;
+            }
+            catch (OperationCanceledException)
+            {
+                // Source remplacée ou supprimée pendant la vérification : rien à dire
+                return null;
             }
             catch (Exception e)
             {
-                Journal.Write("Vérification du compte : " + FluxException.MessageOf(e));
-                if (!ReferenceEquals(repo, Repo)) return;
+                var message = FluxException.MessageOf(e);
+                Journal.Write("Vérification du compte : " + message);
+                if (!ReferenceEquals(repo, Repo)) return null;
                 if (e is FluxException f && (f.Kind == FluxError.AccountInactive || f.Kind == FluxError.AuthRefused))
                 {
                     Account = f.Account ?? repo.Account ?? Account;
-                    AccountProblem = FluxException.MessageOf(e);
+                    AccountProblem = message;
                     AccountChanged?.Invoke();
+                    return message;
                 }
+                // Serveur injoignable : le dernier état connu du compte reste affiché
+                return Tr.T("Compte non vérifié\u00A0: ", "Account not checked: ") + message;
             }
         }
 
@@ -227,6 +267,8 @@ namespace FluxTV.Services
             Toast(Tr.T("Actualisation des listes…", "Refreshing lists…"));
             repo.RequestRefresh();
             ResetProgrammes();
+            // Tout est relu : une mise à jour en arrière-plan en attente n'a plus à être montrée
+            liveOutdated = listsOutdated = false;
             SourceChanged?.Invoke();
             await LoadLiveAsync(true);
             if (!ReferenceEquals(repo, Repo)) return;
@@ -238,32 +280,141 @@ namespace FluxTV.Services
         /// <summary>Réglage « contenus pour adultes » changé : les écrans refont leurs listes (rien n'est retéléchargé).</summary>
         public void NotifyFilterChanged() => SourceChanged?.Invoke();
 
-        // ───────────────────────────── Direct ─────────────────────────────
+        // ───────────────────────────── Mises à jour en arrière-plan, mémoire ─────────────────────────────
 
-        public async Task LoadLiveAsync(bool force = false)
+        /// <summary>Suit les mises à jour en arrière-plan du dépôt en place, et plus celles de l'ancien.</summary>
+        void Watch(Repository repo)
+        {
+            if (ReferenceEquals(watchedRepo, repo)) return;
+            if (watchedRepo != null && watchedHandler != null) watchedRepo.ListsUpdated -= watchedHandler;
+            watchedRepo = repo;
+            watchedHandler = null;
+            liveOutdated = listsOutdated = false;
+            if (repo == null) return;
+            Action handler = () => OnRepoListsUpdated(repo);
+            watchedHandler = handler;
+            repo.ListsUpdated += handler;
+        }
+
+        /// <summary>Avis du dépôt, levé sur n'importe quel fil : traité sur celui de l'interface, s'il est toujours en place.</summary>
+        void OnRepoListsUpdated(Repository repo)
+        {
+            try
+            {
+                var dispatcher = CoreApplication.MainView?.CoreWindow?.Dispatcher;
+                if (dispatcher == null) return;
+                _ = dispatcher.RunAsync(CoreDispatcherPriority.Normal, () =>
+                {
+                    if (!ReferenceEquals(repo, Repo)) return;
+                    liveOutdated = listsOutdated = true;
+                    ListsUpdatedInBackground?.Invoke();
+                });
+            }
+            catch (Exception) { }
+        }
+
+        /// <summary>Mise à jour en arrière-plan reçue mais pas encore montrée par les écrans.</summary>
+        public bool UpdatePending => liveOutdated || listsOutdated;
+
+        /// <summary>
+        /// Montre les listes mises à jour en arrière-plan (déjà en mémoire : rien n'est retéléchargé). Le direct est
+        /// relu, puis, sauf <paramref name="liveOnly"/>, les écrans refont leurs listes (films, séries, recherche).
+        /// </summary>
+        public async Task ShowUpdatedListsAsync(bool liveOnly)
         {
             var repo = Repo;
-            if (repo == null || LiveLoading) return;
-            if (Live != null && !force) return;
-            LiveLoading = true;
+            if (repo == null) return;
+            if (liveOutdated)
+            {
+                liveOutdated = false;
+                // Direct pas encore là ou en cours de chargement : ce chargement rendra la nouvelle version
+                if (Live != null && !LiveLoading)
+                {
+                    try
+                    {
+                        var l = await repo.LiveAsync();
+                        if (!ReferenceEquals(repo, Repo)) return;
+                        if (!ReferenceEquals(l, Live) && !LiveLoading)
+                        {
+                            Live = l;
+                            LiveError = null;
+                            channelIndex = null;
+                            NoteAdult(l.Categories);
+                            LiveChanged?.Invoke();
+                        }
+                    }
+                    catch (OperationCanceledException) { return; }
+                    catch (Exception e) { Journal.Write("Chaînes mises à jour : " + FluxException.MessageOf(e)); }
+                }
+            }
+            if (liveOnly || !listsOutdated || !ReferenceEquals(repo, Repo)) return;
+            listsOutdated = false;
+            SourceChanged?.Invoke();
+        }
+
+        /// <summary>App en arrière-plan, hors lecture : les grosses listes du dépôt sont libérées (relues du disque à la demande).</summary>
+        public void ReleaseMemory()
+        {
+            if (TestMode) return;
+            Repo?.ReleaseMemory();
+        }
+
+        /// <summary>Retour au premier plan : les listes déjà chargées dont la copie est périmée sont mises à jour en arrière-plan.</summary>
+        public void RefreshStale()
+        {
+            var repo = Repo;
+            if (repo == null || TestMode) return;
+            _ = repo.RefreshStaleAsync();
+        }
+
+        // ───────────────────────────── Direct ─────────────────────────────
+
+        /// <summary>
+        /// Charge le direct de la source en place. Un chargement déjà en cours pour elle est attendu (une demande forcée
+        /// en relance un) ; celui d'une source remplacée entre-temps ne bloque plus celui de la nouvelle.
+        /// </summary>
+        public Task LoadLiveAsync(bool force = false)
+        {
+            var repo = Repo;
+            if (repo == null) return Task.CompletedTask;
+            if (LiveLoading && !force && liveTask != null) return liveTask;
+            if (Live != null && !force) return Task.CompletedTask;
+            if (!ReferenceEquals(liveRepo, repo))
+            {
+                liveRepo = repo;
+                liveRuns = 0;
+            }
+            liveRuns++;
             LiveError = null;
+            var task = FetchLiveAsync(repo, force);
+            liveTask = task;
             LiveChanged?.Invoke();
+            return task;
+        }
+
+        async Task FetchLiveAsync(Repository repo, bool force)
+        {
             try
             {
                 var l = await repo.LiveAsync(force);
                 if (ReferenceEquals(repo, Repo))
                 {
                     Live = l;
+                    LiveError = null;
                     channelIndex = null;
                     NoteAdult(l.Categories);
                 }
+            }
+            catch (OperationCanceledException)
+            {
+                // Source remplacée ou supprimée : ses téléchargements sont arrêtés, rien à signaler
             }
             catch (Exception e)
             {
                 if (ReferenceEquals(repo, Repo)) LiveError = FluxException.MessageOf(e);
                 Journal.Write("Chaînes : " + FluxException.MessageOf(e));
             }
-            LiveLoading = false;
+            if (ReferenceEquals(liveRepo, repo) && liveRuns > 0) liveRuns--;
             LiveChanged?.Invoke();
         }
 

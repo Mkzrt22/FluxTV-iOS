@@ -139,7 +139,8 @@
                     <StackPanel.RenderTransform>
                         <TranslateTransform />
                     </StackPanel.RenderTransform>
-                    <Button x:Name="NavHome" Tag="home" Style="{StaticResource RailButton}" Click="OnNavClick" Margin="0,0,0,6">
+                    <Button x:Name="NavHome" Tag="home" Style="{StaticResource RailButton}" Click="OnNavClick" Margin="0,0,0,6"
+                            AutomationProperties.Name="{ui:T Fr='Accueil', En='Home'}">
                         <StackPanel Orientation="Horizontal">
                             <Grid>
                                 <Border x:Name="MarkHome" Style="{StaticResource RailMark}" />
@@ -148,7 +149,8 @@
                             <TextBlock Text="{ui:T Fr='Accueil', En='Home'}" Style="{StaticResource RailLabel}" />
                         </StackPanel>
                     </Button>
-                    <Button x:Name="NavLive" Tag="live" Style="{StaticResource RailButton}" Click="OnNavClick" Margin="0,0,0,6">
+                    <Button x:Name="NavLive" Tag="live" Style="{StaticResource RailButton}" Click="OnNavClick" Margin="0,0,0,6"
+                            AutomationProperties.Name="{ui:T Fr='TV en direct', En='Live TV'}">
                         <StackPanel Orientation="Horizontal">
                             <Grid>
                                 <Border x:Name="MarkLive" Style="{StaticResource RailMark}" />
@@ -157,7 +159,8 @@
                             <TextBlock Text="{ui:T Fr='TV en direct', En='Live TV'}" Style="{StaticResource RailLabel}" />
                         </StackPanel>
                     </Button>
-                    <Button x:Name="NavMovies" Tag="movies" Style="{StaticResource RailButton}" Click="OnNavClick" Margin="0,0,0,6">
+                    <Button x:Name="NavMovies" Tag="movies" Style="{StaticResource RailButton}" Click="OnNavClick" Margin="0,0,0,6"
+                            AutomationProperties.Name="{ui:T Fr='Films', En='Movies'}">
                         <StackPanel Orientation="Horizontal">
                             <Grid>
                                 <Border x:Name="MarkMovies" Style="{StaticResource RailMark}" />
@@ -166,7 +169,8 @@
                             <TextBlock Text="{ui:T Fr='Films', En='Movies'}" Style="{StaticResource RailLabel}" />
                         </StackPanel>
                     </Button>
-                    <Button x:Name="NavSeries" Tag="series" Style="{StaticResource RailButton}" Click="OnNavClick" Margin="0,0,0,6">
+                    <Button x:Name="NavSeries" Tag="series" Style="{StaticResource RailButton}" Click="OnNavClick" Margin="0,0,0,6"
+                            AutomationProperties.Name="{ui:T Fr='Séries', En='Series'}">
                         <StackPanel Orientation="Horizontal">
                             <Grid>
                                 <Border x:Name="MarkSeries" Style="{StaticResource RailMark}" />
@@ -175,7 +179,8 @@
                             <TextBlock Text="{ui:T Fr='Séries', En='Series'}" Style="{StaticResource RailLabel}" />
                         </StackPanel>
                     </Button>
-                    <Button x:Name="NavSearch" Tag="search" Style="{StaticResource RailButton}" Click="OnNavClick" Margin="0,0,0,6">
+                    <Button x:Name="NavSearch" Tag="search" Style="{StaticResource RailButton}" Click="OnNavClick" Margin="0,0,0,6"
+                            AutomationProperties.Name="{ui:T Fr='Rechercher', En='Search'}">
                         <StackPanel Orientation="Horizontal">
                             <Grid>
                                 <Border x:Name="MarkSearch" Style="{StaticResource RailMark}" />
@@ -184,7 +189,8 @@
                             <TextBlock Text="{ui:T Fr='Rechercher', En='Search'}" Style="{StaticResource RailLabel}" />
                         </StackPanel>
                     </Button>
-                    <Button x:Name="NavSettings" Tag="settings" Style="{StaticResource RailButton}" Click="OnNavClick">
+                    <Button x:Name="NavSettings" Tag="settings" Style="{StaticResource RailButton}" Click="OnNavClick"
+                            AutomationProperties.Name="{ui:T Fr='Réglages', En='Settings'}">
                         <StackPanel Orientation="Horizontal">
                             <Grid>
                                 <Border x:Name="MarkSettings" Style="{StaticResource RailMark}" />
@@ -214,9 +220,10 @@
                     <Border Width="56" Height="56" CornerRadius="28" Background="{StaticResource GoldSoftBrush}" HorizontalAlignment="Left">
                         <TextBlock Text="&#xE735;" Style="{StaticResource IconText}" FontSize="24" Foreground="{StaticResource GoldBrush}" />
                     </Border>
-                    <TextBlock Text="{ui:T Fr='FluxTV te plaît&#160;?', En='Enjoying FluxTV?'}" Style="{StaticResource TitleText}" Margin="0,18,0,0" />
+                    <!-- Formulation neutre : l'avis est demandé à tous, quel qu'il soit (règles du Microsoft Store) -->
+                    <TextBlock Text="{ui:T Fr='Que penses-tu de FluxTV&#160;?', En='What do you think of FluxTV?'}" Style="{StaticResource TitleText}" Margin="0,18,0,0" />
                     <TextBlock Style="{StaticResource BodyText}" Margin="0,10,0,0"
-                               Text="{ui:T Fr='Si oui, une note sur le Microsoft Store aide beaucoup ce projet indépendant à se faire connaître. Ça ne prend que quelques secondes.', En='If so, a rating on the Microsoft Store really helps this independent project get discovered. It only takes a few seconds.'}" />
+                               Text="{ui:T Fr='Ta note sur le Microsoft Store, quelle qu’elle soit, aide ce projet indépendant à progresser et à se faire connaître. Ça ne prend que quelques secondes.', En='Your rating on the Microsoft Store, whatever it is, helps this independent project improve and get discovered. It only takes a few seconds.'}" />
                     <StackPanel Orientation="Horizontal" Margin="0,24,0,0">
                         <Button x:Name="RateNowButton" Style="{StaticResource PrimaryButton}" Click="OnRateNow">
                             <StackPanel Orientation="Horizontal">
@@ -241,7 +248,9 @@
             <Border.RenderTransform>
                 <TranslateTransform Y="16" />
             </Border.RenderTransform>
-            <TextBlock x:Name="ToastText" Style="{StaticResource LabelText}" TextWrapping="WrapWholeWords" MaxWidth="560" TextAlignment="Center" />
+            <!-- Annoncé par le Narrateur à chaque nouveau message -->
+            <TextBlock x:Name="ToastText" Style="{StaticResource LabelText}" TextWrapping="WrapWholeWords" MaxWidth="560" TextAlignment="Center"
+                       AutomationProperties.LiveSetting="Polite" />
         </Border>
     </Grid>
 </Page>

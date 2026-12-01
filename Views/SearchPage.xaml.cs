@@ -343,6 +343,10 @@ namespace FluxTV.Views
                     if (total > 0 && ReferenceEquals(FocusManager.GetFocusedElement(), Query)) Tv.Later(() => FocusFirstResult());
                 }
             }
+            catch (OperationCanceledException)
+            {
+                // Source remplacée ou supprimée pendant la recherche : rien à afficher
+            }
             catch (Exception e)
             {
                 if (mine == token) SetState(false, FluxException.MessageOf(e));

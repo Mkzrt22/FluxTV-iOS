@@ -9,14 +9,19 @@ using Windows.UI.Xaml.Navigation;
 
 namespace FluxTV.Views
 {
-    /// <summary>Réglages : source, langue, lecture, contenus, aide de la manette, version.</summary>
+    /// <summary>Réglages : source, langue, lecture, direct, contenus, données, aide de la manette, version.</summary>
     public sealed partial class SettingsPage : TvPage
     {
         static readonly string[] Formats = { "auto", "m3u8", "ts" };
+        /// <summary>Mémoire tampon du direct, en secondes (0 : celle du flux).</summary>
+        static readonly int[] Buffers = { 0, 3, 8, 15 };
 
         readonly AppState app = AppState.Current;
         bool loading;
         bool confirmRemove;
+        bool confirmClearHistory;
+        bool confirmClearFavorites;
+        bool checkingAccount;
         bool focusLanguage;
         bool buying;
         bool rating;
@@ -26,7 +31,19 @@ namespace FluxTV.Views
         {
             InitializeComponent();
             NavigationCacheMode = NavigationCacheMode.Required;
-            VersionText.Text = Tr.T("FluxTV Player pour Xbox · version ", "FluxTV Player for Xbox · version ") + AppInfo.Version;
+            VersionText.Text = (app.ConsoleTexts ? Tr.T("FluxTV Player pour Xbox · version ", "FluxTV Player for Xbox · version ") : Tr.T("FluxTV Player · version ", "FluxTV Player · version "))
+                               + AppInfo.Version;
+            if (!app.ConsoleTexts)
+            {
+                // Sur PC : pas de console, pas de fréquence de télé à adapter, et les touches du clavier
+                RefreshRatePanel.Visibility = Visibility.Collapsed;
+                PrivacyText.Text = Tr.T("Tes identifiants restent chiffrés sur cet appareil.", "Your credentials stay encrypted on this device.");
+                DataText.Text = Tr.T("Favoris, reprises et historique restent uniquement sur cet appareil.", "Favorites, resume points and history stay on this device only.");
+                ConfirmText.Text = Tr.T("Appuie encore sur «\u00A0Supprimer la source\u00A0» pour confirmer\u00A0: la source et ses listes seront effacées de cet appareil, tu reviendras à l’écran de bienvenue. Tes favoris et tes reprises sont gardés.",
+                                        "Press “Remove source” again to confirm: the source and its lists will be erased from this device and you’ll go back to the welcome screen. Your favorites and progress are kept.");
+                ControllerTitle.Text = Tr.T("MANETTE ET CLAVIER", "CONTROLLER AND KEYBOARD");
+                KeyboardText.Visibility = Visibility.Visible;
+            }
             var english = Lang.Current == Lang.En;
             FrenchMark.Visibility = english ? Visibility.Collapsed : Visibility.Visible;
             EnglishMark.Visibility = english ? Visibility.Visible : Visibility.Collapsed;
@@ -41,6 +58,8 @@ namespace FluxTV.Views
             {
                 confirmRemove = false;
                 ConfirmText.Visibility = Visibility.Collapsed;
+                confirmClearHistory = confirmClearFavorites = false;
+                ClearConfirmText.Visibility = Visibility.Collapsed;
                 Fill();
                 Support.Changed += FillSupport;
                 FillSupport();
@@ -51,6 +70,9 @@ namespace FluxTV.Views
                 confirmRemove = false;
                 ConfirmText.Visibility = Visibility.Collapsed;
             };
+            // Effacement des données : la confirmation ne vaut que tant que le focus reste sur le bouton
+            ClearHistoryButton.LostFocus += (s, e) => ResetClearConfirm();
+            ClearFavoritesButton.LostFocus += (s, e) => ResetClearConfirm();
         }
 
         public override void FocusDefault()
@@ -178,11 +200,14 @@ namespace FluxTV.Views
             loading = true;
             var s = app.Source;
             var guideError = app.Repo?.LastGuideError;
+            SetLine(UserDetail, s?.Kind == SourceKind.Xtream ? Tr.T("Identifiant\u00A0: ", "Username: ") + s.Account.Username : "");
+            CheckAccountButton.Visibility = s?.Kind == SourceKind.Xtream ? Visibility.Visible : Visibility.Collapsed;
             if (s == null)
             {
                 SourceTitle.Text = Tr.T("Aucune source", "No source");
                 SourceDetail.Text = "";
-                AccountDetail.Text = "";
+                SetLine(AccountDetail, "");
+                SetLine(ConnectionsDetail, "");
                 guideError = null;
             }
             else
@@ -206,8 +231,8 @@ namespace FluxTV.Views
                         SourceDetail.Text = Tr.T("Chaînes et films libres de droits, pour essayer l’app.", "Free-licensed channels and movies, to try the app.");
                         break;
                 }
-                AccountDetail.Text = AccountLine();
-                AccountDetail.Visibility = AccountDetail.Text.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
+                SetLine(AccountDetail, ExpiryLine());
+                SetLine(ConnectionsDetail, ConnectionsLine());
             }
             GuideDetail.Text = guideError == null ? "" : Tr.T("Guide TV\u00A0: ", "TV guide: ") + guideError;
             GuideDetail.Visibility = guideError == null ? Visibility.Collapsed : Visibility.Visible;
@@ -220,29 +245,181 @@ namespace FluxTV.Views
 
             AutoplaySwitch.IsOn = app.Settings.AutoplayNext;
             RefreshRateSwitch.IsOn = app.Settings.MatchFrameRate;
+            RefreshRateLiveSwitch.IsOn = app.Settings.MatchFrameRateLive;
+            RefreshRateLivePanel.Visibility = RefreshRateSwitch.IsOn ? Visibility.Visible : Visibility.Collapsed;
             AdultSwitch.IsOn = app.Settings.HideAdult;
             FillFormat();
+            FillStart();
+            FillBuffer();
+            FillTracks();
             loading = false;
         }
 
-        string AccountLine()
+        /// <summary>Ligne d'information : cachée quand elle est vide (pas d'espace laissé).</summary>
+        static void SetLine(TextBlock line, string text)
+        {
+            line.Text = text ?? "";
+            line.Visibility = line.Text.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
+        }
+
+        /// <summary>« Expire le 12 octobre 2026 (dans 5 j) », « Abonnement expiré le 3 novembre 2026 », sans date de fin…</summary>
+        string ExpiryLine()
         {
             var a = app.Account;
             if (a == null) return "";
-            var parts = new System.Collections.Generic.List<string>();
+            string line;
             if (a.Expiry is DateTimeOffset exp)
             {
+                var date = Format.Date(exp);
                 var days = a.DaysLeft(DateTimeOffset.UtcNow) ?? 0;
-                parts.Add(Tr.T("Abonnement jusqu’au " + Format.Date(exp) + " (" + days + "\u00A0j)",
-                    "Subscription until " + Format.Date(exp) + " (" + days + (days == 1 ? " day" : " days") + " left)"));
+                if (exp <= DateTimeOffset.UtcNow) line = Tr.T("Abonnement expiré le " + date, "Subscription expired on " + date);
+                else line = Tr.T("Expire le " + date + " (dans " + days + "\u00A0j)", "Expires on " + date + " (in " + days + (days == 1 ? " day)" : " days)"));
             }
             else
             {
-                parts.Add(Tr.T("Abonnement sans date de fin", "Subscription with no end date"));
+                line = Tr.T("Abonnement sans date de fin", "Subscription with no end date");
             }
-            if (a.MaxConnections is int max) parts.Add(Format.Count(max, "écran", "écrans", "screen", "screens"));
-            if (a.IsTrial) parts.Add(Tr.T("essai", "trial"));
-            return string.Join(" · ", parts);
+            if (a.IsTrial) line += Tr.T(" · essai", " · trial");
+            return line;
+        }
+
+        /// <summary>« 1 connexion utilisée sur 2 » (au moment de la dernière vérification du compte).</summary>
+        string ConnectionsLine()
+        {
+            var a = app.Account;
+            if (!(a?.MaxConnections is int max) || max <= 0) return "";
+            if (!(a.ActiveConnections is int used))
+                return Format.Count(max, "connexion simultanée", "connexions simultanées", "simultaneous connection", "simultaneous connections");
+            return Tr.English
+                ? used + " of " + max + (max == 1 ? " connection" : " connections") + " in use"
+                : used + (used > 1 ? " connexions utilisées" : " connexion utilisée") + " sur " + max;
+        }
+
+        /// <summary>« Vérifier le compte » : le serveur est interrogé de nouveau, puis un message dit ce qu'il en est.</summary>
+        async void OnCheckAccount(object sender, RoutedEventArgs e)
+        {
+            if (checkingAccount) return;
+            checkingAccount = true;
+            var repo = app.Repo;
+            CheckAccountLabel.Text = Tr.T("Vérification…", "Checking…");
+            string problem;
+            try { problem = await app.RefreshAccountAsync(); }
+            finally
+            {
+                checkingAccount = false;
+                CheckAccountLabel.Text = Tr.T("Vérifier le compte", "Check account");
+            }
+            if (!ReferenceEquals(repo, app.Repo)) return;
+            if (problem != null) app.Toast(problem);
+            else if (app.Account?.Expiry is DateTimeOffset exp) app.Toast(Tr.T("Compte actif jusqu’au " + Format.Date(exp), "Account active until " + Format.Date(exp)));
+            else app.Toast(Tr.T("Compte actif", "Account active"));
+        }
+
+        // ───────────────────────────── Lecture, direct ─────────────────────────────
+
+        /// <summary>« Au lancement » : l'accueil, ou la dernière chaîne regardée (après l'intro).</summary>
+        void FillStart()
+        {
+            var last = app.Settings.StartOnLastChannel;
+            StartText.Text = last ? Tr.T("Dernière chaîne regardée", "Last watched channel") : Tr.T("Accueil", "Home");
+            StartDetail.Text = !last
+                ? Tr.T("L’app s’ouvre sur l’accueil.", "The app opens on Home.")
+                : app.ConsoleTexts
+                    ? Tr.T("Après l’animation, la dernière chaîne regardée démarre. Ⓑ ramène à l’accueil.", "After the intro, the last watched channel starts. Ⓑ takes you to Home.")
+                    : Tr.T("Après l’animation, la dernière chaîne regardée démarre. Échap ramène à l’accueil.", "After the intro, the last watched channel starts. Esc takes you to Home.");
+        }
+
+        void OnStartChoice(object sender, RoutedEventArgs e)
+        {
+            app.Settings.StartOnLastChannel = !app.Settings.StartOnLastChannel;
+            FillStart();
+        }
+
+        void FillBuffer()
+        {
+            switch (app.Settings.LiveBufferSeconds)
+            {
+                case 3: BufferText.Text = Tr.T("Courte (3\u00A0s)", "Short (3\u00A0s)"); break;
+                case 8: BufferText.Text = Tr.T("Normale (8\u00A0s)", "Normal (8\u00A0s)"); break;
+                case 15: BufferText.Text = Tr.T("Longue (15\u00A0s)", "Long (15\u00A0s)"); break;
+                default: BufferText.Text = Tr.T("Automatique", "Automatic"); break;
+            }
+        }
+
+        /// <summary>Mémoire tampon suivante (prise en compte à la prochaine chaîne ouverte).</summary>
+        void OnBuffer(object sender, RoutedEventArgs e)
+        {
+            var i = Array.IndexOf(Buffers, app.Settings.LiveBufferSeconds);
+            app.Settings.LiveBufferSeconds = Buffers[(i + 1 + Buffers.Length) % Buffers.Length];
+            FillBuffer();
+        }
+
+        /// <summary>Langues audio et sous-titres retenues par le lecteur (« Français », « Désactivés »…).</summary>
+        void FillTracks()
+        {
+            var audio = app.Settings.PreferredAudioLanguage;
+            var subtitles = app.Settings.PreferredSubtitleLanguage;
+            var any = !string.IsNullOrEmpty(audio) || !string.IsNullOrEmpty(subtitles);
+            TracksDetail.Text = any
+                ? Tr.T("Audio\u00A0: ", "Audio: ") + TrackName(audio) + " · " + Tr.T("Sous-titres\u00A0: ", "Subtitles: ")
+                  + (subtitles == "off" ? Tr.T("Désactivés", "Off") : TrackName(subtitles))
+                : Tr.T("Pistes par défaut de chaque vidéo.", "Each video’s default tracks.");
+            ResetTracksButton.Visibility = any ? Visibility.Visible : Visibility.Collapsed;
+        }
+
+        static string TrackName(string code) =>
+            string.IsNullOrEmpty(code) ? Tr.T("Par défaut", "Default") : Languages.Name(code) ?? code.Trim().ToUpperInvariant();
+
+        void OnResetTracks(object sender, RoutedEventArgs e)
+        {
+            app.Settings.PreferredAudioLanguage = "";
+            app.Settings.PreferredSubtitleLanguage = "";
+            // Le bouton disparaît : le focus passe au réglage suivant (ou au précédent sur PC)
+            if (!Tv.FocusControl(RefreshRateSwitch)) AutoplaySwitch.Focus(FocusState.Keyboard);
+            FillTracks();
+            app.Toast(Tr.T("Pistes par défaut rétablies", "Default tracks restored"));
+        }
+
+        // ───────────────────────────── Mes données ─────────────────────────────
+
+        void ResetClearConfirm()
+        {
+            confirmClearHistory = confirmClearFavorites = false;
+            ClearConfirmText.Visibility = Visibility.Collapsed;
+        }
+
+        /// <summary>Deux appuis : « Continuer à regarder », dernières chaînes et reprises oubliés (les favoris restent).</summary>
+        void OnClearHistory(object sender, RoutedEventArgs e)
+        {
+            if (!confirmClearHistory)
+            {
+                ResetClearConfirm();
+                confirmClearHistory = true;
+                ClearConfirmText.Text = Tr.T("Appuie encore pour confirmer\u00A0: «\u00A0Continuer à regarder\u00A0», les dernières chaînes et les reprises seront effacés. Les favoris restent.",
+                                             "Press again to confirm: “Continue watching”, recent channels and resume points will be erased. Favorites are kept.");
+                ClearConfirmText.Visibility = Visibility.Visible;
+                return;
+            }
+            ResetClearConfirm();
+            app.Library.ClearHistory();
+            app.Toast(Tr.T("Historique et reprises effacés", "History and resume points cleared"));
+        }
+
+        /// <summary>Deux appuis : tous les favoris et les marques « vu » oubliés (l'historique reste).</summary>
+        void OnClearFavorites(object sender, RoutedEventArgs e)
+        {
+            if (!confirmClearFavorites)
+            {
+                ResetClearConfirm();
+                confirmClearFavorites = true;
+                ClearConfirmText.Text = Tr.T("Appuie encore pour confirmer\u00A0: tous les favoris et les marques «\u00A0vu\u00A0» seront effacés. L’historique et les reprises restent.",
+                                             "Press again to confirm: all favorites and “watched” marks will be erased. History and resume points are kept.");
+                ClearConfirmText.Visibility = Visibility.Visible;
+                return;
+            }
+            ResetClearConfirm();
+            app.Library.ClearWatchedAndFavorites();
+            app.Toast(Tr.T("Favoris et contenus vus effacés", "Favorites and watched items cleared"));
         }
 
         void FillFormat()
@@ -251,7 +428,9 @@ namespace FluxTV.Views
             {
                 case "m3u8":
                     FormatText.Text = "HLS (m3u8)";
-                    FormatDetail.Text = Tr.T("Le plus compatible avec le lecteur de la Xbox.", "The most compatible with the Xbox player.");
+                    FormatDetail.Text = app.ConsoleTexts
+                        ? Tr.T("Le plus compatible avec le lecteur de la Xbox.", "The most compatible with the Xbox player.")
+                        : Tr.T("Le plus compatible avec le lecteur de Windows.", "The most compatible with the Windows player.");
                     break;
                 case "ts":
                     FormatText.Text = "MPEG-TS (ts)";
@@ -278,6 +457,9 @@ namespace FluxTV.Views
             var hideAdultChanged = app.Settings.HideAdult != AdultSwitch.IsOn;
             app.Settings.AutoplayNext = AutoplaySwitch.IsOn;
             app.Settings.MatchFrameRate = RefreshRateSwitch.IsOn;
+            app.Settings.MatchFrameRateLive = RefreshRateLiveSwitch.IsOn;
+            // « Aussi pour le direct » n'a de sens que si la fréquence est adaptée
+            RefreshRateLivePanel.Visibility = RefreshRateSwitch.IsOn ? Visibility.Visible : Visibility.Collapsed;
             app.Settings.HideAdult = AdultSwitch.IsOn;
             // Listes refaites sans (ou avec) les contenus pour adultes, à partir de celles déjà chargées
             if (hideAdultChanged) app.NotifyFilterChanged();

@@ -179,6 +179,11 @@ namespace FluxTV.Views
                 // Même catégorie : l'ancienne grille reste affichée jusqu'à l'arrivée de la nouvelle
                 await ShowCategoryAsync(start, keepCard, quiet: start.Id == keepCategory);
             }
+            catch (OperationCanceledException)
+            {
+                // Source remplacée ou supprimée pendant le chargement : rien à afficher, rechargé au retour
+                loadedFor = null;
+            }
             catch (Exception e)
             {
                 loadedFor = null;
@@ -276,6 +281,10 @@ namespace FluxTV.Views
                         if (!FocusCard(id) && cards.Count == 0 && current != null) _ = Tv.FocusItemAsync(Categories, current);
                     });
                 }
+            }
+            catch (OperationCanceledException)
+            {
+                // Source remplacée ou supprimée pendant le chargement : rien à afficher
             }
             catch (Exception e)
             {

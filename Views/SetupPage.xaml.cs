@@ -1,5 +1,6 @@
 using System;
 using System.Runtime.InteropServices.WindowsRuntime;
+using System.Threading;
 using System.Threading.Tasks;
 using FluxTV.Core;
 using FluxTV.Services;
@@ -33,6 +34,8 @@ namespace FluxTV.Views
         readonly AppState app = AppState.Current;
         bool busy;
         bool adding;
+        /// <summary>Connexion en cours : « Annuler » ou Ⓑ l'arrête (la source en place ne change pas).</summary>
+        CancellationTokenSource connecting;
         PhoneLinkServer phone;
         int phoneGeneration;
         DispatcherTimer phoneHintTimer;
@@ -40,6 +43,23 @@ namespace FluxTV.Views
         public SetupPage()
         {
             InitializeComponent();
+            // Entrée (clavier virtuel de la console, clavier du PC) : champ suivant, puis la connexion. Reçue même si
+            // le champ l'a déjà traitée.
+            foreach (var field in new UIElement[] { ServerBox, UserBox, PassBox, PlaylistBox, EpgBox })
+                field.AddHandler(KeyDownEvent, new KeyEventHandler(OnFieldKeyDown), true);
+            // Du champ « Identifiant », ⬇ va au mot de passe ; la case « Afficher » est au-dessus de lui, à droite
+            UserBox.XYFocusDown = PassBox;
+            PassBox.XYFocusUp = ShowPasswordCheck;
+            ShowPasswordCheck.XYFocusDown = PassBox;
+            ShowPasswordCheck.XYFocusUp = UserBox;
+            // Sur PC : pas de console
+            if (!app.ConsoleTexts)
+            {
+                WelcomeText.Text = Tr.T("La TV en direct, le guide des programmes, les films et les séries de ton abonnement IPTV, sur ton PC.",
+                                        "Live TV, the TV guide, movies and series from your IPTV subscription, on your PC.");
+                PrivacyText.Text = Tr.T("Tes identifiants restent chiffrés sur cet appareil.", "Your credentials stay encrypted on this device.");
+                PhoneStep1.Text = Tr.T("Connecte ton téléphone au même Wi-Fi que ton PC.", "Connect your phone to the same Wi-Fi as your PC.");
+            }
         }
 
         protected override void OnNavigatedTo(NavigationEventArgs e)
@@ -52,8 +72,11 @@ namespace FluxTV.Views
             if (adding)
             {
                 WelcomeTitle.Text = Tr.T("Changer de source", "Change source");
-                WelcomeText.Text = Tr.T("Ta source actuelle reste en place tant que la nouvelle ne fonctionne pas. Appuie sur Ⓑ pour annuler.",
-                                        "Your current source stays in place until the new one works. Press Ⓑ to cancel.");
+                WelcomeText.Text = app.ConsoleTexts
+                    ? Tr.T("Ta source actuelle reste en place tant que la nouvelle ne fonctionne pas. Appuie sur Ⓑ pour annuler.",
+                           "Your current source stays in place until the new one works. Press Ⓑ to cancel.")
+                    : Tr.T("Ta source actuelle reste en place tant que la nouvelle ne fonctionne pas. Appuie sur Échap pour annuler.",
+                           "Your current source stays in place until the new one works. Press Esc to cancel.");
             }
             ShowChoices();
         }
@@ -63,6 +86,46 @@ namespace FluxTV.Views
             base.OnNavigatedFrom(e);
             StopPhone();
         }
+
+        /// <summary>« Annuler » ou Ⓑ pendant la connexion : elle s'arrête, rien ne change.</summary>
+        void CancelConnect()
+        {
+            try { connecting?.Cancel(); }
+            catch (Exception) { }
+        }
+
+        void OnCancelConnect(object sender, RoutedEventArgs e) => CancelConnect();
+
+        /// <summary>Entrée dans un champ : le suivant, puis « Se connecter » (ou « Ajouter ») depuis le dernier.</summary>
+        void OnFieldKeyDown(object sender, KeyRoutedEventArgs e)
+        {
+            // Vraie touche Entrée seulement (Ⓐ ouvre le clavier virtuel, il ne doit pas changer de champ)
+            if (e.Key != Windows.System.VirtualKey.Enter || e.OriginalKey != Windows.System.VirtualKey.Enter || e.KeyStatus.WasKeyDown) return;
+            e.Handled = true;
+            if (ReferenceEquals(sender, ServerBox)) UserBox.Focus(FocusState.Keyboard);
+            else if (ReferenceEquals(sender, UserBox)) PassBox.Focus(FocusState.Keyboard);
+            else if (ReferenceEquals(sender, PlaylistBox)) EpgBox.Focus(FocusState.Keyboard);
+            else if (ReferenceEquals(sender, PassBox))
+            {
+                XtreamConnect.Focus(FocusState.Keyboard);
+                OnConnectXtream(XtreamConnect, null);
+            }
+            else if (ReferenceEquals(sender, EpgBox))
+            {
+                PlaylistConnect.Focus(FocusState.Keyboard);
+                OnConnectPlaylist(PlaylistConnect, null);
+            }
+        }
+
+        /// <summary>Un champ change : l'erreur affichée ne le concerne plus.</summary>
+        void OnFieldChanged(object sender, TextChangedEventArgs e) => HideError();
+
+        void OnPasswordChanged(object sender, RoutedEventArgs e) => HideError();
+
+        void HideError() => ErrorText.Visibility = Visibility.Collapsed;
+
+        void OnShowPassword(object sender, RoutedEventArgs e) =>
+            PassBox.PasswordRevealMode = ShowPasswordCheck.IsChecked == true ? PasswordRevealMode.Visible : PasswordRevealMode.Hidden;
 
         public override void FocusDefault()
         {
@@ -75,7 +138,12 @@ namespace FluxTV.Views
 
         public override bool HandleBack()
         {
-            if (busy) return true;
+            if (busy)
+            {
+                // Ⓑ pendant la connexion : elle est annulée, on reste sur le formulaire
+                CancelConnect();
+                return true;
+            }
             if (Choices.Visibility == Visibility.Visible)
             {
                 // Changement de source annulé : retour dans l'app, rien n'a changé
@@ -159,13 +227,20 @@ namespace FluxTV.Views
         {
             if (busy) return;
             busy = true;
+            var cancel = new CancellationTokenSource();
+            connecting = cancel;
             ErrorText.Visibility = Visibility.Collapsed;
             BusyPanel.Visibility = Visibility.Visible;
             BusyRing.IsActive = true;
             BusyText.Text = source.Kind == SourceKind.Playlist ? Tr.T("Chargement de la playlist…", "Loading playlist…") : Tr.T("Connexion…", "Connecting…");
             try
             {
-                await app.ConnectAsync(source);
+                await app.ConnectAsync(source, cancel: cancel.Token);
+            }
+            catch (OperationCanceledException)
+            {
+                // Annulée : le formulaire reste tel quel, sans message (le focus quitte « Annuler », qui disparaît)
+                from?.Focus(FocusState.Keyboard);
             }
             catch (Exception ex)
             {
@@ -174,6 +249,7 @@ namespace FluxTV.Views
             }
             finally
             {
+                if (ReferenceEquals(connecting, cancel)) connecting = null;
                 busy = false;
                 BusyRing.IsActive = false;
                 BusyPanel.Visibility = Visibility.Collapsed;
@@ -256,8 +332,11 @@ namespace FluxTV.Views
 
         void ShowPhoneHint()
         {
-            PhoneHint.Text = Tr.T("Le téléphone n’arrive pas à ouvrir la page\u00A0? Vérifie qu’il est sur le même Wi-Fi que la console, et pas en 4G ou 5G.",
-                                  "Your phone can’t open the page? Make sure it’s on the same Wi-Fi as the console, not on 4G or 5G.")
+            PhoneHint.Text = (app.ConsoleTexts
+                                 ? Tr.T("Le téléphone n’arrive pas à ouvrir la page\u00A0? Vérifie qu’il est sur le même Wi-Fi que la console, et pas en 4G ou 5G.",
+                                        "Your phone can’t open the page? Make sure it’s on the same Wi-Fi as the console, not on 4G or 5G.")
+                                 : Tr.T("Le téléphone n’arrive pas à ouvrir la page\u00A0? Vérifie qu’il est sur le même Wi-Fi que le PC, et pas en 4G ou 5G.",
+                                        "Your phone can’t open the page? Make sure it’s on the same Wi-Fi as the PC, not on 4G or 5G."))
                              + (Device.IsXbox ? "" : " " + Tr.T("Sur PC, le réseau Wi-Fi doit aussi être «\u00A0Privé\u00A0» dans les paramètres de Windows.",
                                                                 "On a PC, the Wi-Fi network must also be set to “Private” in Windows settings."));
             PhoneHint.Visibility = Visibility.Visible;
@@ -289,16 +368,28 @@ namespace FluxTV.Views
             }
             if (busy)
             {
-                server.Link.Report(PhoneLinkState.Failed, Tr.T("La console est occupée\u00A0: réessaie dans un instant.", "The console is busy: try again in a moment."));
+                server.Link.Report(PhoneLinkState.Failed, app.ConsoleTexts
+                    ? Tr.T("La console est occupée\u00A0: réessaie dans un instant.", "The console is busy: try again in a moment.")
+                    : Tr.T("Le PC est occupé\u00A0: réessaie dans un instant.", "The PC is busy: try again in a moment."));
                 return;
             }
             busy = true;
+            var cancel = new CancellationTokenSource();
+            connecting = cancel;
             SetPhoneStep(PhoneStep.Connecting);
             try
             {
                 // Source acceptée : le téléphone affiche « C'est fait », la console passe à l'accueil
-                await app.ConnectAsync(source, () => server.Link.Report(PhoneLinkState.Connected));
+                await app.ConnectAsync(source, () => server.Link.Report(PhoneLinkState.Connected), cancel.Token);
                 server.StopAfter(TimeSpan.FromSeconds(12));
+            }
+            catch (OperationCanceledException)
+            {
+                // Annulée à la manette (Ⓑ) : le téléphone peut renvoyer ses infos, la télé l'attend toujours
+                server.Link.Report(PhoneLinkState.Failed, app.ConsoleTexts
+                    ? Tr.T("Connexion annulée sur la télé. Tu peux renvoyer tes infos.", "Connection cancelled on the TV. You can send your details again.")
+                    : Tr.T("Connexion annulée sur le PC. Tu peux renvoyer tes infos.", "Connection cancelled on the PC. You can send your details again."));
+                if (server == phone) SetPhoneStep(PhoneStep.Waiting);
             }
             catch (Exception ex)
             {
@@ -308,6 +399,7 @@ namespace FluxTV.Views
             }
             finally
             {
+                if (ReferenceEquals(connecting, cancel)) connecting = null;
                 busy = false;
             }
         }
@@ -350,12 +442,18 @@ namespace FluxTV.Views
                     PhoneStatus.Text = message + " " + Tr.T("Tu peux corriger sur ton téléphone.", "You can fix it on your phone.");
                     break;
                 case PhoneStep.NoNetwork:
-                    PhoneStatus.Text = Tr.T("Ta console n’est connectée à aucun réseau local. Branche-la en Wi-Fi ou par câble, puis réessaie.",
-                                            "Your console isn’t connected to a local network. Connect it with Wi-Fi or a cable, then try again.");
+                    PhoneStatus.Text = app.ConsoleTexts
+                        ? Tr.T("Ta console n’est connectée à aucun réseau local. Branche-la en Wi-Fi ou par câble, puis réessaie.",
+                               "Your console isn’t connected to a local network. Connect it with Wi-Fi or a cable, then try again.")
+                        : Tr.T("Ton PC n’est connecté à aucun réseau local. Connecte-le en Wi-Fi ou par câble, puis réessaie.",
+                               "Your PC isn’t connected to a local network. Connect it with Wi-Fi or a cable, then try again.");
                     break;
                 case PhoneStep.CannotOpen:
-                    PhoneStatus.Text = Tr.T("La console n’a pas pu ouvrir la page pour le téléphone. Réessaie, ou ajoute ta source avec la manette.",
-                                            "The console couldn’t open the page for your phone. Try again, or add your source with the controller.");
+                    PhoneStatus.Text = app.ConsoleTexts
+                        ? Tr.T("La console n’a pas pu ouvrir la page pour le téléphone. Réessaie, ou ajoute ta source avec la manette.",
+                               "The console couldn’t open the page for your phone. Try again, or add your source with the controller.")
+                        : Tr.T("Le PC n’a pas pu ouvrir la page pour le téléphone. Réessaie, ou ajoute ta source au clavier.",
+                               "The PC couldn’t open the page for your phone. Try again, or add your source with the keyboard.");
                     break;
                 case PhoneStep.TooManyAttempts:
                     PhoneStatus.Text = Tr.T("Page fermée\u00A0: trop d’essais avec un mauvais code. Affiche un nouveau QR code pour recommencer.",

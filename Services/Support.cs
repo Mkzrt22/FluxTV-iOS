@@ -122,9 +122,23 @@ namespace FluxTV.Services
             }
         }
 
-        /// <summary>Captures automatiques : pack acheté ou non, sans passer par le Store.</summary>
+        /// <summary>
+        /// Paquet installé depuis le Microsoft Store (signé par le Store) : les essais automatiques (arguments
+        /// « test:… », thème Or sans achat) y sont ignorés. Faux pour la copie de test et en cas de doute.
+        /// </summary>
+        public static bool IsStorePackage
+        {
+            get
+            {
+                try { return Windows.ApplicationModel.Package.Current.SignatureKind == Windows.ApplicationModel.PackageSignatureKind.Store; }
+                catch (Exception) { return false; }
+            }
+        }
+
+        /// <summary>Captures automatiques : pack acheté ou non, sans passer par le Store (jamais dans la version du Store).</summary>
         public static void UseForTest(bool owned, string price)
         {
+            if (IsStorePackage) return;
             testOwned = owned;
             testPrice = price;
             Raise();

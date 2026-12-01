@@ -22,6 +22,19 @@
             <Setter Property="Foreground" Value="{StaticResource TextDimBrush}" />
             <Setter Property="Margin" Value="2,14,0,6" />
         </Style>
+        <!-- Case à cocher des formulaires : cadre de focus blanc, comme les interrupteurs -->
+        <Style x:Key="FieldCheck" TargetType="CheckBox">
+            <Setter Property="FontFamily" Value="{StaticResource FontSemi}" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+            <Setter Property="FontSize" Value="13" />
+            <Setter Property="MinHeight" Value="28" />
+            <Setter Property="FocusVisualPrimaryBrush" Value="{StaticResource WhiteBrush}" />
+            <Setter Property="FocusVisualPrimaryThickness" Value="2" />
+            <Setter Property="FocusVisualSecondaryBrush" Value="Transparent" />
+            <Setter Property="FocusVisualSecondaryThickness" Value="0" />
+            <Setter Property="FocusVisualMargin" Value="-6,-2" />
+            <Setter Property="IsTextScaleFactorEnabled" Value="False" />
+        </Style>
     </Page.Resources>
 
     <Grid Margin="72,40,64,30">
@@ -38,9 +51,13 @@
             <TextBlock x:Name="WelcomeTitle" Text="{ui:T Fr='Bienvenue sur FluxTV&#160;Player', En='Welcome to FluxTV&#160;Player'}" Style="{StaticResource DisplayText}" Margin="0,20,0,0" />
             <TextBlock x:Name="WelcomeText" Style="{StaticResource BodyText}" Margin="0,12,0,0" FontSize="16" LineHeight="24"
                        Text="{ui:T Fr='La TV en direct, le guide des programmes, les films et les séries de ton abonnement IPTV, sur ta Xbox.', En='Live TV, the TV guide, movies and series from your IPTV subscription, on your Xbox.'}" />
+            <!-- L'app ne fournit aucun contenu : dit dès l'écran de choix (règles du Microsoft Store) -->
+            <TextBlock Style="{StaticResource FaintText}" Foreground="{StaticResource TextDimBrush}" Margin="0,14,0,0"
+                       TextWrapping="WrapWholeWords" MaxLines="3"
+                       Text="{ui:T Fr='FluxTV Player ne fournit aucune chaîne&#160;: ajoute uniquement des sources auxquelles tu as&#160;droit.', En='FluxTV Player provides no channels: only add sources you’re entitled&#160;to.'}" />
             <StackPanel Orientation="Horizontal" Margin="0,22,0,0">
                 <TextBlock Text="&#xE72E;" Style="{StaticResource IconText}" FontSize="13" Foreground="{StaticResource TextFaintBrush}" />
-                <TextBlock Style="{StaticResource FaintText}" Margin="8,0,0,0" VerticalAlignment="Center"
+                <TextBlock x:Name="PrivacyText" Style="{StaticResource FaintText}" Margin="8,0,0,0" VerticalAlignment="Center"
                            Text="{ui:T Fr='Tes identifiants restent chiffrés sur cette console.', En='Your credentials stay encrypted on this console.'}" />
             </StackPanel>
         </StackPanel>
@@ -121,11 +138,20 @@
         <StackPanel x:Name="XtreamForm" Grid.Column="2" VerticalAlignment="Center" Visibility="Collapsed">
             <TextBlock Text="{ui:T Fr='COMPTE XTREAM', En='XTREAM ACCOUNT'}" Style="{StaticResource EyebrowText}" />
             <TextBlock Text="{ui:T Fr='Serveur', En='Server'}" Style="{StaticResource FieldLabel}" />
-            <TextBox x:Name="ServerBox" Style="{StaticResource FieldBox}" InputScope="Url" PlaceholderText="{ui:T Fr='http://mon-serveur.com:8080', En='http://my-server.com:8080'}" />
+            <!-- Entrée : champ suivant, puis « Se connecter » ; l'erreur s'efface dès qu'un champ change -->
+            <TextBox x:Name="ServerBox" Style="{StaticResource FieldBox}" InputScope="Url" PlaceholderText="{ui:T Fr='http://mon-serveur.com:8080', En='http://my-server.com:8080'}"
+                     TextChanged="OnFieldChanged" />
             <TextBlock Text="{ui:T Fr='Identifiant', En='Username'}" Style="{StaticResource FieldLabel}" />
-            <TextBox x:Name="UserBox" Style="{StaticResource FieldBox}" PlaceholderText="{ui:T Fr='Nom d’utilisateur', En='Username'}" />
-            <TextBlock Text="{ui:T Fr='Mot de passe', En='Password'}" Style="{StaticResource FieldLabel}" />
-            <PasswordBox x:Name="PassBox" Style="{StaticResource FieldPassword}" PlaceholderText="{ui:T Fr='Mot de passe', En='Password'}" />
+            <TextBox x:Name="UserBox" Style="{StaticResource FieldBox}" PlaceholderText="{ui:T Fr='Nom d’utilisateur', En='Username'}" TextChanged="OnFieldChanged" />
+            <!-- « Afficher le mot de passe » sur la ligne du libellé : le formulaire ne grandit pas -->
+            <Grid>
+                <TextBlock Text="{ui:T Fr='Mot de passe', En='Password'}" Style="{StaticResource FieldLabel}" />
+                <CheckBox x:Name="ShowPasswordCheck" Style="{StaticResource FieldCheck}" HorizontalAlignment="Right" VerticalAlignment="Bottom"
+                          Margin="0,0,0,2" Content="{ui:T Fr='Afficher le mot de passe', En='Show password'}"
+                          Checked="OnShowPassword" Unchecked="OnShowPassword" />
+            </Grid>
+            <PasswordBox x:Name="PassBox" Style="{StaticResource FieldPassword}" PlaceholderText="{ui:T Fr='Mot de passe', En='Password'}"
+                         PasswordRevealMode="Hidden" PasswordChanged="OnPasswordChanged" />
             <StackPanel Orientation="Horizontal" Margin="0,22,0,0">
                 <Button x:Name="XtreamConnect" Style="{StaticResource PrimaryButton}" Content="{ui:T Fr='Se connecter', En='Sign in'}" Click="OnConnectXtream" />
                 <Button Style="{StaticResource FluxButton}" Content="{ui:T Fr='Retour', En='Back'}" Margin="12,0,0,0" Click="OnBackToChoices" />
@@ -138,9 +164,9 @@
         <StackPanel x:Name="PlaylistForm" Grid.Column="2" VerticalAlignment="Center" Visibility="Collapsed">
             <TextBlock Text="{ui:T Fr='PLAYLIST M3U', En='M3U PLAYLIST'}" Style="{StaticResource EyebrowText}" />
             <TextBlock Text="{ui:T Fr='Adresse de la playlist', En='Playlist URL'}" Style="{StaticResource FieldLabel}" />
-            <TextBox x:Name="PlaylistBox" Style="{StaticResource FieldBox}" InputScope="Url" PlaceholderText="http://…/playlist.m3u" />
+            <TextBox x:Name="PlaylistBox" Style="{StaticResource FieldBox}" InputScope="Url" PlaceholderText="http://…/playlist.m3u" TextChanged="OnFieldChanged" />
             <TextBlock Text="{ui:T Fr='Guide TV (facultatif)', En='TV guide (optional)'}" Style="{StaticResource FieldLabel}" />
-            <TextBox x:Name="EpgBox" Style="{StaticResource FieldBox}" InputScope="Url" PlaceholderText="http://…/guide.xml" />
+            <TextBox x:Name="EpgBox" Style="{StaticResource FieldBox}" InputScope="Url" PlaceholderText="http://…/guide.xml" TextChanged="OnFieldChanged" />
             <StackPanel Orientation="Horizontal" Margin="0,22,0,0">
                 <Button x:Name="PlaylistConnect" Style="{StaticResource PrimaryButton}" Content="{ui:T Fr='Ajouter', En='Add'}" Click="OnConnectPlaylist" />
                 <Button Style="{StaticResource FluxButton}" Content="{ui:T Fr='Retour', En='Back'}" Margin="12,0,0,0" Click="OnBackToChoices" />
@@ -171,7 +197,7 @@
                     <Border Width="24" Height="24" CornerRadius="12" Background="{StaticResource AccentGradient}" VerticalAlignment="Top">
                         <TextBlock Text="1" Style="{StaticResource LabelText}" FontSize="12" Foreground="{StaticResource WhiteBrush}" HorizontalAlignment="Center" VerticalAlignment="Center" />
                     </Border>
-                    <TextBlock Grid.Column="1" Style="{StaticResource BodyText}" VerticalAlignment="Center"
+                    <TextBlock x:Name="PhoneStep1" Grid.Column="1" Style="{StaticResource BodyText}" VerticalAlignment="Center"
                                Text="{ui:T Fr='Connecte ton téléphone au même Wi-Fi que ta console.', En='Connect your phone to the same Wi-Fi as your console.'}" />
                     <Border Grid.Row="1" Width="24" Height="24" CornerRadius="12" Background="{StaticResource AccentGradient}" VerticalAlignment="Top">
                         <TextBlock Text="2" Style="{StaticResource LabelText}" FontSize="12" Foreground="{StaticResource WhiteBrush}" HorizontalAlignment="Center" VerticalAlignment="Center" />
@@ -213,9 +239,12 @@
 
         <!-- Connexion en cours, erreur -->
         <StackPanel Grid.Column="2" VerticalAlignment="Bottom" Margin="0,0,0,4">
+            <!-- « Annuler » (ou Ⓑ) arrête la connexion : la source en place ne change pas -->
             <StackPanel x:Name="BusyPanel" Orientation="Horizontal" Visibility="Collapsed">
                 <ProgressRing x:Name="BusyRing" Width="20" Height="20" Foreground="{StaticResource AccentBrightBrush}" />
                 <TextBlock x:Name="BusyText" Text="{ui:T Fr='Connexion…', En='Connecting…'}" Style="{StaticResource DimText}" Margin="10,0,0,0" VerticalAlignment="Center" />
+                <Button x:Name="CancelConnectButton" Style="{StaticResource ChipButton}" Margin="16,0,0,0" Click="OnCancelConnect"
+                        Content="{ui:T Fr='Annuler', En='Cancel'}" />
             </StackPanel>
             <TextBlock x:Name="ErrorText" Style="{StaticResource LabelText}" FontSize="13" Foreground="{StaticResource ErrorBrush}"
                        TextWrapping="WrapWholeWords" MaxLines="3" Visibility="Collapsed" />

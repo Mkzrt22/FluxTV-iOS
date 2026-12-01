@@ -126,6 +126,11 @@ namespace FluxTV.Views
             {
                 loaded = await repo.SeriesDetailsAsync(series);
             }
+            catch (OperationCanceledException)
+            {
+                // Source remplacée ou supprimée pendant le chargement : rien à afficher
+                return;
+            }
             catch (Exception e)
             {
                 ShowError(FluxException.MessageOf(e));

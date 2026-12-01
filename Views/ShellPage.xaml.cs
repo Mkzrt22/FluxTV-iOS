@@ -6,6 +6,7 @@ using FluxTV.Services;
 using FluxTV.UI;
 using Windows.UI.Core;
 using Windows.UI.Xaml;
+using Windows.UI.Xaml.Automation.Peers;
 using Windows.UI.Xaml.Controls;
 using Windows.UI.Xaml.Input;
 using Windows.UI.Xaml.Media;
@@ -51,6 +52,18 @@ namespace FluxTV.Views
         object focusBeforeRate;
         /// <summary>Ⓑ sur l'accueil : un second appui avant cette heure quitte l'app.</summary>
         DateTime exitUntil;
+        /// <summary>Invitation à noter : ses boutons ne répondent qu'à partir de cette heure (pas de choix par accident).</summary>
+        DateTime rateReadyAt;
+        /// <summary>Dépôt en place quand l'écran de la source s'est ouvert : seul un autre dépôt est une nouvelle source.</summary>
+        Repository setupRepo;
+        /// <summary>« Au lancement : dernière chaîne » : à démarrer à la fin de l'intro.</summary>
+        bool startChannelPending;
+        /// <summary>Changements de page : une lecture prévue au lancement n'a pas lieu si l'utilisateur est déjà parti ailleurs.</summary>
+        int navigations;
+
+        /// <summary>Pages principales qu'une relance après une fermeture par le système peut rouvrir.</summary>
+        static readonly string[] MainPages = { "home", "live", "movies", "series", "search", "settings" };
+        const string LastPageKey = "lastPage";
 
         public ShellPage()
         {
@@ -64,6 +77,7 @@ namespace FluxTV.Views
             app.ToastRequested += ShowToast;
             app.PlayRequested += OpenPlayer;
             app.SourceChanged += OnSourceChanged;
+            app.ListsUpdatedInBackground += OnListsUpdatedInBackground;
             FocusManager.GotFocus += OnGlobalGotFocus;
             FocusManager.GettingFocus += OnGlobalGettingFocus;
             SystemNavigationManager.GetForCurrentView().BackRequested += OnBackRequested;
@@ -83,17 +97,54 @@ namespace FluxTV.Views
 
         /// <summary>
         /// Animation de lancement pendant que les chaînes se chargent, puis accueil si une source est connue,
-        /// sinon choix de la source.
+        /// sinon choix de la source. <paramref name="restored"/> : relance après une fermeture par le système
+        /// (manque de mémoire) : intro courte et retour sur la dernière page ouverte.
         /// </summary>
-        public void Start()
+        public void Start(bool restored = false)
         {
             var ready = app.Start();
             // Animation complète la première fois, version courte ensuite
-            var full = !app.Settings.IntroSeen;
+            var full = !app.Settings.IntroSeen && !restored;
             app.Settings.IntroSeen = true;
             PlayIntro(false, full);
-            if (ready) ShowApp("home");
-            else ShowSetup();
+            if (!ready)
+            {
+                ShowSetup();
+                return;
+            }
+            ShowApp(restored ? LastPage() : "home");
+            // « Au lancement : dernière chaîne » : elle démarre à la fin de l'intro, si elle existe encore
+            startChannelPending = app.Settings.StartOnLastChannel && !string.IsNullOrEmpty(app.Library.Data.LastLiveId);
+        }
+
+        /// <summary>Dernière page principale ouverte avant la mise en veille (l'accueil si elle est inconnue).</summary>
+        static string LastPage()
+        {
+            try
+            {
+                var key = Windows.Storage.ApplicationData.Current.LocalSettings.Values[LastPageKey] as string;
+                return Array.IndexOf(MainPages, key) >= 0 ? key : "home";
+            }
+            catch (Exception) { return "home"; }
+        }
+
+        /// <summary>
+        /// « Au lancement : dernière chaîne » : à la fin de l'intro, la dernière chaîne regardée démarre si elle est
+        /// dans le direct chargé (attendu 5 s au plus) ; Ⓑ dans le lecteur ramène à la page d'où l'app est partie.
+        /// Rien si l'utilisateur a déjà changé de page ou lancé autre chose entre-temps.
+        /// </summary>
+        async void PlayLastChannelSoon()
+        {
+            var id = app.Library.Data.LastLiveId;
+            var repo = app.Repo;
+            var moves = navigations;
+            if (string.IsNullOrEmpty(id) || repo == null || app.TestMode || setupMode) return;
+            var until = DateTime.UtcNow.AddSeconds(5);
+            while (app.LiveLoading && DateTime.UtcNow < until) await Task.Delay(150);
+            if (Current != this || !ReferenceEquals(repo, app.Repo) || setupMode || player != null || rateOpen || moves != navigations) return;
+            var ch = app.Channel(id);
+            if (ch == null || app.IsHidden(ch)) return;
+            app.Play(ch, app.VisibleChannels(ch.CategoryId));
         }
 
         /// <summary>Interface refaite (changement de langue) : l'app tourne déjà, pas d'animation de lancement.</summary>
@@ -110,6 +161,7 @@ namespace FluxTV.Views
             app.ToastRequested -= ShowToast;
             app.PlayRequested -= OpenPlayer;
             app.SourceChanged -= OnSourceChanged;
+            app.ListsUpdatedInBackground -= OnListsUpdatedInBackground;
             FocusManager.GotFocus -= OnGlobalGotFocus;
             FocusManager.GettingFocus -= OnGlobalGettingFocus;
             SystemNavigationManager.GetForCurrentView().BackRequested -= OnBackRequested;
@@ -171,6 +223,11 @@ namespace FluxTV.Views
             }
             v.Release();
             IntroHost.Children.Remove(v);
+            if (startChannelPending)
+            {
+                startChannelPending = false;
+                PlayLastChannelSoon();
+            }
         }
 
         public bool IsPlaying => player != null;
@@ -181,7 +238,8 @@ namespace FluxTV.Views
             {
                 if (!setupMode || addingFrom != null) ShowSetup();
             }
-            else if (setupMode)
+            // Nouvelle source seulement (un autre dépôt) : des listes actualisées n'interrompent pas le choix en cours
+            else if (setupMode && !ReferenceEquals(app.Repo, setupRepo))
             {
                 var added = addingFrom != null;
                 ShowApp("home");
@@ -189,10 +247,23 @@ namespace FluxTV.Views
             }
         }
 
+        /// <summary>
+        /// Listes mises à jour en arrière-plan : montrées tout de suite sur les réglages et l'écran de la source ;
+        /// ailleurs, le direct seulement (les rangées de l'accueil gardent le focus) et le reste au prochain
+        /// changement de section ; sur le Direct, tout attend (sa liste serait refaite sous la manette).
+        /// </summary>
+        void OnListsUpdatedInBackground()
+        {
+            if (player == null && (setupMode || currentKey == "settings")) _ = app.ShowUpdatedListsAsync(false);
+            else if (setupMode || currentKey != "live") _ = app.ShowUpdatedListsAsync(true);
+        }
+
         void ShowSetup()
         {
             setupMode = true;
             addingFrom = null;
+            setupRepo = app.Repo;
+            navigations++;
             SetRailOpen(false);
             Rail.Visibility = Visibility.Collapsed;
             ContentFrame.Margin = new Thickness(0);
@@ -219,6 +290,8 @@ namespace FluxTV.Views
             if (setupMode || player != null) return;
             addingFrom = currentKey;
             setupMode = true;
+            setupRepo = app.Repo;
+            navigations++;
             SetRailOpen(false);
             Rail.Visibility = Visibility.Collapsed;
             ContentFrame.Margin = new Thickness(0);
@@ -252,6 +325,9 @@ namespace FluxTV.Views
         /// <summary>Page principale (menu) : l'historique de navigation repart de zéro.</summary>
         public void Navigate(string key, object parameter = null, bool focusContent = true)
         {
+            navigations++;
+            // Listes mises à jour en arrière-plan pas encore montrées : en changeant de section, sans gêner personne
+            if (app.UpdatePending) _ = app.ShowUpdatedListsAsync(false);
             currentKey = key;
             UpdateRail();
             var type = PageOf(key);
@@ -262,12 +338,14 @@ namespace FluxTV.Views
 
         public void OpenMovie(Movie m, string group)
         {
+            navigations++;
             ContentFrame.Navigate(typeof(MovieDetailPage), new MovieArgs { Movie = m, Group = group });
             FocusContentSoon();
         }
 
         public void OpenSeries(Series s, string group)
         {
+            navigations++;
             ContentFrame.Navigate(typeof(SeriesDetailPage), new SeriesArgs { Series = s, Group = group });
             FocusContentSoon();
         }
@@ -469,7 +547,8 @@ namespace FluxTV.Views
             var now = DateTime.UtcNow;
             if (now < exitUntil) return false;
             exitUntil = now.AddSeconds(2);
-            ShowToast(Tr.T("Appuie encore sur Ⓑ pour quitter", "Press Ⓑ again to exit"));
+            // Message visible juste le temps où le second appui quitte
+            ShowToast(Tr.T("Appuie encore sur Ⓑ pour quitter", "Press Ⓑ again to exit"), 2);
             return true;
         }
 
@@ -480,7 +559,7 @@ namespace FluxTV.Views
         public void RecoverFocus()
         {
             if (introBlocking || FocusManager.GetFocusedElement() != null) return;
-            if (rateOpen) RateNowButton.Focus(FocusState.Keyboard);
+            if (rateOpen) RateLaterButton.Focus(FocusState.Keyboard);
             else if (player != null) player.Focus(FocusState.Programmatic);
             else if (!Tv.FocusControl(lastContentFocus)) (ContentFrame.Content as TvPage)?.FocusDefault();
         }
@@ -540,6 +619,10 @@ namespace FluxTV.Views
         {
             player?.SaveProgress();
             player?.FlushWatched();
+            // Page à rouvrir si le système ferme l'app pendant sa veille (relance : intro courte, même page)
+            if (setupMode || app.TestMode) return;
+            try { Windows.Storage.ApplicationData.Current.LocalSettings.Values[LastPageKey] = currentKey; }
+            catch (Exception) { }
         }
 
         // ───────────────────────────── Note de l'app ─────────────────────────────
@@ -553,20 +636,23 @@ namespace FluxTV.Views
         }
 
         /// <summary>
-        /// Carte « FluxTV te plaît ? » par-dessus la page : « Noter FluxTV » ouvre la fenêtre de note du
+        /// Carte « Que penses-tu de FluxTV ? » par-dessus la page : « Noter FluxTV » ouvre la fenêtre de note du
         /// Microsoft Store (la note se choisit là-bas, librement), « Non merci » ou Ⓑ referme. Montrée une fois.
+        /// Le focus est sur « Non merci » et les boutons ne répondent qu'après 700 ms : un appui sur Ⓐ resté en
+        /// tête depuis la vidéo ne note pas l'app par accident.
         /// </summary>
         void ShowRate()
         {
             Rating.MarkAsked();
             rateOpen = true;
+            rateReadyAt = DateTime.UtcNow.AddMilliseconds(700);
             focusBeforeRate = FocusManager.GetFocusedElement();
             SetRailOpen(false);
             RateHost.Visibility = Visibility.Visible;
             RateShow.Begin();
             Tv.Later(() =>
             {
-                if (rateOpen) RateNowButton.Focus(FocusState.Keyboard);
+                if (rateOpen) RateLaterButton.Focus(FocusState.Keyboard);
             });
         }
 
@@ -584,22 +670,46 @@ namespace FluxTV.Views
 
         async void OnRateNow(object sender, RoutedEventArgs e)
         {
+            if (DateTime.UtcNow < rateReadyAt) return;
             CloseRate();
             var message = Rating.MessageOf(await Rating.RateAsync(), false);
             if (message != null) app.Toast(message);
         }
 
-        void OnRateLater(object sender, RoutedEventArgs e) => CloseRate();
+        void OnRateLater(object sender, RoutedEventArgs e)
+        {
+            if (DateTime.UtcNow < rateReadyAt) return;
+            CloseRate();
+        }
 
         // ───────────────────────────── Messages ─────────────────────────────
 
-        void ShowToast(string text)
+        void ShowToast(string text) => ShowToast(text, null);
+
+        /// <summary>
+        /// Message bref, gardé le temps de le lire (2,6 s pour quelques mots, jusqu'à 7 s pour une phrase longue) et
+        /// annoncé par le Narrateur. <paramref name="seconds"/> : durée imposée.
+        /// </summary>
+        void ShowToast(string text, double? seconds)
         {
             ToastText.Text = text ?? "";
             ToastHide.Stop();
             ToastShow.Begin();
             toastTimer.Stop();
+            toastTimer.Interval = TimeSpan.FromSeconds(seconds ?? Math.Max(2.6, Math.Min(7, 1.6 + 0.055 * ToastText.Text.Length)));
             toastTimer.Start();
+            Announce(ToastText);
+        }
+
+        /// <summary>Zone « vivante » (AutomationProperties.LiveSetting) : son nouveau texte est lu par le Narrateur.</summary>
+        static void Announce(UIElement element)
+        {
+            try
+            {
+                var peer = FrameworkElementAutomationPeer.FromElement(element) ?? FrameworkElementAutomationPeer.CreatePeerForElement(element);
+                peer?.RaiseAutomationEvent(AutomationEvents.LiveRegionChanged);
+            }
+            catch (Exception) { }
         }
 
         // ───────────────────────────── Essais automatiques ─────────────────────────────
