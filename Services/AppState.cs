@@ -987,6 +987,20 @@ namespace FluxTV.Services
         }
 
         /// <summary>
+        /// Replay d'un programme (Xtream, chaîne avec archive) : il se lit comme un film et n'entre jamais dans
+        /// l'historique ni dans les reprises. False si ce programme ne peut pas être rejoué (voir Repository.CanReplay).
+        /// </summary>
+        public bool PlayReplay(LiveChannel ch, Programme p)
+        {
+            var repo = Repo;
+            if (repo == null || ch == null || p == null || !repo.CanReplay(ch, p)) return false;
+            var item = repo.ReplayItem(ch, p);
+            if (item == null) return false;
+            PlayRequested?.Invoke(new PlayerRequest { Item = item });
+            return true;
+        }
+
+        /// <summary>
         /// Reprise depuis l'accueil (historique, favoris, épisode suivant). Le lecteur s'ouvre tout de suite ;
         /// un deuxième appui sur la même carte juste après est ignoré.
         /// </summary>
