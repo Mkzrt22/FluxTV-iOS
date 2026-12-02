@@ -35,7 +35,8 @@ dans le dépôt **privé Mkzrt22/FluxTV-Android** (depuis le 1er décembre 2026)
 (`site/`) et les outils de publication : lis son `CLAUDE.md`. Les secrets (clé de signature, compte perso) n'y
 sont pas : le propriétaire les garde à part. En bref :
 - version **8.3.0** (versionCode 46) ; APK publics `pages:fluxtv.apk` (≈ 3 Mo) et `pages:fluxtv-home.apk` ;
-  installation par l'appli Downloader avec l'adresse courte `mkzrt22.github.io/apk` ;
+  installation par l'appli Downloader avec le **code 1373510** (raccourci AFTVnews créé le 2 décembre 2026,
+  vers `mkzrt22.github.io/apk`) ou l'adresse courte `mkzrt22.github.io/apk` ;
 - mise à jour automatique : `pages:maj/update-publique.json` (`versionCode`, `versionName`, `apkUrl`,
   `sha256`, `notes`, `notes_en`, `force`) — à mettre à jour à chaque nouvel APK (empreinte SHA-256 exacte) ;
 - **FluxTV Home** remplace l'écran d'accueil de la box : télé en fond sans le son, films/séries, « Continuer à
