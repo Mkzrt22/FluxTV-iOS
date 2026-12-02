@@ -31,6 +31,10 @@ Dans l'ordre, chaque point prend quelques minutes :
   mauvais : la réponse est publique.
 - [ ] **Bande-annonce Xbox** : en ligne ? Elle démarre toute seule en haut de la fiche sur la console
   (fichiers et titres dans le guide, section 4 bis).
+- [ ] **Adresses de la fiche** (dans la même soumission que les nouvelles langues) : Propriétés ›
+  URL de la politique de confidentialité `https://getfluxtv.com/confidentialite/` ; Site web
+  `https://getfluxtv.com/?s=store` (compté sur la page de stats, rubrique « Microsoft Store ») ; support
+  `https://getfluxtv.com/assistance/`. Les anciennes adresses redirigent : rien ne presse, mais autant le faire.
 - [ ] **Usage** : Insights › Usage. C'est là qu'on voit combien de gens se servent vraiment de l'app.
   « First time launches from Store » (20) ne compte que ceux qui ont cliqué sur « Lancer » dans le
   Store juste après l'installation.
@@ -52,12 +56,12 @@ Dans l'ordre, chaque point prend quelques minutes :
 
   | Où | Lien |
   |---|---|
-  | Bio TikTok | `https://mkzrt22.github.io/FluxTV-iOS/?s=tiktok` |
-  | Bio Instagram | `https://mkzrt22.github.io/FluxTV-iOS/?s=instagram` |
-  | Description YouTube (vers le site) | `https://mkzrt22.github.io/FluxTV-iOS/?s=youtube` |
+  | Bio TikTok | `https://getfluxtv.com/?s=tiktok` |
+  | Bio Instagram | `https://getfluxtv.com/?s=instagram` |
+  | Description YouTube (vers le site) | `https://getfluxtv.com/?s=youtube` |
   | Description YouTube (vidéo Xbox, droit au Store) | `https://apps.microsoft.com/detail/9P4NX39QHPW1?cid=youtube` |
-  | Reddit | `https://mkzrt22.github.io/FluxTV-iOS/?s=reddit` |
-  | AlternativeTo, forums | `https://mkzrt22.github.io/FluxTV-iOS/?s=forum` |
+  | Reddit | `https://getfluxtv.com/?s=reddit` |
+  | AlternativeTo, forums | `https://getfluxtv.com/?s=forum` |
 
   Les `?s=` s'affichent sur la page de stats (rubrique Visites) ; les `?cid=` dans l'Espace partenaires.
 
@@ -67,10 +71,12 @@ Dans l'ordre, chaque point prend quelques minutes :
   anglais, dans le plan du site.
 - [x] **Titre principal de l'accueil** : « FluxTV Lecteur IPTV » (« FluxTV IPTV Player » en anglais)
   au lieu de « FluxTV » seul. Rien ne change à l'écran.
-- [ ] **Search Console** :
-  1. Sitemaps › ajouter `sitemap.xml` (s'il n'y est pas déjà) › Envoyer.
+- [ ] **Search Console** (le site est passé sur `getfluxtv.com` le 2 décembre 2026) :
+  1. Ajouter une propriété › **Domaine** › `getfluxtv.com` › Google donne un enregistrement TXT à créer
+     chez IONOS (DNS de `getfluxtv.com`) › Valider. Garde l'ancienne propriété : elle montre la bascule.
+     Sitemaps › `https://getfluxtv.com/sitemap.xml` › Envoyer.
   2. Inspection de l'URL › coller chacune de ces adresses › **Demander une indexation** :
-     `…/FluxTV-iOS/xbox/`, `…/pc/`, `…/android/`, `…/iphone/`, et les mêmes sous `…/en/`.
+     `https://getfluxtv.com/xbox/`, `…/pc/`, `…/android/`, `…/iphone/`, et les mêmes sous `…/en/`.
   3. Dans un mois : Performances › Requêtes. Les mots en position 8 à 20 sont ceux à travailler.
 - [ ] **Bing Webmaster Tools** (bing.com/webmasters) › « Importer depuis Google Search Console » :
   un clic, rien à vérifier en plus. Bing alimente aussi DuckDuckGo et Copilot.
@@ -95,7 +101,7 @@ Dans l'ordre, chaque point prend quelques minutes :
 
   FluxTV is a player only: it does not provide any channels, content or subscriptions.
   ```
-- **Website** : `https://mkzrt22.github.io/FluxTV-iOS/en/?s=forum`
+- **Website** : `https://getfluxtv.com/en/?s=forum`
 - **License** : Free · **Platforms** : Xbox, Windows, Android, Android TV, Fire TV, iPhone, iPad, Apple TV
 - **Alternative to** : TiviMate, IPTV Smarters Pro, MyIPTV Player, GSE Smart IPTV
 - **Tags** : iptv, iptv-player, m3u-player, xtream, live-tv, epg
@@ -106,7 +112,7 @@ Dans l'ordre, chaque point prend quelques minutes :
 I had the same problem, so I built a free player for this: FluxTV Player (Microsoft Store, works on Xbox Series X|S, Xbox One and Windows). You add your own Xtream account or M3U playlist; on Xbox you can send it from your phone with a QR code instead of typing it with the controller. Live TV with EPG, movies and series with resume, no ads, no account.
 
 It's a player only, it doesn't come with any channels. I'm the developer, happy to take feedback.
-https://mkzrt22.github.io/FluxTV-iOS/en/xbox/?s=reddit
+https://getfluxtv.com/en/xbox/?s=reddit
 ```
 
 Toujours dire que tu es le développeur : c'est exigé presque partout, et ça passe beaucoup mieux.
@@ -117,7 +123,7 @@ Toujours dire que tu es le développeur : c'est exigé presque partout, et ça p
 Je me suis fait un lecteur pour ça, gratuit et sans pub : FluxTV Player sur le Microsoft Store (Xbox Series, Xbox One et PC). Tu ajoutes ton compte Xtream ou ta playlist M3U ; sur Xbox, tu peux l'envoyer depuis ton téléphone avec un QR code au lieu de tout taper à la manette. Direct avec guide TV, films et séries avec reprise.
 
 C'est uniquement un lecteur, il ne fournit aucune chaîne. Je suis le développeur, tous les retours m'intéressent.
-https://mkzrt22.github.io/FluxTV-iOS/xbox/?s=forum
+https://getfluxtv.com/xbox/?s=forum
 ```
 
 ## 4. Vidéo (YouTube, TikTok, Instagram)
@@ -147,6 +153,5 @@ en commentaire sous les vidéos IPTV.
 - **App Store et Google Play** : chaque store ajoute une recherche intégrée, comme celle qui apporte
   les 312 installations par mois sur Xbox. L'installation par Sideloadly (ordinateur, réinstallation
   tous les 7 jours) fait perdre la plupart des curieux.
-- **Nom de domaine à toi** (environ 10 € par an) au lieu de `mkzrt22.github.io/FluxTV-iOS/` : plus
-  facile à retenir et à partager. GitHub redirige les anciennes adresses ; vérifier avant que l'app
-  Android suit la redirection pour ses mises à jour.
+- [x] **Nom de domaine** : le site est sur `https://getfluxtv.com` depuis le 2 décembre 2026
+  (`.fr`, `.info` et `.store` redirigent vers lui ; l'app Android suit la redirection pour ses mises à jour).
