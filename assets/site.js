@@ -331,7 +331,7 @@
 
   /* Partager : feuille de partage du téléphone, sinon le lien est copié */
   const PARTAGE = { title: 'FluxTV', text: T('FluxTV, un lecteur IPTV gratuit pour Xbox, PC, Android TV et iPhone', 'FluxTV, a free IPTV player for Xbox, PC, Android TV and iPhone'),
-    url: T('https://mkzrt22.github.io/FluxTV-iOS/?s=partage', 'https://mkzrt22.github.io/FluxTV-iOS/en/?s=partage') };
+    url: T('https://getfluxtv.com/?s=partage', 'https://getfluxtv.com/en/?s=partage') };
   $$('[data-partage]').forEach((b) => b.addEventListener('click', async (ev) => {
     ev.preventDefault();
     if (navigator.share) { try { await navigator.share(PARTAGE); } catch (e) { /* partage annulé */ } return; }

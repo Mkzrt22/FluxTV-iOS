@@ -3,19 +3,19 @@
   "short_name": "FluxTV",
   "lang": "fr",
   "description": "Lecteur IPTV gratuit pour Xbox, PC, Android TV, Fire TV, iPhone et Apple TV.",
-  "start_url": "/FluxTV-iOS/",
-  "scope": "/FluxTV-iOS/",
+  "start_url": "/",
+  "scope": "/",
   "display": "browser",
   "background_color": "#080818",
   "theme_color": "#080818",
   "icons": [
     {
-      "src": "/FluxTV-iOS/assets/img/icone-192.png",
+      "src": "/assets/img/icone-192.png",
       "sizes": "192x192",
       "type": "image/png"
     },
     {
-      "src": "/FluxTV-iOS/assets/img/icone-512.png",
+      "src": "/assets/img/icone-512.png",
       "sizes": "512x512",
       "type": "image/png"
     }
