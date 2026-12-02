@@ -33,7 +33,7 @@
 <link rel="apple-touch-icon" href="assets/img/icone-180.png">
 <link rel="manifest" href="/FluxTV-iOS/site.webmanifest">
 <link rel="preload" href="assets/fonts/Sora-Bold.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="assets/site.css?v=20261201">
+<link rel="stylesheet" href="assets/site.css?v=20261202">
 <!-- L'intro cache le contenu le temps de l'animer ; sans le script (réseau, bloqueur), tout s'affiche quand même -->
 <script>document.documentElement.classList.add('js');setTimeout(function(){if(!window.fluxIntro)document.documentElement.classList.remove('js')},3500);</script>
 </head>
@@ -61,8 +61,8 @@
               <li><a href="#ecrans">Découvrir l'app</a></li>
               <li><a href="#fonctions">Fonctions</a></li>
               <li><a href="#telecharger">Télécharger <small>toutes les plateformes</small></a></li>
-              <li class="sub"><a href="https://apps.microsoft.com/detail/9P4NX39QHPW1" rel="noopener" data-compte="xbox">Xbox <small>Microsoft Store</small></a></li>
-              <li class="sub"><a href="https://apps.microsoft.com/detail/9P4NX39QHPW1" rel="noopener" data-compte="windows">PC Windows <small>Microsoft Store</small></a></li>
+              <li class="sub"><a href="https://apps.microsoft.com/detail/9P4NX39QHPW1?cid=site-fr" rel="noopener" data-compte="xbox">Xbox <small>Microsoft Store</small></a></li>
+              <li class="sub"><a href="https://apps.microsoft.com/detail/9P4NX39QHPW1?cid=site-fr" rel="noopener" data-compte="windows">PC Windows <small>Microsoft Store</small></a></li>
               <li class="sub"><a href="fluxtv.apk" download data-compte="android">Android TV · Fire TV <small>APK 8.3.0</small></a></li>
               <li class="sub"><a href="fluxtv.ipa" download data-compte="iphone">iPhone · iPad <small>IPA 1.2</small></a></li>
               <li class="sub"><a href="fluxtv-appletv.ipa" download data-compte="appletv">Apple TV <small>IPA 1.2</small></a></li>
@@ -88,7 +88,7 @@
               <li class="sub"><a href="https://ko-fi.com/fluxtv" target="_blank" rel="noopener" data-compte="don-kofi">Ko-fi <small>carte ou PayPal</small></a></li>
               <li class="sub"><a href="https://mkzrt22.github.io/soutenir#crypto">Crypto <small>Ethereum, Solana</small></a></li>
               <li><a href="#telecharger" data-partage>Partager FluxTV</a></li>
-              <li><a href="https://apps.microsoft.com/detail/9P4NX39QHPW1" rel="noopener">Noter l'app <small>Microsoft Store</small></a></li>
+              <li><a href="https://apps.microsoft.com/detail/9P4NX39QHPW1?cid=site-fr" rel="noopener">Noter l'app <small>Microsoft Store</small></a></li>
             </ul>
           </section>
         </div>
@@ -120,8 +120,8 @@
       </svg>
       <span class="glare"></span>
     </div>
-    <h1 class="word" id="word" aria-label="FluxTV"><span>F</span><span>l</span><span>u</span><span>x</span><span>T</span><span>V</span></h1>
-    <p class="tag" id="tag">Lecteur IPTV</p>
+    <!-- Titre principal : le nom et « Lecteur IPTV », pour les moteurs de recherche comme pour les lecteurs d'écran -->
+    <h1 class="hero-titre" aria-label="FluxTV, lecteur IPTV"><span class="word" id="word"><span>F</span><span>l</span><span>u</span><span>x</span><span>T</span><span>V</span></span> <span class="tag" id="tag">Lecteur IPTV</span></h1>
     <p class="hero-lead reveal">Tes chaînes méritent <em>un vrai lecteur</em>.</p>
     <p class="hero-sub reveal">Direct, guide des programmes, films et séries avec reprise à la minute.
       Tout se pilote à la manette ou à la télécommande, depuis le canapé.</p>
@@ -256,7 +256,7 @@
         </div>
         <h3>Xbox</h3>
         <p>Xbox Series X|S et Xbox One. L'app s'appelle <b>FluxTV Player</b> sur le Microsoft Store.</p>
-        <a class="btn btn-store" href="https://apps.microsoft.com/detail/9P4NX39QHPW1" rel="noopener" data-compte="xbox">Obtenir sur le Microsoft Store</a>
+        <a class="btn btn-store" href="https://apps.microsoft.com/detail/9P4NX39QHPW1?cid=site-fr" rel="noopener" data-compte="xbox">Obtenir sur le Microsoft Store</a>
         <p class="small">Mises à jour automatiques par le Store.</p>
         <a class="plat-guide" href="xbox/">Tout savoir sur FluxTV pour Xbox</a>
       </article>
@@ -268,7 +268,7 @@
         </div>
         <h3>PC Windows</h3>
         <p>Windows 10 et 11. La même app que sur Xbox, à la souris, au clavier ou à la manette.</p>
-        <a class="btn btn-store" href="https://apps.microsoft.com/detail/9P4NX39QHPW1" rel="noopener" data-compte="windows">Obtenir sur le Microsoft Store</a>
+        <a class="btn btn-store" href="https://apps.microsoft.com/detail/9P4NX39QHPW1?cid=site-fr" rel="noopener" data-compte="windows">Obtenir sur le Microsoft Store</a>
         <p class="small">Signée par Microsoft, sans avertissement de sécurité.</p>
         <a class="plat-guide" href="pc/">Tout savoir sur FluxTV pour PC</a>
       </article>
@@ -380,7 +380,7 @@
       <a class="btn" href="https://mkzrt22.github.io/soutenir" target="_blank" rel="noopener" data-compte="soutien"><svg viewBox="0 0 24 24" aria-hidden="true" style="fill:currentColor;stroke:none"><path d="M12 21.2l-1.3-1.2C5.6 15.4 2.3 12.4 2.3 8.6 2.3 5.6 4.6 3.3 7.6 3.3c1.7 0 3.3.8 4.4 2 1.1-1.2 2.7-2 4.4-2 3 0 5.3 2.3 5.3 5.3 0 3.8-3.3 6.8-8.4 11.4L12 21.2z"/></svg><span>Soutenir FluxTV</span></a>
       <p class="small">Don libre, sans compte. Il ne débloque rien : FluxTV reste entièrement gratuit pour tout le monde.</p>
     </div>
-    <p class="support-free">Pas de budget ? <a href="#telecharger" data-partage>Partage FluxTV</a> ou <a href="https://apps.microsoft.com/detail/9P4NX39QHPW1" rel="noopener">laisse une note sur le Microsoft Store</a> : ça aide tout autant.</p>
+    <p class="support-free">Pas de budget ? <a href="#telecharger" data-partage>Partage FluxTV</a> ou <a href="https://apps.microsoft.com/detail/9P4NX39QHPW1?cid=site-fr" rel="noopener">laisse une note sur le Microsoft Store</a> : ça aide tout autant.</p>
   </div>
 </section>
 

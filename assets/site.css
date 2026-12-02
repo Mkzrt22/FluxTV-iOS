@@ -218,6 +218,9 @@ html:not(.js) #spW1, html:not(.js) #spW2 { stroke-dashoffset: 0; }
 .word.in span:nth-child(4) { animation-delay: 225ms; } .word.in span:nth-child(5) { animation-delay: 300ms; } .word.in span:nth-child(6) { animation-delay: 375ms; }
 .js .word span { opacity: 0; transform: translateY(-.45em) rotateX(80deg); }
 @keyframes letter { to { opacity: 1; transform: none; } }
+/* Titre principal de l'accueil : le nom animé et la mention « Lecteur IPTV », l'un sous l'autre */
+.hero-titre { display: flex; flex-direction: column; align-items: center; letter-spacing: normal; }
+.hero-titre .tag { display: block; }
 .tag { margin-top: 14px; font: 700 15px Manrope; text-transform: uppercase; color: var(--accent-bright); letter-spacing: .32em;
   transition: letter-spacing 1.1s var(--ease), opacity 1.1s var(--ease); }
 .js .tag { opacity: 0; letter-spacing: 1.2em; }
