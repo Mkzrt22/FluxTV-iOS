@@ -30,8 +30,10 @@ Dépôt GitHub principal : **Mkzrt22/FluxTV-iOS** (public). Branches :
 Autres dépôts : **Mkzrt22/mkzrt22.github.io** = adresses courtes (`/apk`, `/tiktok`, `/support`, `/soutenir`,
 `/qr`…, statistiques par réseau `?s=…`, `soutenir/dons.json` = moyens de don affichés en QR par l'app Android).
 
-**Android (Android TV, Google TV, Fire TV, téléphones et tablettes 7.1+) et FluxTV Home** : le code source
-n'est PAS dans les dépôts GitHub accessibles (il est chez le propriétaire). Ce qu'on sait :
+**Android (Android TV, Google TV, Fire TV, téléphones et tablettes 7.1+) et FluxTV Home** : le code source est
+dans le dépôt **privé Mkzrt22/FluxTV-Android** (depuis le 1er décembre 2026), avec les **sources du site**
+(`site/`) et les outils de publication : lis son `CLAUDE.md`. Les secrets (clé de signature, compte perso) n'y
+sont pas : le propriétaire les garde à part. En bref :
 - version **8.3.0** (versionCode 46) ; APK publics `pages:fluxtv.apk` (≈ 3 Mo) et `pages:fluxtv-home.apk` ;
   installation par l'appli Downloader avec l'adresse courte `mkzrt22.github.io/apk` ;
 - mise à jour automatique : `pages:maj/update-publique.json` (`versionCode`, `versionName`, `apkUrl`,
@@ -41,15 +43,19 @@ n'est PAS dans les dépôts GitHub accessibles (il est chez le propriétaire). C
   un **Assistant FluxTV Home** (Fire TV, Google TV) pour l'installer ;
 - particularités Android : téléchargement de films/épisodes hors ligne, compte intégré possible dans une APK
   privée, QR codes de dons ; « bientôt sur Google Play ».
-Si on te demande de travailler sur Android : demande au propriétaire de mettre le code sur GitHub (dépôt
-privé de préférence) et de l'ajouter à la session.
+Si on te demande de travailler sur Android ou sur le site : demande au propriétaire d'ajouter
+Mkzrt22/FluxTV-Android à la session.
 
 **PC Windows** : c'est la même app que Xbox (famille `Windows.Universal`), au clavier/souris/manette, publiée
 sur le Microsoft Store (« Signée par Microsoft »).
 
 ## Site internet (branche `pages`, https://mkzrt22.github.io/FluxTV-iOS/)
+Sources : `site/` du dépôt Mkzrt22/FluxTV-Android (`site/construire-site.sh` reconstruit `pages`) ; une page
+changée directement sur `pages` doit y être reportée, sinon la construction suivante l'efface.
 Pages : accueil (FR) et `en/`, `assistance/` + `en/help/`, `confidentialite/` + `en/privacy/`,
-`mentions-legales/` + `en/legal/`, `stats/` (compteur Abacus `abacus.jasoncameron.dev`), `maj/`. Contenu :
+`mentions-legales/` + `en/legal/`, une page par appareil pour Google (`xbox/`, `pc/`, `android/`, `iphone/` +
+`en/…`, depuis le 2 décembre 2026), `stats/` (compteur Abacus `abacus.jasoncameron.dev` ; total = somme des
+plateformes), `maj/`. Contenu :
 téléchargements par plateforme (Xbox et PC : Microsoft Store ; Android : APK 8.3.0 ; iPhone/iPad/Apple TV :
 IPA 1.2 avec Sideloadly en attendant l'App Store), FluxTV Home, FAQ, dons (Ko-fi, Ethereum, Solana), réseaux
 (TikTok, Instagram, YouTube). Toujours FR + EN. Les politiques de confidentialité des stores pointent ici :
@@ -76,7 +82,15 @@ Tout est détaillé dans `CLAUDE.md` et `Documentation/Audit-Xbox-1.4.md` de la 
 - Vérification sans Windows : `bash Outils/verification/verifier.sh` ; tests : `cd Tests && dotnet run -c Release`.
 - Audit de la 1.4 puis 4 lots faits en décembre 2026 (fiabilité, visuel, confort, guide TV + replay + contrôle
   parental + démo enrichie). Restes possibles : plusieurs sources, User-Agent des flux non HLS, moteur de
-  secours, contraste élevé, essai sur console Retail avant soumission, « Nouveautés 1.5 ».
+  secours, contraste élevé.
+- **1.5 soumise au Store le 2 décembre 2026** par le propriétaire (paquet CI du 1er décembre, avec symboles).
+  Une fois en ligne : essai « Depuis mon téléphone » sur sa console, et relire la page Health de Partner Center
+  vers mi-décembre (les plantages auront enfin un nom).
+- Chiffres Partner Center (30 jours au 1er décembre 2026) : 170 appareils actifs par mois (en hausse), 779 séances
+  de 44 min en moyenne ; **Brésil 1er pays (20 %)**, puis France, États-Unis, Royaume-Uni, Italie, Canada,
+  Croatie ; environ 1 nouveau sur 6 revient la semaine suivante ; 13 plantages et 28 blocages, tous
+  « Uncategorized » (paquets sans symboles avant la 1.5). « First time launches from Store » ne compte que les
+  ouvertures par le bouton « Ouvrir » du Store : chiffre bas normal. Idée en attente : traduire l'app en portugais.
 
 ## Clés et secrets (JAMAIS dans le dépôt : il est public)
 - Xbox : certificat de signature dans les secrets GitHub `XBOX_PFX_BASE64` / `XBOX_PFX_PASSWORD` (le fichier
