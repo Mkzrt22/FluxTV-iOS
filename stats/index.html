@@ -34,7 +34,8 @@
     <h2>Téléchargements</h2>
     <div class="big"><b id="total">—</b><span class="small">toutes plateformes confondues</span></div>
     <ul class="stats" id="liste">
-      <li data-k="android"><i></i><span>Android<small>TV, Fire TV, téléphones (APK)</small></span><b>—</b></li>
+      <li data-k="android"><i></i><span>Android<small>TV, Fire TV, téléphones (bouton APK du site)</small></span><b>—</b></li>
+      <li data-k="downloader"><i></i><span>Android par Downloader<small>code 1373510 ou adresse mkzrt22.github.io/apk, depuis le 2 décembre 2026</small></span><b>—</b></li>
       <li data-k="iphone"><i></i><span>iPhone · iPad<small>IPA</small></span><b>—</b></li>
       <li data-k="appletv"><i></i><span>Apple TV<small>IPA</small></span><b>—</b></li>
       <li data-k="xbox"><i></i><span>Xbox<small>clics vers le Microsoft Store</small></span><b>—</b></li>
@@ -44,7 +45,7 @@
       <li data-k="don-kofi"><i></i><span>Dons : Ko-fi<small>clics sur la page de dons</small></span><b>—</b></li>
       <li data-k="don-crypto"><i></i><span>Dons : crypto<small>adresse copiée sur la page de dons</small></span><b>—</b></li>
     </ul>
-    <p class="small" style="margin-top:22px">Clics sur les boutons de téléchargement du site, une fois par navigateur. Les installations faites directement depuis le Microsoft Store ou par Downloader (adresse saisie à la main) ne passent pas par ces boutons.</p>
+    <p class="small" style="margin-top:22px">Clics sur les boutons de téléchargement du site, une fois par navigateur, et installations par Downloader (code 1373510 ou adresse mkzrt22.github.io/apk), une fois par appareil, comptées depuis le 2 décembre 2026. Les installations faites directement depuis le Microsoft Store ne passent pas par le site.</p>
 
     <h2 class="second">Visites</h2>
     <div class="big"><b id="visites">—</b><span class="small">visites du site</span></div>
@@ -77,7 +78,8 @@
   const API = 'https://abacus.jasoncameron.dev', NS = 'fluxtv-mkzrt22';
   // Le total est la somme de ces plateformes, comme sur l'accueil : le compteur \u00ab total \u00bb du service,
   // envoy\u00e9 \u00e0 part, a d\u00e9j\u00e0 rat\u00e9 un clic (76 affich\u00e9 pour 77 t\u00e9l\u00e9chargements).
-  const PLATEFORMES = ['android', 'iphone', 'appletv', 'xbox', 'windows'];
+  // « downloader » : installations par le code Downloader, comptées par la page mkzrt22.github.io/apk.
+  const PLATEFORMES = ['android', 'downloader', 'iphone', 'appletv', 'xbox', 'windows'];
   const nf = new Intl.NumberFormat('fr-FR'), fmt = { format: (v) => nf.format(v).replace(/\u202f/g, '\u00a0') };
   // Clé absente (jamais visitée) : 0
   const get = (k) => fetch(`${API}/get/${NS}/${k}`).then((r) => r.json()).then((d) => (typeof d.value === 'number' && d.value >= 0 ? d.value : 0)).catch(() => null);

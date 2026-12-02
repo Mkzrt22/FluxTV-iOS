@@ -250,7 +250,9 @@
   // Sans pastille de compteur dans la page, aucune connexion n'est ouverte : les clics restent comptés.
   const Compteur = (() => {
     const API = 'https://abacus.jasoncameron.dev', NS = 'fluxtv-mkzrt22';
-    const PLATEFORMES = ['android', 'iphone', 'appletv', 'xbox', 'windows']; // celles du total (comme la page de stats)
+    // Celles du total (comme la page de stats) ; « downloader » = installations par le code Downloader,
+    // comptées par la page mkzrt22.github.io/apk (aucun bouton du site ne l'utilise).
+    const PLATEFORMES = ['android', 'downloader', 'iphone', 'appletv', 'xbox', 'windows'];
     const blocs = $$('[data-compteur]');
     const fmt = new Intl.NumberFormat(T('fr-FR', 'en-US'));
     let shown = -1, target = 0, es = null, poll = 0, anim = 0;
