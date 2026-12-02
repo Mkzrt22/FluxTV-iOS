@@ -50,7 +50,7 @@ Mkzrt22/FluxTV-Android à la session.
 **PC Windows** : c'est la même app que Xbox (famille `Windows.Universal`), au clavier/souris/manette, publiée
 sur le Microsoft Store (« Signée par Microsoft »).
 
-## Site internet (branche `pages`, https://mkzrt22.github.io/FluxTV-iOS/)
+## Site internet (branche `pages`, **https://getfluxtv.com/** depuis le 2 décembre 2026)
 Sources : `site/` du dépôt Mkzrt22/FluxTV-Android (`site/construire-site.sh` reconstruit `pages`) ; une page
 changée directement sur `pages` doit y être reportée, sinon la construction suivante l'efface.
 Pages : accueil (FR) et `en/`, `assistance/` + `en/help/`, `confidentialite/` + `en/privacy/`,
@@ -61,6 +61,17 @@ téléchargements par plateforme (Xbox et PC : Microsoft Store ; Android : APK 8
 IPA 1.2 avec Sideloadly en attendant l'App Store), FluxTV Home, FAQ, dons (Ko-fi, Ethereum, Solana), réseaux
 (TikTok, Instagram, YouTube). Toujours FR + EN. Les politiques de confidentialité des stores pointent ici :
 les garder à jour quand une app change ce qu'elle contacte.
+- **Domaines** (IONOS, renouvellement automatique, échéance 01/12/2027) : `getfluxtv.com` = le site (fichier
+  `CNAME` de `pages`, 4 enregistrements A vers GitHub Pages, `www` en CNAME vers `mkzrt22.github.io`, MX Google
+  à ne pas toucher) ; `getfluxtv.fr`, `.info`, `.store` redirigent vers `https://getfluxtv.com` (protection de
+  la marque seulement). L'ancienne adresse `mkzrt22.github.io/FluxTV-iOS/…` redirige toute seule vers la même
+  page ; les APK gardent `mkzrt22.github.io/FluxTV-iOS/maj` pour leurs mises à jour (l'app suit la
+  redirection) ; les adresses courtes `mkzrt22.github.io/apk`, `/soutenir`, `/support` ne changent pas.
+  Dans les pages : jamais de chemin `/FluxTV-iOS/…` (le site est à la racine du domaine).
+- **Mesure** : chaque lien du site vers le Microsoft Store porte `?cid=` (`site-fr`, `site-en`, `site-xbox-fr`,
+  `site-xbox-en`, `site-pc-fr`, `site-pc-en`) → Partner Center › Acquisitions, par ID de campagne. Plan pour
+  plus d'installations et fiches Store en espagnol, portugais, italien, allemand : dossier `Croissance/` de la
+  branche `claude/clever-galileo-jph900`.
 
 ## iPhone, iPad, Apple TV (branche `main`)
 - Swift / SwiftUI, une seule app pour iOS et tvOS ; lecteur **VLC** (VLCKit) : MPEG-TS, HLS, MKV/AVI/MP4,
