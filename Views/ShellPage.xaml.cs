@@ -833,8 +833,12 @@ namespace FluxTV.Views
                     // genre de fichier des fournisseurs que le lecteur de la Xbox refusait. Image confiée au décodeur du
                     // système, comme sur la console ; son et sous-titres lus par FFmpeg (formats affichés par « options »)
                     PlayerView.SystemDecoderForTest = true;
-                    app.Play(new Movie("test:sintel-mkv", null, "Sintel", null, null, null, "mkv", Demo.VodCategory.Id, 2010,
-                                       "https://download.blender.org/durian/movies/Sintel.2010.1080p.mkv"), Demo.VodCategory.Name, true);
+                    var sintel = new Movie("test:sintel-mkv", null, "Sintel", null, null, null, "mkv", Demo.VodCategory.Id, 2010,
+                                           "https://download.blender.org/durian/movies/Sintel.2010.1080p.mkv");
+                    // Reprise à 2 min 30, comme depuis « Continuer à regarder » : la reprise est vérifiée aussi, et l'image
+                    // est claire à ce moment-là (le film commence dans le noir)
+                    app.Library.SavePosition(sintel.Ref(Demo.VodCategory.Name), 150, 888);
+                    app.Play(sintel, Demo.VodCategory.Name);
                     await Task.Delay(9000);
                     player?.ShowForTest(screen == "play-mkv-options" ? "options" : "controls");
                     break;
