@@ -105,6 +105,12 @@
     <PackageReference Include="Win2D.uwp">
       <Version>1.26.0</Version>
     </PackageReference>
+    <!-- Films et épisodes : FFmpeg (version UWP, LGPL) lit ce que le lecteur de la Xbox refuse (MKV, son DTS, TrueHD,
+         AC3…), l'image restant décodée par la console ; les fichiers de la bibliothèque et de FFmpeg sont copiés dans le
+         paquet. Paquet « .UWP » : celui que ses auteurs indiquent pour la Xbox. -->
+    <PackageReference Include="FFmpegInteropX.UWP">
+      <Version>2.1.0.81200</Version>
+    </PackageReference>
   </ItemGroup>
   <PropertyGroup Condition=" '$(VisualStudioVersion)' == '' or '$(VisualStudioVersion)' &lt; '14.0' ">
     <VisualStudioVersion>14.0</VisualStudioVersion>

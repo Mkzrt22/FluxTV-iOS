@@ -821,6 +821,12 @@ namespace FluxTV.Views
                     await Task.Delay(6000);
                     player?.ShowForTest(screen == "play-options" ? "options" : "controls");
                     break;
+                case "play-file":
+                    // Film de la démo en fichier (pas en HLS) : lu par FFmpeg, comme les films et épisodes des fournisseurs
+                    app.Play(Demo.Movies[0], Demo.VodCategory.Name, true);
+                    await Task.Delay(8000);
+                    player?.ShowForTest("controls");
+                    break;
                 case "row":
                     if (ContentFrame.Content is HomePage home) home.FocusFirstRow();
                     break;

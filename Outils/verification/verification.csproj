@@ -33,5 +33,6 @@
     <Reference Include="System.IO.Compression" />
     <Reference Include="System.Numerics" />
     <Reference Include="Microsoft.Graphics.Canvas"><HintPath>.cache/win2d/lib/uap10.0/Microsoft.Graphics.Canvas.winmd</HintPath></Reference>
+    <Reference Include="FFmpegInteropX"><HintPath>.cache/ffmpeg/lib/uap10/FFmpegInteropX.winmd</HintPath></Reference>
   </ItemGroup>
 </Project>

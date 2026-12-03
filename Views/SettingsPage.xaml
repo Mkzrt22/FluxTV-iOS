@@ -371,6 +371,9 @@
                         <TextBlock x:Name="StreamCredits" Style="{StaticResource SettingText}" />
                         <TextBlock Style="{StaticResource SettingText}"
                                    Text="{ui:T Fr='Polices Sora et Manrope&#160;: SIL Open Font License 1.1. Animation de lancement dessinée avec Win2D&#160;(licence&#160;MIT).', En='Sora and Manrope fonts: SIL Open Font License 1.1. Launch animation drawn with Win2D&#160;(MIT&#160;license).'}" />
+                        <!-- Moteur des films et épisodes (licence LGPL : FFmpeg en bibliothèques séparées, remplaçables) -->
+                        <TextBlock Style="{StaticResource SettingText}"
+                                   Text="{ui:T Fr='Films et épisodes lus avec FFmpeg (ffmpeg.org, licence LGPL&#160;2.1 ou ultérieure, en bibliothèques séparées) et FFmpegInteropX (licence Apache&#160;2.0), avec zlib, bzip2, liblzma, libxml2, libiconv, dav1d et OpenSSL sous leurs licences.', En='Movies and episodes played with FFmpeg (ffmpeg.org, LGPL&#160;2.1 or later, as separate libraries) and FFmpegInteropX (Apache&#160;2.0 license), with zlib, bzip2, liblzma, libxml2, libiconv, dav1d and OpenSSL under their own licenses.'}" />
                     </StackPanel>
                 </StackPanel>
             </Border>
