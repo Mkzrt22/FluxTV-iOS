@@ -12,7 +12,7 @@ parallèle : respecte toujours la liste de fichiers qu'on te confie et ne touche
   français et en anglais. **Il ne fournit aucun contenu.** Même produit sur Android, iPhone/Apple TV
   (branche `main` du même dépôt : n'y touche pas) et site (branche `pages`).
 - App UWP, C# 9 / XAML, .NET Native, Windows 10 1809 (17763) minimum, x64. Identité Store
-  `Kevin22.FluxTVPlayer`, éditeur `CN=05FD659D-6D1F-4B5B-ADB5-C9C3AED73597`. Version **1.5.0.0**
+  `Kevin22.FluxTVPlayer`, éditeur `CN=05FD659D-6D1F-4B5B-ADB5-C9C3AED73597`. Version **1.5.1.0**
   (`Package.appxmanifest` + `Core/Version.cs`).
 - Design : nuit profonde, indigo/violet, polices Sora (titres) et Manrope (texte), anneau de focus blanc,
   thème Or optionnel (Pack Soutien, achat intégré).
@@ -76,13 +76,16 @@ captures de `ci-xbox` (`git fetch origin ci-xbox && git archive origin/ci-xbox |
   (« Xbox 1.5 - lot N : … »).
 
 ## Où en est le travail (décembre 2026)
-Audit de la 1.4 puis 4 lots, tous envoyés et validés par la CI :
+Audit de la 1.4 puis 5 lots, tous envoyés et validés par la CI :
 1. Fiabilité (données jamais perdues, zapping propre, reconnexions, parcours sans piège, sécurité).
 2. Visuel (lisible à 3 m, menu, aides manette, contrastes, zone de sécurité).
 3. Confort (chaîne précédente, numéros, langues mémorisées, épisode suivant, minuterie, recherche,
    réglages, listes à jour en arrière-plan, Narrateur).
 4. Grandes fonctions (guide TV en grille, programme du jour, replay, contrôle parental, catégories
    masquées, démo enrichie et captures Store).
-Restes possibles (non faits) : plusieurs sources, User-Agent pour les flux non HLS, moteur de lecture de
-secours (formats refusés), contraste élevé, son en arrière-plan, test sur une vraie console Retail du lien
-téléphone avant soumission au Store, captures 4K, « Nouveautés » 1.5 pour la fiche Store.
+5. Version 1.5.1 (prête pour le Store, à la place de la 1.5 si elle n'est pas encore publiée) : films et
+   épisodes lus par FFmpeg (FFmpegInteropX, LGPL, bibliothèques séparées ; lecteur de la console en secours),
+   manette toujours active pendant la lecture (touches rattrapées par la fenêtre si le focus se perd), textes
+   du Store et notes de certification à jour.
+Restes possibles (non faits) : plusieurs sources, User-Agent pour les flux non HLS, contraste élevé, son en
+arrière-plan, test sur une vraie console Retail du lien téléphone avant soumission au Store, captures 4K.

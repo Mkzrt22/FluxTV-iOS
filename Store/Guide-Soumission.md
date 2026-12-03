@@ -101,7 +101,7 @@ les deux (la fiche anglaise est au point 5 bis). L'app, elle, demande la langue 
 ### Description (10 000 caractères max)
 
 ```
-FluxTV Player est un lecteur IPTV gratuit et élégant, pensé pour la télévision : regardez VOS propres sources (compte Xtream ou playlist M3U), chaînes en direct, guide des programmes, films et séries, sur votre Xbox et votre PC.
+FluxTV Player est un lecteur IPTV gratuit et élégant, pensé pour la télévision : regardez VOS propres sources (compte Xtream ou playlist M3U), chaînes en direct, guide TV, replay, films et séries, sur votre Xbox et votre PC.
 
 AJOUTEZ VOTRE SOURCE
 • Compte Xtream (serveur, utilisateur, mot de passe) ou lien de playlist M3U
@@ -111,18 +111,26 @@ AJOUTEZ VOTRE SOURCE
 
 TV EN DIRECT
 • Catégories claires, chaînes favorites et récentes
+• Guide TV en grille, chaîne par chaîne, et programme de la journée de chaque chaîne
+• Replay : revoyez les programmes passés quand votre fournisseur le propose
 • Programme en cours et suivant, avec barre d'avancement
-• Zapping à la manette et liste des chaînes pendant la lecture
+• Zapping à la manette, chaîne précédente en un appui, numéros de chaîne et liste des chaînes pendant la lecture
 
 FILMS ET SÉRIES
 • Grandes affiches, fiches détaillées, saisons et épisodes
 • Reprise automatique là où vous vous étiez arrêté
 • Épisode suivant enchaîné automatiquement
+• Très nombreux formats lus (MKV, son AC3, DTS ou TrueHD…)
 
 UN LECTEUR FAIT POUR LA TÉLÉ
 • Tout se pilote à la manette, menus lisibles depuis le canapé
-• Choix de la piste audio et des sous-titres
+• Choix de la piste audio et des sous-titres, gardés pour les vidéos suivantes
+• Minuterie de mise en veille
 • Fréquence de la télé adaptée à la vidéo (24, 50 ou 60 Hz) pour une image fluide
+
+CONTRÔLE PARENTAL
+• Contenus pour adultes masqués par défaut
+• Code parental à 4 chiffres et catégories masquées à votre goût
 
 VOS DONNÉES RESTENT CHEZ VOUS
 • Aucune collecte de données, aucun pistage, aucune publicité
@@ -136,6 +144,20 @@ IMPORTANT : FluxTV Player est un lecteur multimédia. Il ne fournit, n'héberge 
 ```
 
 ### Nouveautés de cette version
+
+Version 1.5.1 (si la 1.5 n'est pas encore publiée : la 1.5.1 la remplace, c'est le cas le plus probable) :
+
+```
+Nouveau : le guide TV en grille (menu de gauche › Guide TV) et le programme de la journée de chaque chaîne. Le replay : revoyez les programmes passés quand votre fournisseur le propose. Le contrôle parental : un code à 4 chiffres pour les contenus pour adultes, et des catégories que vous pouvez masquer. Plus de confort : chaîne précédente en un appui, numéros de chaîne, langues audio et sous-titres mémorisées, épisode suivant enchaîné, minuterie de mise en veille. Films et séries : bien plus de formats lus (MKV, son AC3, DTS ou TrueHD…), plus de chargement sans fin, et la manette répond toujours pendant la lecture. Et partout, une app plus lisible et plus fiable.
+```
+
+Version 1.5.1 (si la 1.5 est déjà publiée) :
+
+```
+Films et séries : bien plus de formats lus (MKV, son AC3, DTS ou TrueHD…) et plus de chargement sans fin. La manette répond toujours pendant la lecture d'un film ou d'un épisode : pause, avance rapide, audio et sous-titres.
+```
+
+Versions précédentes (pour mémoire) :
 
 Version 1.4 (si la 1.3.1 est déjà publiée) :
 
@@ -185,13 +207,18 @@ Première version de FluxTV Player sur Xbox, en français et en anglais.
 Lecteur IPTV gratuit : comptes Xtream et playlists M3U
 Source ajoutée depuis le téléphone (QR code)
 TV en direct avec guide des programmes
+Guide TV en grille et programme de la journée
+Replay des programmes passés (si le fournisseur le propose)
 Films et séries avec reprise automatique
+Très nombreux formats lus (MKV, AC3, DTS, TrueHD…)
 Pilotage complet à la manette
-Pistes audio et sous-titres au choix
+Pistes audio et sous-titres au choix, mémorisés
 Fréquence de la télé adaptée à la vidéo
-Favoris et chaînes récentes
+Favoris, chaînes récentes et chaîne précédente
 Recherche dans les chaînes, films et séries
+Contrôle parental : code et catégories masquées
 Contenus pour adultes masqués par défaut
+Minuterie de mise en veille
 Mode démonstration sans abonnement
 ```
 
@@ -242,7 +269,7 @@ Même structure que la fiche française, avec ces textes.
 ### Description
 
 ```
-FluxTV Player is a free, elegant IPTV player designed for the TV: watch YOUR own sources (Xtream account or M3U playlist), live channels, TV guide, movies and series, on your Xbox and your PC.
+FluxTV Player is a free, elegant IPTV player designed for the TV: watch YOUR own sources (Xtream account or M3U playlist), live channels, TV guide, catch-up, movies and series, on your Xbox and your PC.
 
 ADD YOUR SOURCE
 • Xtream account (server, username, password) or M3U playlist link
@@ -252,18 +279,26 @@ ADD YOUR SOURCE
 
 LIVE TV
 • Clear categories, favorite and recent channels
+• Grid TV guide, channel by channel, and each channel's schedule for the day
+• Catch-up: watch past programs again when your provider offers it
 • Current and next program, with a progress bar
-• Channel surfing with the controller, and the channel list during playback
+• Channel surfing with the controller, previous channel in one press, channel numbers and the channel list during playback
 
 MOVIES AND SERIES
 • Big posters, detailed pages, seasons and episodes
 • Automatically resumes where you left off
 • Next episode plays automatically
+• Plays a wide range of formats (MKV, AC3, DTS or TrueHD audio…)
 
 A PLAYER BUILT FOR THE TV
 • Everything works with the controller, menus readable from the couch
-• Choice of audio track and subtitles
+• Choice of audio track and subtitles, kept for the next videos
+• Sleep timer
 • TV refresh rate matched to the video (24, 50 or 60 Hz) for smooth motion
+
+PARENTAL CONTROLS
+• Adult content hidden by default
+• 4-digit parental PIN and categories you choose to hide
 
 IN ENGLISH AND FRENCH
 • Language asked at first launch, changeable anytime in Settings
@@ -280,6 +315,20 @@ IMPORTANT: FluxTV Player is a media player. It does not provide, host or sell an
 ```
 
 ### What's new in this version
+
+Version 1.5.1 (if 1.5 isn't published yet: 1.5.1 replaces it, the most likely case):
+
+```
+New: a grid TV guide (left menu › TV guide) and each channel's schedule for the day. Catch-up: watch past programs again when your provider offers it. Parental controls: a 4-digit PIN for adult content, and categories you can hide. More comfort: previous channel in one press, channel numbers, remembered audio and subtitle languages, next episode played automatically, sleep timer. Movies and series: many more formats play (MKV, AC3, DTS or TrueHD audio…), no more endless loading, and the controller always responds during playback. And everywhere, a clearer, more reliable app.
+```
+
+Version 1.5.1 (if 1.5 is already published):
+
+```
+Movies and series: many more formats play (MKV, AC3, DTS or TrueHD audio…) and no more endless loading. The controller always responds while a movie or episode is playing: pause, seek, audio and subtitles.
+```
+
+Previous versions (for reference):
 
 Version 1.4 (if 1.3.1 is already published):
 
@@ -329,13 +378,18 @@ First release of FluxTV Player on Xbox, in English and French.
 Free IPTV player: Xtream accounts and M3U playlists
 Add your source from your phone (QR code)
 Live TV with program guide
+Grid TV guide and each channel's schedule for the day
+Catch-up of past programs (when your provider offers it)
 Movies and series with auto-resume
+Plays a wide range of formats (MKV, AC3, DTS, TrueHD…)
 Full controller navigation
-Choice of audio tracks and subtitles
+Choice of audio tracks and subtitles, remembered
 TV refresh rate matched to the video
-Favorites and recent channels
+Favorites, recent channels and previous channel
 Search across channels, movies and series
+Parental controls: PIN and hidden categories
 Adult content hidden by default
+Sleep timer
 Demo mode, no subscription needed
 In English and French
 ```
@@ -391,6 +445,12 @@ Chaque nouvelle version doit avoir un numéro plus grand (1.0.1.0, 1.1.0.0…) :
 `Package.appxmanifest`. Le serveur de compilation produit à chaque fois un nouveau
 `FluxTV-Player-Store.msixupload` ; dans l'Espace partenaires, « Mettre à jour » la soumission puis
 remplacer le paquet.
+
+Une soumission en cours de certification ne se modifie pas. Pour la remplacer : page de l'app dans
+l'Espace partenaires › carte « État de la certification » (Certification status) › menu « … » à droite ›
+**« Annuler la certification »** (Cancel certification). La soumission redevient modifiable : remplace le
+paquet, change les nouveautés, puis soumets de nouveau. Une fois la publication commencée, on ne peut
+plus annuler : attends qu'elle soit en ligne, puis « Démarrer la mise à jour » (Start update).
 
 ## Extension « Pack Soutien » (version 1.2)
 
@@ -477,6 +537,32 @@ n'arrive pas à ouvrir la page, envoie-moi une photo de l'écran.
 
 Envoie la 1.4 **une fois la 1.3.1 publiée** (« Mettre à jour » la soumission, puis remplacer le paquet).
 Si la 1.3.1 n'est pas encore partie, envoie directement la 1.4 à sa place : elle contient tout.
+
+## Version 1.5.1 (décembre 2026)
+
+La 1.5 a été soumise le 2 décembre 2026. La 1.5.1 contient **toute la 1.5**, plus :
+
+- **films et séries lus par FFmpeg** : les fichiers que le lecteur de la Xbox refuse (MKV, son AC3, DTS ou
+  TrueHD…) se lisent ; si FFmpeg n'y arrive pas, le lecteur de la Xbox prend le relais tout seul ; une lecture
+  bloquée plus de 30 s repart seule au même endroit (plus de chargement sans fin) ;
+- **manette toujours active pendant la lecture** : avant, sur certains films, plus rien ne répondait sauf Ⓑ
+  (le focus quittait le lecteur, sans doute au changement de fréquence de la télé) ; les touches sont
+  maintenant rattrapées et le focus rendu au lecteur ;
+- crédits FFmpeg (licence LGPL) dans Réglages › À propos › Crédits et licences, et dans les notes de
+  certification (FFmpeg est livré en bibliothèques séparées, comme le demande sa licence).
+
+Ce qui change dans la soumission :
+
+1. **Paquet** : `FluxTV-Player-Store.msixupload` en version 1.5.1.0 (ligne « Identité » de `store.txt`).
+2. **Nouveautés** : texte 1.5.1 ci-dessus (français et anglais), selon que la 1.5 est publiée ou non.
+3. **Notes pour la certification** : nouveau `Notes-certification.txt` (fonctions de la 1.5, FFmpeg).
+4. **Description et fonctionnalités** (conseillé) : textes ci-dessus, à jour avec le guide TV, le replay,
+   le contrôle parental et les formats. Les captures et les images ne changent pas.
+
+Si la 1.5 est encore en certification, annule-la (voir « Mises à jour de l'app ») et envoie la 1.5.1 à sa
+place : les utilisateurs passent directement de la 1.4 à la 1.5.1, sans les deux défauts. Avant d'envoyer,
+essaie la 1.5.1 sur ta Xbox (`FluxTV-Xbox.zip` de la même compilation) avec un film d'une catégorie où la
+manette ne répondait plus.
 
 ## Ta copie personnelle
 
