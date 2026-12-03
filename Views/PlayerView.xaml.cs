@@ -52,6 +52,11 @@ namespace FluxTV.Views
         const double VodWatchdogSeconds = 30;
         /// <summary>FFmpeg absent ou inutilisable sur cet appareil (fichier manquant dans le paquet) : plus essayé de la session.</summary>
         static bool ffmpegBroken;
+        /// <summary>
+        /// Écran de test de la CI (« play-mkv ») : image toujours confiée au décodeur du système, comme sur la Xbox (le serveur
+        /// de la CI n'a pas de carte graphique : FFmpeg y décoderait l'image lui-même).
+        /// </summary>
+        internal static bool SystemDecoderForTest;
         /// <summary>Code d'erreur « délai dépassé » (HRESULT_FROM_WIN32(ERROR_TIMEOUT)), pour le journal.</summary>
         const int TimeoutCode = unchecked((int)0x800705B4);
 
@@ -613,7 +618,7 @@ namespace FluxTV.Views
                 // Serveur muet plus de 15 s : échec au lieu d'une attente sans fin (en microsecondes)
                 { "rw_timeout", "15000000" },
             };
-            config.Video.VideoDecoderMode = VideoDecoderMode.AutomaticSystemDecoder;
+            config.Video.VideoDecoderMode = SystemDecoderForTest ? VideoDecoderMode.ForceSystemDecoder : VideoDecoderMode.AutomaticSystemDecoder;
             // H.264 au-delà du niveau 4.1 (courant en 1080p) : décodé par la console aussi, comme avec son lecteur
             config.Video.SystemDecoderH264MaxLevel = -1;
             config.General.ReadAheadBufferEnabled = true;

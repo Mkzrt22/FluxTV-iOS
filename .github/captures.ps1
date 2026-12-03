@@ -56,6 +56,9 @@ $ecrans = @(
     @('soutien', 8), @('soutien-or', 8), @('home-or', 7),
     # Invitation à noter l'app (une seule fois, après un vrai usage), forcée ici par-dessus l'accueil
     @('noter', 8),
+    # Film en MKV avec son Dolby Digital 5.1 et sous-titres (Sintel), image décodée par le système comme sur la Xbox, son par
+    # FFmpeg ; juste avant la remise à zéro : ce film hors démo n'apparaît dans aucune autre capture
+    @('play-mkv', 16), @('play-mkv-options', 16),
     # Série anglaise : même état de départ et mêmes écrans, dans le même ordre, que la française
     @('oubli', 0),
     @('language', 5), @('intro@en', 4), @('setup@en', 6), @('telephone@en', 6), @('home@en', 7), @('rail@en', 7), @('live@en', 8), @('guide@en', 9), @('programme@en', 9), @('movies@en', 8), @('series@en', 8),
