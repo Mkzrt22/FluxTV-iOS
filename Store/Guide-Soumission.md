@@ -33,10 +33,15 @@ Ordre conseillé dans l'Espace partenaires (partner.microsoft.com › Apps et je
 - **Catégorie** : Divertissement (sous-catégorie : aucune).
 - **Confidentialité** : « Oui », l'app accède à des informations personnelles (les identifiants de
   l'abonnement, transmis uniquement au serveur choisi) → **URL de la politique de confidentialité** :
-  `https://mkzrt22.github.io/FluxTV-iOS/confidentialite/` (page du site, valable pour toutes les
-  versions de FluxTV ; un visiteur anglophone arrive sur la version anglaise, `…/en/privacy/`).
-- **Site web** : ton site (facultatif).
-- **Coordonnées du support** : une adresse e-mail ou une page de contact à toi (elle sera publique).
+  `https://getfluxtv.com/confidentialite/` (page du site, valable pour toutes les versions de FluxTV ;
+  un visiteur anglophone arrive sur la version anglaise, `https://getfluxtv.com/en/privacy/`).
+- **Site web** : `https://getfluxtv.com/`
+- **Coordonnées du support** (public) : `https://getfluxtv.com/assistance/` (la page d'aide du site ; en
+  anglais `https://getfluxtv.com/en/help/`), ou l'adresse publique du projet `fluxtv.support@gmail.com`.
+
+Le site est passé de `mkzrt22.github.io/FluxTV-iOS` à **`getfluxtv.com`** le 2 décembre 2026. Les anciennes
+adresses renvoient vers les nouvelles, mais mets les nouvelles dans la soumission. L'app elle-même ne contient
+aucun lien vers le site : rien à changer dans le paquet.
 - **Configuration requise** : cocher « Manette Xbox » en *minimum*. Rien d'autre.
 - **Déclarations du produit** : laisser les valeurs par défaut (installation sur disque externe autorisée,
   sauvegarde OneDrive autorisée). Ne coche pas « testé pour l'accessibilité ».
@@ -554,9 +559,11 @@ La 1.5 a été soumise le 2 décembre 2026. La 1.5.1 contient **toute la 1.5**, 
 Ce qui change dans la soumission :
 
 1. **Paquet** : `FluxTV-Player-Store.msixupload` en version 1.5.1.0 (ligne « Identité » de `store.txt`).
-2. **Nouveautés** : texte 1.5.1 ci-dessus (français et anglais), selon que la 1.5 est publiée ou non.
-3. **Notes pour la certification** : nouveau `Notes-certification.txt` (fonctions de la 1.5, FFmpeg).
-4. **Description et fonctionnalités** (conseillé) : textes ci-dessus, à jour avec le guide TV, le replay,
+2. **Propriétés** : les nouvelles adresses du site, `getfluxtv.com` (point 2 du guide : confidentialité,
+   site web, support).
+3. **Nouveautés** : texte 1.5.1 ci-dessus (français et anglais), selon que la 1.5 est publiée ou non.
+4. **Notes pour la certification** : nouveau `Notes-certification.txt` (fonctions de la 1.5, FFmpeg).
+5. **Description et fonctionnalités** (conseillé) : textes ci-dessus, à jour avec le guide TV, le replay,
    le contrôle parental et les formats. Les captures et les images ne changent pas.
 
 Si la 1.5 est encore en certification, annule-la (voir « Mises à jour de l'app ») et envoie la 1.5.1 à sa
