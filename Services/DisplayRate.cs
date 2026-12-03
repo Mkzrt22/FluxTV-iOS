@@ -1,4 +1,5 @@
 using System;
+using System.Globalization;
 using System.Linq;
 using System.Threading.Tasks;
 using Windows.Graphics.Display.Core;
@@ -49,6 +50,8 @@ namespace FluxTV.Services
                     try { beforeChange?.Invoke(); }
                     catch (Exception) { }
                     var ok = await hdmi.RequestSetCurrentDisplayModeAsync(mode);
+                    Journal.Write("Fréquence de la télé : " + Hz(current.RefreshRate) + " → " + Hz(mode.RefreshRate) + " (vidéo à "
+                                  + fps.ToString("0.###", CultureInfo.InvariantCulture) + " i/s)" + (ok ? "" : ", refusé par la console"));
                     if (ok) changed = true;
                     if (ok && restores != before)
                     {
@@ -95,5 +98,7 @@ namespace FluxTV.Services
         }
 
         static bool Near(double a, double b) => Math.Abs(a - b) < 0.012;
+
+        static string Hz(double rate) => rate.ToString("0.###", CultureInfo.InvariantCulture) + " Hz";
     }
 }

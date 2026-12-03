@@ -41,7 +41,8 @@ namespace FluxTV
                 started = true;
                 // Tout l'écran de la télé : les marges de sécurité sont gérées par les pages
                 ApplicationView.GetForCurrentView().SetDesiredBoundsMode(ApplicationViewBoundsMode.UseCoreWindow);
-                // Focus perdu (élément retiré de l'écran) : il revient à la première touche
+                // Focus perdu (élément retiré de l'écran) : il revient à la première touche ; pendant la lecture, la touche
+                // elle-même est confiée au lecteur (ShellPage.RouteKeyToPlayer)
                 Window.Current.CoreWindow.KeyDown += OnCoreKeyDown;
                 // Pack Soutien : thème Or dès le premier écran, puis à chaque changement
                 Accent.Apply(Support.GoldActive);
@@ -192,7 +193,10 @@ namespace FluxTV
         {
             try
             {
-                if (FocusManager.GetFocusedElement() == null) ShellPage.Current?.RecoverFocus();
+                var shell = ShellPage.Current;
+                // Lecteur ouvert : une touche qui ne lui parvient pas (focus perdu, ou resté ailleurs) lui est rendue
+                if (shell != null && shell.RouteKeyToPlayer(args.VirtualKey, args.KeyStatus.WasKeyDown)) return;
+                if (FocusManager.GetFocusedElement() == null) shell?.RecoverFocus();
             }
             catch (Exception) { }
         }

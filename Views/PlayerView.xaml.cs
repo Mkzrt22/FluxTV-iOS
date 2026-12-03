@@ -164,6 +164,11 @@ namespace FluxTV.Views
         // Fréquence de la télé : élément déjà traité, et pause le temps du changement de mode
         MediaPlaybackItem rateItem;
         bool pausedForRate;
+        // Manette : touches reçues par le lecteur (une touche rattrapée par la fenêtre n'est jamais traitée deux fois),
+        // focus trouvé hors du lecteur et changements d'activation de la fenêtre déjà notés au journal pour cet élément
+        int keysSeen;
+        bool focusLossNoted;
+        int windowNotes;
         // Minuterie de mise en veille : heure d'arrêt et choix (30, 60, 90 min, ou fin du programme)
         DateTimeOffset? sleepAt;
         int sleepChoice;
@@ -241,6 +246,9 @@ namespace FluxTV.Views
             // Retour du réseau pendant qu'une erreur est affichée : nouvel essai (désabonné dans Close)
             try { NetworkInformation.NetworkStatusChanged += OnNetworkStatusChanged; }
             catch (Exception) { }
+            // Retour dans l'app (Guide refermé, télé qui change de mode…) : le focus revient au lecteur (désabonné dans Close)
+            try { Window.Current.Activated += OnWindowActivated; }
+            catch (Exception) { }
             Loaded += (s, e) => Focus(FocusState.Programmatic);
         }
 
@@ -275,6 +283,8 @@ namespace FluxTV.Views
                 liveItem = current;
             }
             request = req;
+            focusLossNoted = false;
+            windowNotes = 0;
             var live = req.Item.IsLive;
             LiveInfo.Visibility = live ? Visibility.Visible : Visibility.Collapsed;
             VodInfo.Visibility = live ? Visibility.Collapsed : Visibility.Visible;
@@ -783,6 +793,12 @@ namespace FluxTV.Views
             try { player.Play(); }
             catch (Exception) { }
             UpdateState();
+            // Télé passée dans un autre mode : le focus est vérifié tout de suite (puis chaque seconde, OnTick)
+            if (!FocusInside())
+            {
+                NoteFocusLoss("après le changement de fréquence de la télé", FocusManager.GetFocusedElement() as DependencyObject);
+                RestoreFocus();
+            }
         }
 
         // ───────────────────────────── États ─────────────────────────────
@@ -1278,6 +1294,8 @@ namespace FluxTV.Views
             app.ProgrammesLoaded -= OnProgrammes;
             try { NetworkInformation.NetworkStatusChanged -= OnNetworkStatusChanged; }
             catch (Exception) { }
+            try { Window.Current.Activated -= OnWindowActivated; }
+            catch (Exception) { }
             KeepDisplayOn(false);
             ReleaseSource();
             Video.SetMediaPlayer(null);
@@ -1374,6 +1392,13 @@ namespace FluxTV.Views
         void OnTick()
         {
             if (closed || current == null) return;
+            // Focus sorti du lecteur (perdu, ou pris ailleurs) : il revient, sinon seul Ⓑ répondrait encore à la manette
+            if (!FocusInside())
+            {
+                NoteFocusLoss("contrôle régulier", FocusManager.GetFocusedElement() as DependencyObject);
+                RestoreFocus();
+            }
+            else KeepFocusVisible();
             var now = DateTime.UtcNow;
             // Minuterie de mise en veille : prévient 1 min avant, puis ferme le lecteur
             if (CheckSleep()) return;
@@ -1507,7 +1532,8 @@ namespace FluxTV.Views
             if (duration > 0)
             {
                 var left = Math.Max(0, duration - position);
-                RemainText.Text = "−" + Format.Clock(left) + Tr.T(" · fin à ", " · ends at ") + Format.Hour(DateTimeOffset.Now.AddSeconds(left));
+                // Durée fausse et démesurée dans certains fichiers : l'heure de fin reste calculable (10 jours au plus)
+                RemainText.Text = "−" + Format.Clock(left) + Tr.T(" · fin à ", " · ends at ") + Format.Hour(DateTimeOffset.Now.AddSeconds(Math.Min(left, 864000)));
                 var width = SeekTrack.ActualWidth;
                 var fill = Math.Max(0, Math.Min(1, position / duration)) * width;
                 SeekFill.Width = fill;
@@ -1574,9 +1600,12 @@ namespace FluxTV.Views
                 }
                 player.Play();
             }
-            else if (player.PlaybackSession.CanPause)
+            // Film ou épisode : mis en pause même quand le flux se dit impossible à mettre en pause (fichier lu par
+            // FFmpeg sans durée connue) ; le lecteur garde l'image et reprend au même endroit
+            else if (player.PlaybackSession.CanPause || !current.IsLive)
             {
-                player.Pause();
+                try { player.Pause(); }
+                catch (Exception) { }
                 if (current.IsLive && opened && livePausedAt == default(DateTime)) livePausedAt = DateTime.UtcNow;
                 SaveProgress();
             }
@@ -1729,9 +1758,9 @@ namespace FluxTV.Views
         /// Pas d'avance : 10 s ; 30 s puis 60 s seulement si la touche reste enfoncée (des appuis séparés, même
         /// rapides, restent à 10 s chacun, cumulés sur la cible).
         /// </summary>
-        double SeekStep(KeyRoutedEventArgs e)
+        double SeekStep(bool repeat)
         {
-            seekRepeat = e.KeyStatus.WasKeyDown ? seekRepeat + 1 : 0;
+            seekRepeat = repeat ? seekRepeat + 1 : 0;
             return seekRepeat > 14 ? 60 : seekRepeat > 5 ? 30 : 10;
         }
 
@@ -1851,15 +1880,13 @@ namespace FluxTV.Views
         static string ChannelLabel(LiveChannel ch) => ch.Num > 0 ? Tr.T("N° ", "Ch. ") + ch.Num : ch.Name;
 
         /// <summary>Direct : chiffres (numéro de chaîne) et ⧉ (chaîne précédente). Renvoie true si la touche est traitée.</summary>
-        bool HandleChannelKeys(KeyRoutedEventArgs e)
+        bool HandleChannelKeys(Windows.System.VirtualKey k, bool repeat)
         {
-            var k = e.Key;
             var digit = DigitOf(k);
             if (digit >= 0)
             {
-                e.Handled = true;
                 // Touche maintenue : un seul chiffre
-                if (!e.KeyStatus.WasKeyDown) AddDigit(digit);
+                if (!repeat) AddDigit(digit);
                 return true;
             }
             if (digits.Length > 0)
@@ -1867,7 +1894,6 @@ namespace FluxTV.Views
                 // Saisie en cours : Ⓐ (Entrée) valide tout de suite ; une autre touche l'abandonne (et garde son effet)
                 if (Keys.IsAccept(k))
                 {
-                    e.Handled = true;
                     CommitNumber();
                     return true;
                 }
@@ -1875,8 +1901,7 @@ namespace FluxTV.Views
             }
             if (Keys.IsView(k))
             {
-                e.Handled = true;
-                if (!e.KeyStatus.WasKeyDown) GoToPreviousChannel();
+                if (!repeat) GoToPreviousChannel();
                 return true;
             }
             return false;
@@ -2252,10 +2277,11 @@ namespace FluxTV.Views
             PanelTitle.Text = Tr.T("Options de lecture", "Playback options");
             PanelAcceptHint.Text = Tr.T("Choisir", "Select");
             PanelFavoriteHint.Visibility = Visibility.Collapsed;
-            AudioList.ItemsSource = AudioOptions();
-            SubtitleList.ItemsSource = SubtitleOptions();
+            // Pistes inhabituelles d'un fichier : le panneau s'ouvre quand même (liste de secours), l'erreur va au journal
+            AudioList.ItemsSource = SafeOptions("son", AudioOptions, Tr.T("Piste par défaut", "Default track"), -1);
+            SubtitleList.ItemsSource = SafeOptions("sous-titres", SubtitleOptions, Tr.T("Désactivés", "Off"), -1);
             ImageList.ItemsSource = ImageOptions();
-            SleepList.ItemsSource = SleepOptions();
+            SleepList.ItemsSource = SafeOptions("minuterie", SleepOptions, Tr.T("Désactivée", "Off"), 0);
             PanelChannels.Visibility = Visibility.Collapsed;
             PanelOptions.Visibility = Visibility.Visible;
             SidePanel.Visibility = Visibility.Visible;
@@ -2277,6 +2303,20 @@ namespace FluxTV.Views
                 RetryButton.Focus(FocusState.Keyboard);
             }
             else Focus(FocusState.Programmatic);
+        }
+
+        /// <summary>Liste d'options qui ne bloque jamais le panneau : en cas d'erreur, un seul choix (et une ligne au journal).</summary>
+        static List<OptionItem> SafeOptions(string what, Func<List<OptionItem>> build, string fallback, int index)
+        {
+            try
+            {
+                return build();
+            }
+            catch (Exception e)
+            {
+                Journal.Write("Options de lecture (" + what + ") : " + e.GetType().Name + " (0x" + e.HResult.ToString("X8") + ")");
+                return new List<OptionItem> { new OptionItem { Title = fallback, Index = index, IsCurrent = true } };
+            }
         }
 
         List<OptionItem> AudioOptions()
@@ -2713,97 +2753,231 @@ namespace FluxTV.Views
 
         void OnPreviewKeyDown(object sender, KeyRoutedEventArgs e)
         {
-            var k = e.Key;
+            keysSeen++;
+            try
+            {
+                if (HandleKey(e.Key, e.KeyStatus.WasKeyDown, FocusManager.GetFocusedElement() as DependencyObject)) e.Handled = true;
+            }
+            catch (Exception ex)
+            {
+                // Une erreur ne coupe jamais la manette : notée au journal (touche, type d'erreur), sans message à l'écran
+                e.Handled = true;
+                Journal.Write("Lecteur, touche " + e.Key + " : " + ex.GetType().Name + " (0x" + ex.HResult.ToString("X8") + ")");
+            }
+        }
+
+        /// <summary>
+        /// Touche de la manette pendant la lecture : reçue par le lecteur, ou rattrapée par la fenêtre quand le focus n'est
+        /// plus chez lui (<see cref="OnWindowKey"/>). <paramref name="focused"/> : élément qui a le focus. true : touche traitée.
+        /// </summary>
+        bool HandleKey(Windows.System.VirtualKey k, bool repeat, DependencyObject focused)
+        {
             lastInteraction = DateTime.UtcNow;
-            if (k == Windows.System.VirtualKey.GamepadB || k == Windows.System.VirtualKey.Escape) return;
+            if (k == Windows.System.VirtualKey.GamepadB || k == Windows.System.VirtualKey.Escape) return false;
             if (SidePanel.Visibility == Visibility.Visible)
             {
                 // Liste des chaînes : Ⓨ (ou ☰) met la chaîne choisie en favori ou l'en retire, comme dans le Direct
                 if (PanelChannels.Visibility == Visibility.Visible && (Keys.IsFavorite(k) || Keys.IsMenu(k))
                     && Tv.FocusedItem(PanelChannels) is ChannelItem row)
                 {
-                    e.Handled = true;
                     // Touche maintenue : une seule action, pas une rafale
-                    if (!e.KeyStatus.WasKeyDown) TogglePanelFavorite(row);
+                    if (!repeat) TogglePanelFavorite(row);
+                    return true;
                 }
-                return;
+                return false;
             }
-            if (UpNext.Visibility == Visibility.Visible || current == null) return;
+            if (UpNext.Visibility == Visibility.Visible || current == null) return false;
             var live = current.IsLive;
             // Direct : chiffres (numéro de chaîne) et ⧉ (chaîne précédente), même sur un message d'erreur
-            if (live && HandleChannelKeys(e)) return;
-            if (ErrorPanel.Visibility == Visibility.Visible) return;
+            if (live && HandleChannelKeys(k, repeat)) return true;
+            if (ErrorPanel.Visibility == Visibility.Visible) return false;
 
             // Raccourcis valables partout
             if (Keys.IsPreviousPage(k))
             {
                 if (live) Zap(-1);
                 else SeekBy(-30);
-                e.Handled = true;
-                return;
+                return true;
             }
             if (Keys.IsNextPage(k))
             {
                 if (live) Zap(+1);
                 else SeekBy(+30);
-                e.Handled = true;
-                return;
+                return true;
             }
             if (Keys.IsLeftTrigger(k) || Keys.IsRightTrigger(k))
             {
                 if (!live) SeekBy(Keys.IsLeftTrigger(k) ? -300 : 300);
-                e.Handled = true;
-                return;
+                return true;
             }
             if (Keys.IsX(k))
             {
                 if (live) OpenChannels();
                 else OpenOptions();
-                e.Handled = true;
-                return;
+                return true;
             }
             if (Keys.IsFavorite(k) || Keys.IsMenu(k))
             {
                 OpenOptions();
-                e.Handled = true;
-                return;
+                return true;
             }
             // Films et séries : ⧉ affiche le bandeau (en direct : chaîne précédente, plus haut)
             if (Keys.IsView(k))
             {
                 ShowOverlay(overlay == Overlay.Hidden ? Overlay.Banner : overlay);
-                e.Handled = true;
-                return;
+                return true;
             }
 
-            var focused = FocusManager.GetFocusedElement() as DependencyObject;
             if (overlay == Overlay.Full && ReferenceEquals(focused, SeekBar))
             {
-                if (Keys.IsLeft(k)) { SeekBy(-SeekStep(e)); e.Handled = true; }
-                else if (Keys.IsRight(k)) { SeekBy(SeekStep(e)); e.Handled = true; }
-                return;
+                if (Keys.IsLeft(k)) { SeekBy(-SeekStep(repeat)); return true; }
+                if (Keys.IsRight(k)) { SeekBy(SeekStep(repeat)); return true; }
+                return false;
             }
             // Commandes affichées : la manette circule entre les boutons
-            if (overlay == Overlay.Full && Tv.IsInside(focused, Controls)) return;
+            if (overlay == Overlay.Full && Tv.IsInside(focused, Controls)) return false;
 
             if (live)
             {
-                if (Keys.IsUp(k)) { Zap(-1); e.Handled = true; }
-                else if (Keys.IsDown(k)) { Zap(+1); e.Handled = true; }
-                else if (Keys.IsLeft(k) || Keys.IsRight(k) || Keys.IsAccept(k)) { ShowOverlay(Overlay.Full); e.Handled = true; }
+                if (Keys.IsUp(k)) { Zap(-1); return true; }
+                if (Keys.IsDown(k)) { Zap(+1); return true; }
+                if (Keys.IsLeft(k) || Keys.IsRight(k) || Keys.IsAccept(k)) { ShowOverlay(Overlay.Full); return true; }
+                return false;
             }
-            else
+            if (Keys.IsLeft(k)) { SeekBy(-SeekStep(repeat)); return true; }
+            if (Keys.IsRight(k)) { SeekBy(SeekStep(repeat)); return true; }
+            if (Keys.IsAccept(k))
             {
-                if (Keys.IsLeft(k)) { SeekBy(-SeekStep(e)); e.Handled = true; }
-                else if (Keys.IsRight(k)) { SeekBy(SeekStep(e)); e.Handled = true; }
-                else if (Keys.IsAccept(k))
-                {
-                    TogglePause();
-                    ShowOverlay(Overlay.Full);
-                    e.Handled = true;
-                }
-                else if (Keys.IsUp(k) || Keys.IsDown(k)) { ShowOverlay(Overlay.Full); e.Handled = true; }
+                TogglePause();
+                ShowOverlay(Overlay.Full);
+                return true;
             }
+            if (Keys.IsUp(k) || Keys.IsDown(k)) { ShowOverlay(Overlay.Full); return true; }
+            return false;
+        }
+
+        // ───────────────────────────── Focus ─────────────────────────────
+
+        /// <summary>
+        /// Touche reçue par la fenêtre (App) alors que le focus n'est pas dans le lecteur (perdu, ou resté ailleurs) :
+        /// sans cela, seul Ⓑ (retour du système) répondrait. Elle est traitée juste après, si le lecteur ne l'a pas reçue
+        /// entre-temps, puis le focus revient dans le lecteur.
+        /// </summary>
+        public void OnWindowKey(Windows.System.VirtualKey k, bool repeat)
+        {
+            if (closed || k == Windows.System.VirtualKey.GamepadB || k == Windows.System.VirtualKey.Escape || FocusInside()) return;
+            var seen = keysSeen;
+            _ = Dispatcher.RunAsync(CoreDispatcherPriority.Normal, () =>
+            {
+                // Touche arrivée jusqu'au lecteur entre-temps (focus revenu) : déjà traitée
+                if (closed || keysSeen != seen) return;
+                var focused = FocusManager.GetFocusedElement() as DependencyObject;
+                NoteFocusLoss("touche " + k, focused);
+                try { HandleKey(k, repeat, focused); }
+                catch (Exception ex)
+                {
+                    Journal.Write("Lecteur, touche " + k + " : " + ex.GetType().Name + " (0x" + ex.HResult.ToString("X8") + ")");
+                }
+                if (!FocusInside()) RestoreFocus();
+            });
+        }
+
+        /// <summary>Le focus est dans le lecteur (lui-même ou l'un de ses éléments encore à l'écran).</summary>
+        bool FocusInside()
+        {
+            var focused = FocusManager.GetFocusedElement() as DependencyObject;
+            return focused != null && Tv.IsInside(focused, this);
+        }
+
+        /// <summary>
+        /// Focus rendu au lecteur, sur l'élément attendu : liste du panneau ouvert, « Réessayer », « Lire maintenant »,
+        /// Lecture/Pause si les commandes sont affichées, sinon le lecteur lui-même.
+        /// </summary>
+        void RestoreFocus()
+        {
+            if (closed) return;
+            try
+            {
+                if (SidePanel.Visibility == Visibility.Visible)
+                {
+                    if (PanelChannels.Visibility == Visibility.Visible && panelChannels.Count > 0)
+                    {
+                        _ = Tv.FocusItemAsync(PanelChannels, panelChannels.FirstOrDefault(c => c.IsPlaying) ?? panelChannels[0]);
+                        return;
+                    }
+                    if (PanelOptions.Visibility == Visibility.Visible && AudioList.ItemsSource is List<OptionItem> audio && audio.Count > 0)
+                    {
+                        _ = Tv.FocusItemAsync(AudioList, audio.FirstOrDefault(o => o.IsCurrent) ?? audio[0]);
+                        return;
+                    }
+                }
+                else if (ErrorPanel.Visibility == Visibility.Visible)
+                {
+                    if (RetryButton.Focus(FocusState.Keyboard)) return;
+                }
+                else if (UpNext.Visibility == Visibility.Visible)
+                {
+                    if (UpNextPlay.Focus(FocusState.Keyboard)) return;
+                }
+                else if (overlay == Overlay.Full)
+                {
+                    FocusDefaultButton();
+                    if (FocusInside()) return;
+                }
+                Focus(FocusState.Programmatic);
+            }
+            catch (Exception) { }
+        }
+
+        /// <summary>Focus trouvé hors du lecteur : noté une fois par élément lu, avec l'endroit où il était (pour en trouver la cause).</summary>
+        void NoteFocusLoss(string when, DependencyObject focused)
+        {
+            if (focusLossNoted) return;
+            focusLossNoted = true;
+            Journal.Write("Lecteur : focus hors du lecteur (" + when + ", " + Describe(focused) + ") : rendu au lecteur");
+        }
+
+        /// <summary>« Button RetryButton dans ErrorPanel » : type, nom et premier parent nommé d'un élément (rien de personnel).</summary>
+        static string Describe(DependencyObject o)
+        {
+            if (o == null) return "aucun élément";
+            try
+            {
+                var name = (o as FrameworkElement)?.Name;
+                var text = o.GetType().Name + (string.IsNullOrEmpty(name) ? "" : " " + name);
+                var parent = VisualTreeHelper.GetParent(o);
+                if (parent == null) return text + " (retiré de l'écran)";
+                for (var p = parent; p != null; p = VisualTreeHelper.GetParent(p))
+                {
+                    if (p is FrameworkElement fe && !string.IsNullOrEmpty(fe.Name)) return text + " dans " + fe.Name;
+                }
+                return text;
+            }
+            catch (Exception)
+            {
+                return "élément inconnu";
+            }
+        }
+
+        /// <summary>
+        /// Fenêtre de l'app activée ou désactivée pendant la lecture (Guide de la console, télé qui change de mode) :
+        /// noté au journal (quelques fois par élément) ; au retour, le focus revient au lecteur s'il l'a perdu.
+        /// </summary>
+        void OnWindowActivated(object sender, WindowActivatedEventArgs e)
+        {
+            if (closed) return;
+            var active = e.WindowActivationState != CoreWindowActivationState.Deactivated;
+            if (windowNotes < 4)
+            {
+                windowNotes++;
+                Journal.Write("Lecteur : fenêtre " + (active ? "réactivée" : "désactivée") + " pendant la lecture");
+            }
+            if (active) Tv.Later(() =>
+            {
+                if (closed || FocusInside()) return;
+                NoteFocusLoss("retour dans l'app", FocusManager.GetFocusedElement() as DependencyObject);
+                RestoreFocus();
+            });
         }
     }
 }
