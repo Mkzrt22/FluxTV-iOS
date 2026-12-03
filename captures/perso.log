@@ -1,0 +1,9 @@
+﻿installing mingw-w64-ucrt-x86_64-curl...
+installing mingw-w64-ucrt-x86_64-osslsigncode...
+Paquet personnel pr�t : build\FluxTV-essai-perso.msix (ne le partage pas : il contient tes identifiants)
+Paquet personnel installé
+perso : lancée (processus 6560)
+journal de l'app : 2026-12-03 15:02:04  Chaînes : Couldn't connect: server not found.
+journal de l'app : 2026-12-03 15:02:04  Vérification du compte : Couldn't connect: server not found.
+journal de l'app : 2026-12-03 15:02:04  Accueil, films : Couldn't connect: server not found.
+journal de l'app : 2026-12-03 15:02:04  Accueil, séries : Couldn't connect: server not found.

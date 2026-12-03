@@ -1,0 +1,14 @@
+﻿2026-12-03 14:52:10  Lecture impossible : SourceNotSupported (0xC00D36B2), direct
+2026-12-03 14:52:12  Lecture impossible : SourceNotSupported (0xC00D36B2), direct
+2026-12-03 14:52:14  Lecture impossible : SourceNotSupported (0xC00D36B2), direct
+2026-12-03 14:52:18  Lecture impossible : SourceNotSupported (0xC00D36B2), direct
+2026-12-03 14:53:08  Lecture par FFmpeg : vidéo h264 1280×534 (FFmpegSoftwareDecoder), son mp3 2 canaux, 0 sous-titre(s)
+2026-12-03 14:53:59  Lecture par FFmpeg : vidéo h264 1920×818 (SystemDecoder), son ac3 6 canaux, 10 sous-titre(s)
+2026-12-03 14:54:16  Lecture par FFmpeg : vidéo h264 1920×818 (SystemDecoder), son ac3 6 canaux, 10 sous-titre(s)
+2026-12-03 14:54:34  Lecture par FFmpeg : vidéo h264 1920×818 (SystemDecoder), son ac3 6 canaux, 10 sous-titre(s)
+2026-12-03 14:54:55  Lecture par FFmpeg : vidéo h264 1920×818 (SystemDecoder), son ac3 6 canaux, 10 sous-titre(s)
+2026-12-03 14:54:55  Lecteur : focus hors du lecteur (contrôle régulier, ContentControl dans Root) : rendu au lecteur
+2026-12-03 14:57:34  Lecture impossible : SourceNotSupported (0xC00D36B2), direct
+2026-12-03 14:57:36  Lecture impossible : SourceNotSupported (0xC00D36B2), direct
+2026-12-03 14:57:38  Lecture impossible : SourceNotSupported (0xC00D36B2), direct
+2026-12-03 14:57:42  Lecture impossible : SourceNotSupported (0xC00D36B2), direct

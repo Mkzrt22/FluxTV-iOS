@@ -1,0 +1,90 @@
+﻿UAC (EnableLUA) : 1
+Écran passé en 1920 × 1080
+Écran : 1920 × 1080
+App : Kevin22.FluxTVPlayer_5mfh01e86y08r!App
+Historique remis à zéro (0 fichier(s) effacé(s))
+intro : lancée (processus 140)
+intro-sortie : lancée (processus 3856)
+demarrage : lancée (processus 2380)
+demarrage : langue validée (Entrée)
+setup : lancée (processus 1632)
+telephone : lancée (processus 3712)
+telephone-aide : lancée (processus 5012)
+home : lancée (processus 7304)
+rail : lancée (processus 6500)
+row : lancée (processus 1900)
+live : lancée (processus 2228)
+guide : lancée (processus 4520)
+programme : lancée (processus 3008)
+movies : lancée (processus 7420)
+series : lancée (processus 7380)
+movie : lancée (processus 6680)
+seriesdetail : lancée (processus 5124)
+search : lancée (processus 508)
+settings : lancée (processus 5516)
+credits : lancée (processus 2636)
+pin : lancée (processus 944)
+play-live : lancée (processus 8176)
+play-channels : lancée (processus 4760)
+play-movie : lancée (processus 7136)
+play-options : lancée (processus 2664)
+play-file : lancée (processus 3392)
+soutien : lancée (processus 6636)
+soutien-or : lancée (processus 1812)
+home-or : lancée (processus 1336)
+noter : lancée (processus 1552)
+play-mkv : lancée (processus 3516)
+play-mkv-options : lancée (processus 2324)
+play-mkv-touches : lancée (processus 6836)
+play-mkv-touches : Entrée puis M envoyées
+play-mkv-focus : lancée (processus 960)
+play-mkv-focus : Entrée puis M envoyées
+Historique remis à zéro (2 fichier(s) effacé(s))
+language : lancée (processus 3428)
+intro@en : lancée (processus 2960)
+setup@en : lancée (processus 2956)
+telephone@en : lancée (processus 6968)
+home@en : lancée (processus 1968)
+rail@en : lancée (processus 5804)
+live@en : lancée (processus 6236)
+guide@en : lancée (processus 4896)
+programme@en : lancée (processus 8120)
+movies@en : lancée (processus 784)
+series@en : lancée (processus 7264)
+movie@en : lancée (processus 1580)
+seriesdetail@en : lancée (processus 2684)
+search@en : lancée (processus 1504)
+settings@en : lancée (processus 5444)
+pin@en : lancée (processus 3664)
+play-live@en : lancée (processus 8064)
+play-channels@en : lancée (processus 1448)
+play-movie@en : lancée (processus 5712)
+play-options@en : lancée (processus 2676)
+soutien@en : lancée (processus 1176)
+soutien-or@en : lancée (processus 4472)
+noter@en : lancée (processus 1052)
+switch : lancée (processus 3696)
+Démo : OK 206 video/mp4 https://archive.org/download/Caminandes1LlamaDrama/01_llama_drama_1080p.mp4
+Démo : OK 206 video/mp4 https://archive.org/download/Caminandes2GranDillama/02_gran_dillama_1080p.mp4
+Démo : OK 206 video/mp4 https://archive.org/download/CaminandesLlamigos/Caminandes_%20Llamigos-1080p.mp4
+Démo : OK 206 video/mp4 https://archive.org/download/charge_202601/Charge.mp4
+Démo : OK 206 video/mp4 https://archive.org/download/coffee-run/Coffee%20Run.mp4
+Démo : OK 206 video/mp4 https://archive.org/download/CosmosLaundromatFirstCycle/Cosmos%20Laundromat%20-%20First%20Cycle%20%281080p%29.mp4
+Démo : OK 206 video/mp4 https://archive.org/download/GlassHalf1080p/Glass%20Half-1080p.mp4
+Démo : OK 206 video/mp4 https://archive.org/download/hero_20260106/hero.mp4
+Démo : OK 206 video/mp4 https://archive.org/download/Sintel/sintel-2048-stereo.mp4
+Démo : OK 206 video/mp4 https://archive.org/download/springopenmovie/springopenmovie.mp4
+Démo : OK 206 video/mp4 https://archive.org/download/sprite-fright/Sprite%20Fright%20-%20Open%20Movie%20by%20Blender%20Studio-804p.mp4
+Démo : OK 206 video/mp4 https://archive.org/download/wing_it/wing_it.mp4
+Démo : OK 206 application/vnd.apple.mpegurl https://cdn.theoplayer.com/video/big_buck_bunny/big_buck_bunny.m3u8
+Démo : OK 206 application/x-mpegURL https://cdn.theoplayer.com/video/elephants-dream/playlist.m3u8
+Démo : OK 206 application/x-mpegurl https://cdn.theoplayer.com/video/sintel/index.m3u8
+Démo : OK 206 application/x-mpegurl https://cdn.theoplayer.com/video/tears_of_steel/index.m3u8
+Démo : ÉCHEC Exception calling "GetResponse" with "0" argument(s): "The remote server returned an error: (404) Not Found."  https://demo.unified-streaming.com/k8s/live/stable/live.isml/.m3u8
+Démo : ÉCHEC Exception calling "GetResponse" with "0" argument(s): "The remote server returned an error: (404) Not Found."  https://demo.unified-streaming.com/k8s/live/stable/scte35.isml/.m3u8
+Démo : OK 206 video/quicktime https://download.blender.org/demo/movies/ToS/tears_of_steel_720p.mov
+Démo : OK 206 video/quicktime https://download.blender.org/ED/elephantsdream-720-h264-st-aac.mov
+Démo : OK 206 application/x-mpegurl https://playertest.longtailvideo.com/adaptive/elephants_dream_v4/index.m3u8
+Démo : OK 206 audio/mpegurl https://test-streams.mux.dev/tos_ismc/main.m3u8
+Démo : OK 206 audio/mpegurl https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8
+Démo : 23 adresses vérifiées, 2 en échec
