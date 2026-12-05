@@ -44,7 +44,8 @@ sont pas : le propriétaire les garde à part. En bref :
   un **Assistant FluxTV Home** (Fire TV, Google TV) pour l'installer ;
 - particularités Android : téléchargement de films/épisodes hors ligne, compte intégré possible dans une APK
   privée, QR codes de dons ; « bientôt sur Google Play ».
-- **travail en cours (8.4)** : branche `android-lots` (lot 1 partie 1 faite le 3 décembre) ; **audit 8.4 de l'app**
+- **travail en cours (8.4)** : branche `android-lots` (lot 1 partie 1 faite le 3 décembre ; 1re vague de corrections de
+  l'audit 8.4 faite le 5 décembre : les 4 importants + 12 priorités, voir `Documentation/Reprise-Android.md`) ; **audit 8.4 de l'app**
   (5 décembre 2026, sans FluxTV Home) : `Documentation/Audit-Android-8.4-app.md` de la branche `audit-android-8.4`
   (107 constats dont 4 importants, 28 fonctions, les 20 priorités, plan en 4 lots), captures sur `audit-captures`.
   Le « lot 1 partie 2 » fait par un autre compte a été perdu faute d'envoi sur GitHub : toujours pousser au fur et à
