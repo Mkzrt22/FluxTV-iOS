@@ -70,7 +70,6 @@
         g.lineWidth = s.z * dpr * (0.6 + s.d * 1.4);
         g.beginPath(); g.moveTo(x1, y1); g.lineTo(x2, y2); g.stroke();
       }
-      if (now > nextRing) { rings.push({ b: now, k: 0.45 }); nextRing = now + 2300; }
       for (let i = rings.length - 1; i >= 0; i--) {
         const r = rings[i]; const p = (now - r.b) / 1700;
         if (p >= 1) { rings.splice(i, 1); continue; }
@@ -101,7 +100,7 @@
       center,
       burst(k = 1) {
         center();
-        rings.push({ b: performance.now(), k }); warp = 7 * k + 1; flash = 0.18 * k;
+        warp = 7 * k + 1; flash = 0.18 * k; // plus d'onde (cercle) autour du logo : retirée le 11 décembre 2026
         for (let i = 0; i < 140 * k; i++) {
           const a = Math.random() * Math.PI * 2, v = (200 + Math.random() * 700) * dpr;
           sparks.push({ x: cx, y: cy, vx: Math.cos(a) * v, vy: Math.sin(a) * v, r: 0.8 + Math.random() * 2.2, life: 0.6 + Math.random() * 0.9, c: cols[(Math.random() * cols.length) | 0] });

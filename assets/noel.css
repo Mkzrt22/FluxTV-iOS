@@ -33,8 +33,9 @@ html.noel .top::after {
 .noel-voeux.reveal { transition-delay: .36s; }
 
 /* ─────────── Section « Un cadeau sous le sapin ? » ─────────── */
-.noel { overflow: hidden; }
-.noel::before {
+/* « section.noel » et pas « .noel » : <html> porte aussi la classe noel (sinon la page ne défile plus) */
+section.noel { overflow: hidden; }
+section.noel::before {
   content: ""; position: absolute; inset: 0; pointer-events: none;
   background:
     radial-gradient(50% 60% at 82% 40%, rgba(244, 63, 94, .13), transparent 70%),
