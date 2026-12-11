@@ -1,9 +1,9 @@
 {
-  "versionCode": 46,
-  "versionName": "8.3.0",
-  "apkUrl": "https://mkzrt22.github.io/FluxTV-iOS/fluxtv.apk",
-  "sha256": "69d9415e257f4703586956623d638ff86fc233bee4001cd78f487892dd5740dd",
-  "notes": "FluxTV 8.3 : sur box TV, ajoute ta source depuis ton téléphone en scannant un QR code, sans rien taper à la télécommande. Et dans FluxTV Home, chaque appli s'ouvre bien quand on la choisit.",
-  "notes_en": "FluxTV 8.3: on TV boxes, add your source from your phone by scanning a QR code, no typing with the remote. And in FluxTV Home, every app now opens when you pick it.",
+  "versionCode": 47,
+  "versionName": "8.4.0",
+  "apkUrl": "https://mkzrt22.github.io/FluxTV-iOS/apk/fluxtv-47.apk",
+  "sha256": "9e5d55fcbabade7acda5eff4638304c93b97574b662f7d2d895e351a7ea975cc",
+  "notes": "FluxTV 8.4 : guide TV en grille, contrôle parental, choix des pays et des catégories, noms de chaînes plus propres, programme du jour, « Mon compte », démo plus riche et de nombreuses corrections.",
+  "notes_en": "FluxTV 8.4: grid TV guide, parental control, choose your countries and categories, cleaner channel names, today’s schedule, “My account”, richer demo and many fixes.",
   "force": false
 }
