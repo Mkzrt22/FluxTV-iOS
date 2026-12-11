@@ -1,0 +1,63 @@
+/* FluxTV — mode Noël du site. Tout ce qui porte la classe « noel-seul » n'apparaît que du 1er décembre au
+   6 janvier (classe « noel » posée sur <html> par le petit script de l'en-tête) : rien à retirer à la main après
+   les fêtes. Neige : assets/noel.js. */
+html:not(.noel) .noel-seul { display: none; }
+
+/* ─────────── Guirlande lumineuse sous la barre du haut ─────────── */
+html.noel .top::after {
+  content: ""; position: absolute; left: 0; right: 0; bottom: -7px; height: 10px; pointer-events: none;
+  background:
+    radial-gradient(circle, #fbbf24 0 2.5px, rgba(251,191,36,.35) 3.5px, transparent 6px) 0 50% / 96px 10px repeat-x,
+    radial-gradient(circle, #f43f5e 0 2.5px, rgba(244,63,94,.35) 3.5px, transparent 6px) 24px 50% / 96px 10px repeat-x,
+    radial-gradient(circle, #34d399 0 2.5px, rgba(52,211,153,.35) 3.5px, transparent 6px) 48px 50% / 96px 10px repeat-x,
+    radial-gradient(circle, #c084fc 0 2.5px, rgba(192,132,252,.35) 3.5px, transparent 6px) 72px 50% / 96px 10px repeat-x;
+  filter: drop-shadow(0 0 4px rgba(251, 191, 36, .45));
+  animation: noel-scintille 2.4s ease-in-out infinite alternate;
+}
+@keyframes noel-scintille { from { opacity: .55; } to { opacity: 1; } }
+
+/* ─────────── Neige sur l'intro ─────────── */
+.noel-neige { position: absolute; inset: 0; width: 100%; height: 100%; z-index: 1; pointer-events: none; }
+
+/* ─────────── Vœux dans l'intro (lien vers la section Noël) ─────────── */
+.noel-voeux {
+  margin-top: 26px; display: inline-flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 4px 10px;
+  padding: 10px 18px; border-radius: 999px; font: 600 15px/1.4 Manrope; color: var(--text);
+  background: linear-gradient(90deg, rgba(244, 63, 94, .16), rgba(251, 191, 36, .14));
+  box-shadow: inset 0 0 0 1px rgba(251, 191, 36, .38), 0 10px 30px -14px rgba(244, 63, 94, .6);
+  /* garde l'apparition de l'intro (.reveal) en plus de l'effet au survol */
+  transition: opacity .9s var(--ease), transform .9s var(--ease), filter .9s var(--ease), box-shadow .3s;
+}
+.noel-voeux b { color: var(--amber); font-weight: 700; }
+.noel-voeux:hover { color: #fff; transform: translateY(-2px); box-shadow: inset 0 0 0 1px rgba(251, 191, 36, .7), 0 16px 36px -14px rgba(244, 63, 94, .8); }
+.noel-voeux.reveal { transition-delay: .36s; }
+
+/* ─────────── Section « Un cadeau sous le sapin ? » ─────────── */
+.noel { overflow: hidden; }
+.noel::before {
+  content: ""; position: absolute; inset: 0; pointer-events: none;
+  background:
+    radial-gradient(50% 60% at 82% 40%, rgba(244, 63, 94, .13), transparent 70%),
+    radial-gradient(45% 55% at 18% 70%, rgba(251, 191, 36, .1), transparent 70%);
+}
+.noel-in { position: relative; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr); gap: clamp(30px, 5vw, 70px); align-items: center; }
+.eyebrow-noel { color: var(--amber); }
+.noel-text .btn-row { margin-top: 28px; }
+.noel-text .small { margin-top: 18px; }
+.noel-videos { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: clamp(14px, 2.4vw, 28px); }
+.noel-videos figure { margin: 0; }
+.noel-videos video {
+  display: block; width: 100%; height: auto; aspect-ratio: 9 / 16; border-radius: 26px; background: #101024; object-fit: cover;
+  box-shadow: 0 0 0 6px #101024, 0 0 0 7px rgba(251, 191, 36, .28), 0 40px 80px -30px rgba(0, 0, 0, .95), 0 30px 70px -40px rgba(244, 63, 94, .6);
+}
+.noel-videos figcaption { margin-top: 16px; text-align: center; font: 600 15px Manrope; color: var(--text-dim); }
+
+@media (max-width: 980px) {
+  .noel-in { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 420px) {
+  .noel-videos video { border-radius: 18px; box-shadow: 0 0 0 4px #101024, 0 0 0 5px rgba(251, 191, 36, .28), 0 24px 50px -24px rgba(0, 0, 0, .95); }
+}
+@media (prefers-reduced-motion: reduce) {
+  html.noel .top::after { animation: none; opacity: .9; }
+}

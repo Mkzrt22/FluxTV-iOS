@@ -34,6 +34,9 @@
 <link rel="manifest" href="/site.webmanifest">
 <link rel="preload" href="assets/fonts/Sora-Bold.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="assets/site.css?v=20261202">
+<link rel="stylesheet" href="assets/noel.css?v=20261211">
+<!-- Mode Noël : du 1er décembre au 6 janvier seulement (ou avec ?noel=1 pour le voir), il s'éteint tout seul après -->
+<script>(function(){var d=new Date(),m=d.getMonth();if(m===11||(m===0&&d.getDate()<=6)||/[?&]noel=1(&|$)/.test(location.search))document.documentElement.classList.add('noel')})();</script>
 <!-- L'intro cache le contenu le temps de l'animer ; sans le script (réseau, bloqueur), tout s'affiche quand même -->
 <script>document.documentElement.classList.add('js');setTimeout(function(){if(!window.fluxIntro)document.documentElement.classList.remove('js')},3500);</script>
 </head>
@@ -110,6 +113,7 @@
 <section class="hero" id="accueil">
   <canvas class="hero-fx" id="fx" aria-hidden="true"></canvas>
   <div class="hero-rays" aria-hidden="true"></div>
+  <canvas class="noel-neige noel-seul" id="neige" aria-hidden="true"></canvas>
   <div class="hero-core">
     <div class="mark" id="mark" aria-hidden="true">
       <svg viewBox="0 0 48 48">
@@ -129,12 +133,46 @@
       <a class="btn" href="#telecharger">Télécharger gratuitement</a>
       <a class="btn btn-ghost" href="#fluxtv-home">Découvrir FluxTV Home</a>
     </div>
+    <a class="noel-voeux noel-seul reveal" href="#noel"><span>Joyeuses fêtes !</span> Une Xbox ou un PC sous le sapin ? <b>Le tuto en 30 secondes</b></a>
     <ul class="chips reveal" aria-label="Appareils">
       <li>Xbox</li><li>PC Windows</li><li>Android TV</li><li>Google TV</li><li>Fire TV</li><li>iPhone · iPad</li><li>Apple TV</li>
     </ul>
     <!-- Compteur de téléchargements, en direct (affiché dès le premier téléchargement) -->
   </div>
   <a class="scroll-hint" href="#ecrans" aria-label="Voir la suite"><span></span></a>
+</section>
+
+<!-- ─────────────── Noël : du 1er décembre au 6 janvier (noel.css, noel.js) ─────────────── -->
+<section class="section noel noel-seul" id="noel">
+  <div class="wrap noel-in">
+    <div class="noel-text">
+      <header class="head">
+        <p class="eyebrow eyebrow-noel">Joyeuses fêtes</p>
+        <h2>Un cadeau sous le sapin ?</h2>
+        <p class="lede">Une Xbox ou un PC tout neufs ? FluxTV s'installe en 30 secondes, gratuitement, depuis le Microsoft Store.
+          Merci d'être là cette année.</p>
+        <div class="btn-row">
+          <a class="btn" href="xbox/">FluxTV sur Xbox</a>
+          <a class="btn btn-ghost" href="pc/">FluxTV sur PC</a>
+        </div>
+        <p class="small">Lecteur uniquement · aucune chaîne fournie</p>
+      </header>
+    </div>
+    <div class="noel-videos">
+      <figure>
+        <video controls playsinline preload="none" poster="assets/img/noel-xbox.webp" width="540" height="960" aria-label="Tuto : installer FluxTV sur une Xbox en 30 secondes">
+          <source src="assets/video/noel-xbox.mp4" type="video/mp4">
+        </video>
+        <figcaption>Une Xbox sous le sapin ?</figcaption>
+      </figure>
+      <figure>
+        <video controls playsinline preload="none" poster="assets/img/noel-pc.webp" width="540" height="960" aria-label="Tuto : installer FluxTV sur un PC en 30 secondes">
+          <source src="assets/video/noel-pc.mp4" type="video/mp4">
+        </video>
+        <figcaption>Un PC sous le sapin ?</figcaption>
+      </figure>
+    </div>
+  </div>
 </section>
 
 <!-- ─────────────── Écrans ─────────────── -->
@@ -459,6 +497,7 @@
     </symbol>
   </defs>
 </svg>
+<script src="assets/noel.js?v=20261211" defer></script>
 <script src="assets/site.js?v=20261202" defer></script>
 </body>
 </html>
