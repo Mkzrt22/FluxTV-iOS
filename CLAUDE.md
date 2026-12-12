@@ -34,7 +34,8 @@ Autres dépôts : **Mkzrt22/mkzrt22.github.io** = adresses courtes (`/apk`, `/ti
 dans le dépôt **privé Mkzrt22/FluxTV-Android** (depuis le 1er décembre 2026), avec les **sources du site**
 (`site/`) et les outils de publication : lis son `CLAUDE.md`. Les secrets (clé de signature, compte perso) n'y
 sont pas : le propriétaire les garde à part. En bref :
-- version **8.3.0** (versionCode 46) ; APK publics `pages:fluxtv.apk` (≈ 3 Mo) et `pages:fluxtv-home.apk` ;
+- version **8.4.0** (versionCode 47, publiée le 11 décembre 2026) ; APK publics `pages:fluxtv.apk` (≈ 4 Mo, aussi
+  `apk/fluxtv-47.apk`) et `pages:fluxtv-home.apk` (assistant 1.4) ;
   installation par l'appli Downloader avec le **code 1373510** (raccourci AFTVnews créé le 2 décembre 2026,
   vers `mkzrt22.github.io/apk`) ou l'adresse courte `mkzrt22.github.io/apk` ;
 - mise à jour automatique : `pages:maj/update-publique.json` (`versionCode`, `versionName`, `apkUrl`,
@@ -44,12 +45,12 @@ sont pas : le propriétaire les garde à part. En bref :
   un **Assistant FluxTV Home** (Fire TV, Google TV) pour l'installer ;
 - particularités Android : téléchargement de films/épisodes hors ligne, compte intégré possible dans une APK
   privée, QR codes de dons ; « bientôt sur Google Play ».
-- **travail en cours (8.4)** : branche `android-lots` (lot 1 partie 1 faite le 3 décembre ; 1re vague de corrections de
-  l'audit 8.4 faite le 5 décembre : les 4 importants + 12 priorités, voir `Documentation/Reprise-Android.md`) ; **audit 8.4 de l'app**
-  (5 décembre 2026, sans FluxTV Home) : `Documentation/Audit-Android-8.4-app.md` de la branche `audit-android-8.4`
-  (107 constats dont 4 importants, 28 fonctions, les 20 priorités, plan en 4 lots), captures sur `audit-captures`.
-  Le « lot 1 partie 2 » fait par un autre compte a été perdu faute d'envoi sur GitHub : toujours pousser au fur et à
-  mesure, et pas plus de 3 assistants à la fois (12 en parallèle épuisent la limite de 5 h en quelques minutes).
+- **travail en cours** : branche `android-lots` du dépôt Android. Faits : lots 1 à 3 des audits 8.3 et 8.4, vague 1
+  de corrections de l'audit 8.4, lot 4 tour A (guide en grille, noms nettoyés, contrôle parental, « Mes pays et
+  catégories », démo enrichie). **Suite prévue** : lot 4 tours B et C (`Documentation/Mission-Android-lot4.md`), et
+  TEL-1 (erreur de téléchargement visible dans l'app, encore ouverte). Tout est noté dans
+  `Documentation/Reprise-Android.md` ; audit : `Documentation/Audit-Android-8.4-app.md`. Toujours pousser au fur et
+  à mesure, et pas plus de 3 assistants à la fois (12 en parallèle épuisent la limite de 5 h en quelques minutes).
 Si on te demande de travailler sur Android ou sur le site : ajoute Mkzrt22/FluxTV-Android à la session
 (outil add_repo) ou demande-le au propriétaire.
 
@@ -63,7 +64,7 @@ Pages : accueil (FR) et `en/`, `assistance/` + `en/help/`, `confidentialite/` + 
 `mentions-legales/` + `en/legal/`, une page par appareil pour Google (`xbox/`, `pc/`, `android/`, `iphone/` +
 `en/…`, depuis le 2 décembre 2026), `stats/` (compteur Abacus `abacus.jasoncameron.dev` ; total = somme des
 plateformes), `maj/`. Contenu :
-téléchargements par plateforme (Xbox et PC : Microsoft Store ; Android : APK 8.3.0 ; iPhone/iPad/Apple TV :
+téléchargements par plateforme (Xbox et PC : Microsoft Store ; Android : APK 8.4.0 ; iPhone/iPad/Apple TV :
 IPA 1.2 avec Sideloadly en attendant l'App Store), FluxTV Home, FAQ, dons (Ko-fi, Ethereum, Solana), réseaux
 (TikTok, Instagram, YouTube). Toujours FR + EN. Les politiques de confidentialité des stores pointent ici :
 les garder à jour quand une app change ce qu'elle contacte.
