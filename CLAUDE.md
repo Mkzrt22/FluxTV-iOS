@@ -47,8 +47,10 @@ sont pas : le propriétaire les garde à part. En bref :
   privée, QR codes de dons ; « bientôt sur Google Play ».
 - **travail en cours** : branche `android-lots` du dépôt Android. Faits : lots 1 à 3 des audits 8.3 et 8.4, vague 1
   de corrections de l'audit 8.4, lot 4 tour A (guide en grille, noms nettoyés, contrôle parental, « Mes pays et
-  catégories », démo enrichie). **Suite prévue** : lot 4 tours B et C (`Documentation/Mission-Android-lot4.md`), et
-  TEL-1 (erreur de téléchargement visible dans l'app, encore ouverte). Tout est noté dans
+  catégories », démo enrichie), et **lot 4 tour B le 13 décembre, non publié** (catégories dans le lecteur,
+  sous-titres réglables, image dans l'image, autre lecteur, saison entière, emplacement des téléchargements, TEL-1,
+  replay des playlists, rappels, recherche à la voix). **Suite** : tour C (F25 plusieurs sources, F26 portrait), à
+  confirmer avec le propriétaire ; puis une 8.5.0, publiée seulement avec son accord (signature sur son PC). Tout est noté dans
   `Documentation/Reprise-Android.md` ; audit : `Documentation/Audit-Android-8.4-app.md`. Toujours pousser au fur et
   à mesure, et pas plus de 3 assistants à la fois (12 en parallèle épuisent la limite de 5 h en quelques minutes).
 Si on te demande de travailler sur Android ou sur le site : ajoute Mkzrt22/FluxTV-Android à la session
