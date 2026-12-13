@@ -34,7 +34,9 @@ Autres dépôts : **Mkzrt22/mkzrt22.github.io** = adresses courtes (`/apk`, `/ti
 dans le dépôt **privé Mkzrt22/FluxTV-Android** (depuis le 1er décembre 2026), avec les **sources du site**
 (`site/`) et les outils de publication : lis son `CLAUDE.md`. Les secrets (clé de signature, compte perso) n'y
 sont pas : le propriétaire les garde à part. En bref :
-- version **8.4.0** (versionCode 47, publiée le 11 décembre 2026) ; APK publics `pages:fluxtv.apk` (≈ 4 Mo, aussi
+- version **8.4.0** (versionCode 47, publiée le 11 décembre 2026) — **défaut grave : tuiles et affiches de l'accueil de
+  l'app et grilles Films / Séries qui ne s'ouvrent plus ; 8.4.1 prête sur la branche `hotfix-8.4.1` (versionCode 48),
+  à publier en priorité** (`Documentation/Mission-Android-8.4.1.md`, la 8.5.0 passe à 49) ; APK publics `pages:fluxtv.apk` (≈ 4 Mo, aussi
   `apk/fluxtv-47.apk`) et `pages:fluxtv-home.apk` (assistant 1.4) ;
   installation par l'appli Downloader avec le **code 1373510** (raccourci AFTVnews créé le 2 décembre 2026,
   vers `mkzrt22.github.io/apk`) ou l'adresse courte `mkzrt22.github.io/apk` ;
