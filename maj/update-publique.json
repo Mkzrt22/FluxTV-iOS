@@ -1,9 +1,9 @@
 {
-  "versionCode": 47,
-  "versionName": "8.4.0",
-  "apkUrl": "https://mkzrt22.github.io/FluxTV-iOS/apk/fluxtv-47.apk",
-  "sha256": "9e5d55fcbabade7acda5eff4638304c93b97574b662f7d2d895e351a7ea975cc",
-  "notes": "FluxTV 8.4 : guide TV en grille, contrôle parental, choix des pays et des catégories, noms de chaînes plus propres, programme du jour, « Mon compte », démo plus riche et de nombreuses corrections.",
-  "notes_en": "FluxTV 8.4: grid TV guide, parental control, choose your countries and categories, cleaner channel names, today’s schedule, “My account”, richer demo and many fixes.",
+  "versionCode": 49,
+  "versionName": "8.5.0",
+  "apkUrl": "https://mkzrt22.github.io/FluxTV-iOS/apk/fluxtv-49.apk",
+  "sha256": "54ec17dfdacaff1080aab07b0f6640b21128a693a4c2ac9d564868feb8e4ea25",
+  "notes": "FluxTV 8.5 : image dans l’image, sous-titres réglables, ouvrir dans un autre lecteur, rappels de programmes, recherche à la voix, replay des playlists, saison entière en téléchargement, carte SD et clé USB, et l’accueil qui s’ouvre de nouveau au clic.",
+  "notes_en": "FluxTV 8.5: picture-in-picture, adjustable subtitles, open in another player, programme reminders, voice search, playlist catch-up, download a whole season, SD card and USB drive, and the home screen opens again when clicked.",
   "force": false
 }
