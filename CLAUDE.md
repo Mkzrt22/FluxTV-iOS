@@ -34,11 +34,9 @@ Autres dépôts : **Mkzrt22/mkzrt22.github.io** = adresses courtes (`/apk`, `/ti
 dans le dépôt **privé Mkzrt22/FluxTV-Android** (depuis le 1er décembre 2026), avec les **sources du site**
 (`site/`) et les outils de publication : lis son `CLAUDE.md`. Les secrets (clé de signature, compte perso) n'y
 sont pas : le propriétaire les garde à part. En bref :
-- version **8.4.0** (versionCode 47, publiée le 11 décembre 2026) — **défaut grave : tuiles et affiches de l'accueil de
-  l'app et grilles Films / Séries qui ne s'ouvrent plus ; corrigé ; **8.5.0 (tour B + correction) validée par le
-  propriétaire le 14 décembre, à publier depuis son PC** (`Documentation/Mission-Android-8.5.0.md`, versionCode 49 ;
-  la 8.4.1 de la branche `hotfix-8.4.1` peut être sautée si elle n'est pas déjà en ligne) ; APK publics `pages:fluxtv.apk` (≈ 4 Mo, aussi
-  `apk/fluxtv-47.apk`) et `pages:fluxtv-home.apk` (assistant 1.4) ;
+- version **8.5.0** (versionCode 49, publiée le 15 décembre 2026 : lot 4 tours A et B, et correction de l'accueil
+  de la 8.4.0 dont les tuiles ne s'ouvraient plus ; la 8.4.1, versionCode 48, n'a jamais été publiée) ; APK publics
+  `pages:fluxtv.apk` (≈ 4,4 Mo, aussi `apk/fluxtv-49.apk`) et `pages:fluxtv-home.apk` (assistant 1.4) ;
   installation par l'appli Downloader avec le **code 1373510** (raccourci AFTVnews créé le 2 décembre 2026,
   vers `mkzrt22.github.io/apk`) ou l'adresse courte `mkzrt22.github.io/apk` ;
 - mise à jour automatique : `pages:maj/update-publique.json` (`versionCode`, `versionName`, `apkUrl`,
@@ -50,10 +48,10 @@ sont pas : le propriétaire les garde à part. En bref :
   privée, QR codes de dons ; « bientôt sur Google Play ».
 - **travail en cours** : branche `android-lots` du dépôt Android. Faits : lots 1 à 3 des audits 8.3 et 8.4, vague 1
   de corrections de l'audit 8.4, lot 4 tour A (guide en grille, noms nettoyés, contrôle parental, « Mes pays et
-  catégories », démo enrichie), et **lot 4 tour B le 13 décembre, non publié** (catégories dans le lecteur,
+  catégories », démo enrichie), et **lot 4 tour B le 13 décembre, publié dans la 8.5.0** (catégories dans le lecteur,
   sous-titres réglables, image dans l'image, autre lecteur, saison entière, emplacement des téléchargements, TEL-1,
   replay des playlists, rappels, recherche à la voix). **Suite** : F26 (portrait sur téléphone), à confirmer avec le
-  propriétaire (**pas de « plusieurs sources » : il n'en veut pas**) ; puis une 8.5.0, publiée seulement avec son accord (signature sur son PC). Tout est noté dans
+  propriétaire (**pas de « plusieurs sources » : il n'en veut pas**) ; toute nouvelle version se publie seulement avec son accord (signature sur son PC). Tout est noté dans
   `Documentation/Reprise-Android.md` ; audit : `Documentation/Audit-Android-8.4-app.md`. Toujours pousser au fur et
   à mesure, et pas plus de 3 assistants à la fois (12 en parallèle épuisent la limite de 5 h en quelques minutes).
 Si on te demande de travailler sur Android ou sur le site : ajoute Mkzrt22/FluxTV-Android à la session
@@ -69,7 +67,7 @@ Pages : accueil (FR) et `en/`, `assistance/` + `en/help/`, `confidentialite/` + 
 `mentions-legales/` + `en/legal/`, une page par appareil pour Google (`xbox/`, `pc/`, `android/`, `iphone/` +
 `en/…`, depuis le 2 décembre 2026), `stats/` (compteur Abacus `abacus.jasoncameron.dev` ; total = somme des
 plateformes), `maj/`. Contenu :
-téléchargements par plateforme (Xbox et PC : Microsoft Store ; Android : APK 8.4.0 ; iPhone/iPad/Apple TV :
+téléchargements par plateforme (Xbox et PC : Microsoft Store ; Android : APK 8.5.0 ; iPhone/iPad/Apple TV :
 IPA 1.2 avec Sideloadly en attendant l'App Store), FluxTV Home, FAQ, dons (Ko-fi, Ethereum, Solana), réseaux
 (TikTok, Instagram, YouTube). Toujours FR + EN. Les politiques de confidentialité des stores pointent ici :
 les garder à jour quand une app change ce qu'elle contacte.
