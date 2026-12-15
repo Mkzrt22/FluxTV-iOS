@@ -54,6 +54,9 @@ sont pas : le propriétaire les garde à part. En bref :
   propriétaire (**pas de « plusieurs sources » : il n'en veut pas**) ; toute nouvelle version se publie seulement avec son accord (signature sur son PC). Tout est noté dans
   `Documentation/Reprise-Android.md` ; audit : `Documentation/Audit-Android-8.4-app.md`. Toujours pousser au fur et
   à mesure, et pas plus de 3 assistants à la fois (12 en parallèle épuisent la limite de 5 h en quelques minutes).
+- **Audit complet par une autre IA** (15 décembre 2026) : consigne `Documentation/Prompt-Audit-Complet-GPT.md`
+  (FluxTV-Android, `android-lots`) ; rapport attendu dans `Documentation/Audit-Complet-2026-12.md` (branche
+  `audit-gpt-2026-12`). Xbox : défaut « pas de pause sur les films » signalé le 14 décembre, à diagnostiquer.
 Si on te demande de travailler sur Android ou sur le site : ajoute Mkzrt22/FluxTV-Android à la session
 (outil add_repo) ou demande-le au propriétaire.
 
