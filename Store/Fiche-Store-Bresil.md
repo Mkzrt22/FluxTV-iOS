@@ -49,7 +49,7 @@ ADICIONE SUA FONTE
 TV AO VIVO
 • Categorias claras, canais favoritos e recentes
 • Guia de TV em grade, canal por canal, e a programação do dia de cada canal
-• Replay: reveja programas que já passaram, quando o seu provedor oferece
+• Replay: reveja programas que já passaram, quando o seu provedor oferecer
 • Programa atual e o próximo, com barra de progresso
 • Troca de canal pelo controle, canal anterior com um toque, números de canal e lista de canais durante a reprodução
 
