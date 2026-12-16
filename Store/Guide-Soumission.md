@@ -10,7 +10,7 @@ Fichiers fournis :
 | `FluxTV-Player-Store.msixupload` | le paquet à déposer (version publique, **sans** ton compte) |
 | `Captures/*.png` | captures d'écran 1920 × 1080 (mode démonstration) ; `*-en.png` : les mêmes en anglais, `*-pt.png` en portugais |
 | `Fiche-Store-Bresil.md` | depuis la 1.6 : fiche en portugais du Brésil, nouveautés 1.6 et Pack Soutien en portugais |
-| `Images/*.png` | affiche, boîte, icône et visuels Xbox ; `*-en.png` : versions anglaises (slogan traduit) |
+| `Images/*.png` | affiche, boîte, icône et visuels Xbox ; `*-en.png` : versions anglaises (slogan traduit), `*-pt.png` en portugais |
 | `Notes-certification.txt` | texte (en anglais) pour l'équipe de certification |
 | `confidentialite.html` | politique de confidentialité à mettre en ligne |
 | `rapport-wack.txt` | résultat du kit de certification Windows (même contrôle que le Store) |

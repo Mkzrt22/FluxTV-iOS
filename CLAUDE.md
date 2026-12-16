@@ -55,7 +55,8 @@ captures de `ci-xbox` (`git fetch origin ci-xbox && git archive origin/ci-xbox |
   `HomePage`, `LivePage`, `GuidePage`, `CatalogView` (Films/Séries), fiches, `SearchPage`, `SettingsPage`,
   `SetupPage`, `PlayerView`, `IntroView`, `LanguagePage`. Le csproj inclut tous les `*.cs`/`*.xaml` de ces
   dossiers automatiquement.
-- `Outils/demo/` : scripts qui fabriquent les images et la mire de la démo.
+- `Outils/demo/` : scripts qui fabriquent les images et la mire de la démo. `Outils/store/slogan_langue.py` : affiche
+  et illustration Xbox du Store avec le slogan dans une autre langue (`Store/Images/*-pt.png`).
 - `LISEZMOI.txt` : notice d'installation et touches de la manette (à tenir à jour). `Store/` : guide de
   soumission, notes de certification, confidentialité. `Documentation/Audit-Xbox-1.4.md` : audit complet de
   départ (tous les problèmes trouvés et les idées).
@@ -105,4 +106,4 @@ par FFmpeg (MKV, DTS, TrueHD, AC3…), manette toujours active pendant la lectur
 
 Restes possibles (non faits) : plusieurs sources, User-Agent pour les flux non HLS, contraste élevé, son en
 arrière-plan, test sur une vraie console Retail du lien téléphone avant soumission au Store, captures 4K,
-versions portugaises des deux images du Store qui portent le slogan.
+texte portugais sur la mire de la démo (`Assets/Demo/DemoMire.mp4`, en français et en anglais seulement).

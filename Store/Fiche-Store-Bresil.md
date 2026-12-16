@@ -13,7 +13,7 @@ Le reste de la soumission ne change pas : suis `Guide-Soumission.md` comme d'hab
    réserver `FluxTV Player: player de IPTV` (s'il ne l'est pas déjà). Ne supprime aucun nom déjà réservé.
 2. **Mettre à jour** la soumission › **Packages** › dépose le `FluxTV-Player-Store.msixupload` de la 1.6
    (release « xbox-test » ou dossier `store/` de la branche `ci-xbox`).
-3. **Fiches du Store** : la fiche « Portugais (Brésil) » apparaît. Remplis-la avec les textes ci-dessous
+3. **Fiches du Store** : la fiche « Portugais (Brésil) » apparaît. Remplis-la avec les textes et les images ci-dessous
    (si tu l'avais déjà ajoutée à la main, remplace ses textes : l'ancienne disait que l'app était en anglais
    et en français). Si une fiche « Portugais (Portugal) » existe, colle-lui les mêmes textes : l'app propose
    aussi le portugais aux consoles réglées en portugais du Portugal.
@@ -131,9 +131,10 @@ de test publics). Même ordre que les autres fiches, avec ces légendes :
 
 ### Logos e imagens do Xbox
 
-Les mêmes fichiers que la fiche anglaise (dossier `Images`) : `Affiche-1440x2160-en.png` et
-`Xbox-Hero-1920x1080-en.png` (ou `Xbox-Hero-3840x2160-en.png`) pour les deux images qui portent le slogan, les autres
-sans changement. Le slogan y reste en anglais (pas encore de version portugaise de ces deux images).
+Les mêmes fichiers que les autres fiches (dossier `Images`), sauf les deux images qui portent le slogan, en portugais
+(« Seus canais, filmes e séries ») : `Affiche-1440x2160-pt.png` (affiche 9:16) et `Xbox-Hero-1920x1080-pt.png` (ou
+`Xbox-Hero-3840x2160-pt.png`, illustration principale avec titre 16:9). Elles sont faites par
+`Outils/store/slogan_langue.py` à partir des versions française et anglaise.
 
 ### Informações adicionais
 
@@ -151,7 +152,7 @@ sans changement. Le slogan y reste en anglais (pas encore de version portugaise 
 Fiche française (« Nouveautés de cette version ») :
 
 ```
-Nouveau : FluxTV Player parle maintenant portugais du Brésil. Choisissez la langue au premier lancement, ou à tout moment dans Réglages › Langue. Les noms des listes brésiliennes sont aussi plus lisibles : « BR: GLOBO FHD » devient « GLOBO », avec l'étiquette FHD, et les versions doublées, sous-titrées ou double audio sont signalées (DUB, LEG, DUAL). Correction : la pause des films tient, même si le serveur coupe la connexion pendant la pause.
+Nouveau : FluxTV Player parle maintenant le portugais du Brésil. Choisissez la langue au premier lancement, ou à tout moment dans Réglages › Langue. Les noms des listes brésiliennes sont aussi plus lisibles : « BR: GLOBO FHD » devient « GLOBO », avec l'étiquette FHD, et les versions doublées, sous-titrées ou double audio sont signalées (DUB, LEG, DUAL). Correction : la pause des films tient, même si le serveur coupe la connexion pendant la pause.
 ```
 
 Fiche anglaise (« What's new in this version ») :
