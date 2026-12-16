@@ -64,7 +64,7 @@ UM PLAYER FEITO PARA A TV
 • Timer para desligar
 • Taxa de atualização da TV ajustada ao vídeo (24, 50 ou 60 Hz) para uma imagem fluida
 
-CONTROLE DOS PAIS
+CONTROLE PARENTAL
 • Conteúdo adulto oculto por padrão
 • PIN de 4 dígitos e categorias que você escolhe ocultar
 
@@ -78,7 +78,7 @@ SEUS DADOS FICAM COM VOCÊ
 
 APOIE O FLUXTV (OPCIONAL)
 • Todas as funções são gratuitas
-• Compra opcional no app: o Pacote de Apoio (pagamento único) ajuda no desenvolvimento e, como agradecimento, libera o Tema Dourado e o selo Apoiador
+• Compra opcional no app: o Pacote de Apoio (pagamento único) ajuda no desenvolvimento e, como agradecimento, desbloqueia o tema Dourado e o selo Apoiador
 
 IMPORTANTE: o FluxTV Player é um player de mídia. Ele não fornece, não hospeda e não vende conteúdo, canais ou assinaturas. Você precisa ter suas próprias fontes e os direitos necessários para assisti-las.
 ```
@@ -103,7 +103,7 @@ Escolha de áudio e legendas, mantida nos próximos vídeos
 Taxa de atualização da TV ajustada ao vídeo
 Favoritos, canais recentes e canal anterior
 Busca em canais, filmes e séries
-Controle dos pais: PIN e categorias ocultas
+Controle parental: PIN e categorias ocultas
 Conteúdo adulto oculto por padrão
 Timer para desligar
 Modo de demonstração, sem assinatura
@@ -126,7 +126,7 @@ de test publics). Même ordre que les autres fiches, avec ces légendes :
 | `seriesdetail-pt.png` | Temporadas e episódios, um atrás do outro |
 | `search-pt.png` | Busca instantânea em canais, filmes e séries |
 | `telephone-pt.png` | Adicione sua fonte pelo celular |
-| `movie-pt.png` | Páginas detalhadas, e continue de onde parou |
+| `movie-pt.png` | Páginas detalhadas e retomada de onde você parou |
 | `play-channels-pt.png` | Troque de canal sem sair da reprodução |
 
 ### Logos e imagens do Xbox
@@ -165,7 +165,7 @@ New: FluxTV Player now speaks Brazilian Portuguese. Pick the language at first l
 ## Extension « Pack Soutien » : fiche portugaise
 
 - **Título** : `Pacote de Apoio`
-- **Descrição** : `Apoie o desenvolvimento do FluxTV e, como agradecimento, libere o Tema Dourado e o selo Apoiador. Todas as funções do app continuam gratuitas.`
+- **Descrição** : `Apoie o desenvolvimento do FluxTV e, como agradecimento, desbloqueie o tema Dourado e o selo Apoiador. Todas as funções do app continuam gratuitas.`
 - **Ícone** : `Images/PackSoutien-300x300.png` (le même que les autres langues).
 
 Le prix en reais est calculé par le Store à partir du prix choisi (1,99 €) : rien à faire.

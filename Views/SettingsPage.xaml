@@ -31,7 +31,7 @@
             <TextBlock Text="{ui:T Fr='Réglages', En='Settings'}" Style="{StaticResource TitleText}" />
 
             <!-- Source -->
-            <TextBlock Text="SOURCE" Style="{StaticResource EyebrowText}" Margin="0,22,0,0" />
+            <TextBlock Text="{ui:T Fr='SOURCE', En='SOURCE'}" Style="{StaticResource EyebrowText}" Margin="0,22,0,0" />
             <Border Style="{StaticResource Card}">
                 <StackPanel>
                     <Grid>

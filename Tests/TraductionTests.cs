@@ -22,7 +22,7 @@ namespace FluxTV.Tests
             {
                 Assert.True(Tr.Portuguese && !Tr.English, "langue portugaise");
                 Assert.Equal("pt-BR", Tr.Culture.Name);
-                Assert.Equal("1 h 58", Format.Duration(7080));
+                Assert.Equal("1h58", Format.Duration(7080));
                 Assert.Equal("Continuar", Format.Resume(20));
                 Assert.Equal("Continuar de 4 min", Format.Resume(250));
                 Assert.Equal("★ 7,5", Format.Rating(7.5));
