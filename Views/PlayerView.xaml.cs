@@ -126,6 +126,24 @@ namespace FluxTV.Views
         // Fréquence de la télé : élément déjà traité, et pause le temps du changement de mode
         MediaPlaybackItem rateItem;
         bool pausedForRate;
+        /// <summary>
+        /// Pause demandée (Ⓐ, Lecture/Pause, télécommande) : rien ne relance la lecture tout seul (reconnexion après une
+        /// coupure du serveur, fin du changement de fréquence de la télé) ; seul Lecture la relance.
+        /// </summary>
+        bool userPaused;
+        /// <summary>
+        /// En pause sans flux ouvert : flux qui refuse la pause, ou connexion coupée par le serveur pendant la pause.
+        /// Lecture rouvre le flux à la position gardée (le direct : en temps réel).
+        /// </summary>
+        bool pauseReleased;
+        /// <summary>Position et durée affichées au moment de la pause (secondes), gardées pour une pause sans flux.</summary>
+        double heldPosition, heldDuration;
+        /// <summary>Pause sans flux d'un flux où l'on pouvait se déplacer : ⬅➡ déplacent la position gardée.</summary>
+        bool heldSeekable;
+        /// <summary>Position (secondes) d'une fin de flux prise pour une coupure et rouverte : une 2ᵉ fin au même endroit est la vraie.</summary>
+        double cutRetriedAt;
+        /// <summary>Ⓐ vient d'afficher les commandes : le focus va sur le bouton par défaut au relâchement de la touche.</summary>
+        bool focusOnAcceptUp;
         // Minuterie de mise en veille : heure d'arrêt et choix (30, 60, 90 min, ou fin du programme)
         DateTimeOffset? sleepAt;
         int sleepChoice;
@@ -187,6 +205,20 @@ namespace FluxTV.Views
             {
                 e.Handled = true;
                 Ui(() => Skip(-1));
+            };
+            // Télécommande multimédia, touches Lecture et Pause : mêmes règles que Ⓐ (une pause tient ; un flux qui
+            // refuse la pause est fermé et rouvert à la même minute)
+            player.CommandManager.PlayBehavior.EnablingRule = MediaCommandEnablingRule.Always;
+            player.CommandManager.PauseBehavior.EnablingRule = MediaCommandEnablingRule.Always;
+            player.CommandManager.PlayReceived += (s, e) =>
+            {
+                e.Handled = true;
+                Ui(() => { if (current != null && IsPausedByUser()) ResumeByUser(); });
+            };
+            player.CommandManager.PauseReceived += (s, e) =>
+            {
+                e.Handled = true;
+                Ui(() => { if (current != null && !IsPausedByUser()) PauseByUser(); });
             };
             Video.SetMediaPlayer(player);
             timer.Tick += (s, e) => OnTick();
@@ -286,6 +318,11 @@ namespace FluxTV.Views
             livePausedAt = default(DateTime);
             startCheck = 0;
             pausedForRate = false;
+            userPaused = false;
+            pauseReleased = false;
+            heldPosition = heldDuration = 0;
+            heldSeekable = false;
+            cutRetriedAt = 0;
             CancelSeek();
             CancelNumber();
             HideError();
@@ -545,8 +582,12 @@ namespace FluxTV.Views
             // Élément changé ou lecteur fermé pendant le changement de mode : rien à reprendre ici
             if (closed || !ReferenceEquals(it, item) || !pausedForRate) return;
             pausedForRate = false;
-            try { player.Play(); }
-            catch (Exception) { }
+            // Pause demandée pendant le changement de mode : la lecture reste en pause
+            if (!userPaused)
+            {
+                try { player.Play(); }
+                catch (Exception) { }
+            }
             UpdateState();
         }
 
@@ -556,10 +597,11 @@ namespace FluxTV.Views
         {
             var state = player.PlaybackSession.PlaybackState;
             // Changement de fréquence de la télé en cours : la pause est la nôtre, le chargement reste affiché
-            var busy = !failedShown && (pausedForRate || state == MediaPlaybackState.Opening || state == MediaPlaybackState.Buffering
+            // Pause sans flux (fermé pendant la pause) : rien ne charge
+            var busy = !failedShown && !pauseReleased && (pausedForRate || state == MediaPlaybackState.Opening || state == MediaPlaybackState.Buffering
                                         || (!opened && state != MediaPlaybackState.Paused));
             SetLoading(busy);
-            PlayPauseGlyph.Text = state == MediaPlaybackState.Paused ? "" : "";
+            PlayPauseGlyph.Text = IsPausedByUser() ? "" : "";
             KeepDisplayOn(pausedForRate || state == MediaPlaybackState.Playing || state == MediaPlaybackState.Buffering || state == MediaPlaybackState.Opening);
             TrackLivePause(state);
         }
@@ -612,6 +654,14 @@ namespace FluxTV.Views
         void OnFailed(MediaPlayerError error, int code, int httpStatus)
         {
             if (closed || failedShown || current == null) return;
+            // Pause en cours : une connexion coupée par le serveur pendant la pause ne relance pas la lecture toute seule
+            // (avant : reconnexion aussitôt, et le film repartait) ; Lecture rouvrira le flux à la position gardée
+            if (userPaused && opened)
+            {
+                Journal.Write("Connexion coupée pendant la pause (0x" + code.ToString("X8") + ")" + (current.IsLive ? ", direct" : ""));
+                HoldWithoutStream();
+                return;
+            }
             var live = current.IsLive;
             var wasOpened = opened;
             // Code HTTP : celui de la playlist HLS, sinon celui contenu dans le code d'erreur du lecteur
@@ -889,9 +939,24 @@ namespace FluxTV.Views
         void OnEnded()
         {
             if (endedHandled) return;
+            // Fin du flux pendant une pause : connexion coupée par le serveur (la lecture n'avançait pas)
+            if (userPaused && opened)
+            {
+                Journal.Write("Fin du flux pendant la pause" + (current.IsLive ? ", direct" : ""));
+                HoldWithoutStream();
+                return;
+            }
             if (current.IsLive)
             {
                 // Flux coupé : reconnexion
+                OnFailed(MediaPlayerError.NetworkError, 0, 0);
+                return;
+            }
+            // Film ou épisode arrêté bien avant sa fin (connexion fermée par le serveur, souvent après une longue pause) :
+            // ni marqué « vu », ni fermé ; reconnexion à la même minute (une seule fois au même endroit)
+            if (!current.IsReplay && opened && CutShort())
+            {
+                Journal.Write("Fin du flux bien avant la fin du film : reconnexion");
                 OnFailed(MediaPlayerError.NetworkError, 0, 0);
                 return;
             }
@@ -930,7 +995,15 @@ namespace FluxTV.Views
         /// <summary>Position enregistrée (reprise), ou contenu marqué vu à la fin. Jamais pour un replay (ni reprise, ni « vu »).</summary>
         public void SaveProgress(bool finished = false)
         {
-            if (current == null || current.IsLive || current.IsReplay || !opened || closed) return;
+            if (current == null || current.IsLive || current.IsReplay || closed) return;
+            // Pause sans flux : la position gardée (peut-être déplacée pendant la pause avec ⬅➡)
+            if (pauseReleased)
+            {
+                if (heldDuration > 0 && !double.IsInfinity(heldDuration)) app.Library.SavePosition(current.Ref, heldPosition, heldDuration);
+                lastSave = DateTime.UtcNow;
+                return;
+            }
+            if (!opened) return;
             var session = player.PlaybackSession;
             var duration = session.NaturalDuration.TotalSeconds;
             if (duration <= 0 || double.IsInfinity(duration) || double.IsNaN(duration)) return;
@@ -1011,7 +1084,11 @@ namespace FluxTV.Views
 
         // ───────────────────────────── Commandes ─────────────────────────────
 
-        void ShowOverlay(Overlay o)
+        /// <summary>
+        /// Affiche le bandeau ou les commandes complètes. <paramref name="focus"/> faux : le focus n'y va pas encore
+        /// (Ⓐ : il y va au relâchement de la touche, voir <see cref="OnPreviewKeyUp"/>).
+        /// </summary>
+        void ShowOverlay(Overlay o, bool focus = true)
         {
             lastInteraction = DateTime.UtcNow;
             if (o == Overlay.Hidden)
@@ -1028,7 +1105,7 @@ namespace FluxTV.Views
             }
             overlay = o;
             UpdateInfo();
-            if (o == Overlay.Full)
+            if (o == Overlay.Full && focus)
             {
                 var focused = FocusManager.GetFocusedElement() as DependencyObject;
                 if (!Tv.IsInside(focused, Controls)) FocusDefaultButton();
@@ -1238,27 +1315,176 @@ namespace FluxTV.Views
             else FlashAnim.Begin();
         }
 
+        /// <summary>Ⓐ, bouton Lecture/Pause : pause, ou reprise.</summary>
         void TogglePause()
         {
-            var state = player.PlaybackSession.PlaybackState;
-            if (state == MediaPlaybackState.Paused)
+            if (current == null) return;
+            if (IsPausedByUser()) ResumeByUser();
+            else PauseByUser();
+        }
+
+        /// <summary>
+        /// En pause pour l'utilisateur : pause demandée, flux fermé pendant la pause, ou lecteur en pause (sauf pendant le
+        /// changement de fréquence de la télé : le chargement reste affiché, la lecture va reprendre).
+        /// </summary>
+        bool IsPausedByUser() =>
+            userPaused || pauseReleased || (!pausedForRate && player.PlaybackSession.PlaybackState == MediaPlaybackState.Paused);
+
+        /// <summary>
+        /// Pause demandée. Avant, elle ne se faisait que si le flux disait l'accepter, et une reconnexion pendant la pause
+        /// relançait le film : désormais elle tient jusqu'à Lecture (voir <see cref="userPaused"/>).
+        /// </summary>
+        void PauseByUser()
+        {
+            // Ouverture en cours : rien (comme avant), la lecture démarre d'elle-même
+            if (!opened) return;
+            userPaused = true;
+            heldPosition = ShownPosition();
+            heldDuration = ShownDuration();
+            heldSeekable = current.IsReplay || CanSeekNow();
+            // Changement de fréquence de la télé en cours : la lecture ne reprendra pas à la fin du changement
+            if (pausedForRate)
             {
-                pausedForRate = false;
-                // Direct en pause depuis plus de 30 s : la reprise revient au direct (pas au retard accumulé)
-                if (current.IsLive && livePausedAt != default(DateTime) && (DateTime.UtcNow - livePausedAt).TotalSeconds > LivePauseSeconds)
-                {
-                    livePausedAt = default(DateTime);
-                    BackToLive();
-                    return;
-                }
-                player.Play();
+                UpdateState();
+                return;
             }
-            else if (player.PlaybackSession.CanPause)
+            try { player.Pause(); }
+            catch (Exception) { }
+            if (current.IsLive && livePausedAt == default(DateTime)) livePausedAt = DateTime.UtcNow;
+            SaveProgress();
+            UpdateState();
+            // Flux qui refuse la pause : vu un instant plus tard
+            _ = CheckPausedAsync(generation);
+        }
+
+        /// <summary>Reprise demandée (Lecture).</summary>
+        void ResumeByUser()
+        {
+            userPaused = false;
+            if (pauseReleased)
             {
-                player.Pause();
-                if (current.IsLive && opened && livePausedAt == default(DateTime)) livePausedAt = DateTime.UtcNow;
+                ReopenAfterPause();
+                return;
+            }
+            // Changement de fréquence de la télé en cours : la lecture reprend d'elle-même à la fin du changement
+            if (pausedForRate)
+            {
+                UpdateState();
+                return;
+            }
+            // Direct en pause depuis plus de 30 s : la reprise revient au direct (pas au retard accumulé)
+            if (current.IsLive && livePausedAt != default(DateTime) && (DateTime.UtcNow - livePausedAt).TotalSeconds > LivePauseSeconds)
+            {
+                livePausedAt = default(DateTime);
+                BackToLive();
+                return;
+            }
+            try { player.Play(); }
+            catch (Exception) { }
+            UpdateState();
+        }
+
+        /// <summary>
+        /// Pause vérifiée un instant après la demande. Un flux qui continue (il refuse la pause) est fermé à cette
+        /// position et rouvert là par Lecture ; s'il ne permet pas de s'y replacer, la lecture continue et on le dit.
+        /// </summary>
+        async Task CheckPausedAsync(int gen)
+        {
+            for (var i = 0; i < 3; i++)
+            {
+                await Task.Delay(800);
+                if (closed || gen != generation || current == null || !userPaused || pauseReleased || pausedForRate || !opened) return;
+                var state = player.PlaybackSession.PlaybackState;
+                if (state == MediaPlaybackState.Paused) return;
+                // Mise en mémoire tampon : revu un peu plus tard
+                if (state != MediaPlaybackState.Playing) continue;
+                if (current.IsLive || current.IsReplay || CanSeekNow())
+                {
+                    Journal.Write("Pause refusée par le flux : fermé, rouvert à la reprise" + (current.IsLive ? ", direct" : ""));
+                    HoldWithoutStream();
+                }
+                else
+                {
+                    userPaused = false;
+                    UpdateState();
+                    ShowFlash(Tr.T("Ce flux ne peut pas être mis en pause", "This stream can't be paused"), true);
+                }
+                return;
+            }
+        }
+
+        /// <summary>
+        /// Pause sans flux ouvert : flux qui refuse la pause, ou connexion coupée par le serveur pendant la pause. La
+        /// position est gardée et la connexion au serveur fermée ; le visuel du contenu remplace l'image. Lecture rouvre
+        /// le flux à cette position (le direct : en temps réel).
+        /// </summary>
+        void HoldWithoutStream()
+        {
+            if (current == null || pauseReleased) return;
+            if (!current.IsLive)
+            {
+                var p = ShownPosition();
+                if (p > 0) heldPosition = p;
+                var d = ShownDuration();
+                if (d > 0) heldDuration = d;
+                // Flux qui permettait de se déplacer (vu à la pause : après une coupure, il ne le dit plus)
+                heldSeekable = heldSeekable || current.IsReplay || CanSeekNow();
                 SaveProgress();
             }
+            CancelSeek();
+            ReleaseSource();
+            opened = false;
+            attempting = false;
+            bufferingSince = default(DateTime);
+            livePausedAt = default(DateTime);
+            pausedForRate = false;
+            userPaused = true;
+            pauseReleased = true;
+            CoverVideo(true);
+            UpdateState();
+            UpdateInfo();
+        }
+
+        /// <summary>Reprise d'une pause sans flux : le direct revient en temps réel ; film, épisode ou replay rouvert à la position gardée.</summary>
+        void ReopenAfterPause()
+        {
+            pauseReleased = false;
+            if (current.IsLive)
+            {
+                BackToLive();
+                return;
+            }
+            var shown = heldPosition;
+            if (current.IsReplay && ReplayAt(shown, shown, out var shift) is PlayItem again)
+            {
+                Start(again, shift);
+                return;
+            }
+            var at = shown - replayShift;
+            Start(current.With(at > 0 ? at : (double?)null), replayShift);
+        }
+
+        bool CanSeekNow()
+        {
+            try { return player.PlaybackSession.CanSeek; }
+            catch (Exception) { return false; }
+        }
+
+        /// <summary>
+        /// Fin de flux très en avance sur la durée annoncée (plus de 5 min avant la fin, et avant les 95 %) : connexion
+        /// coupée plutôt que vraie fin. Une seule fois au même endroit : la fin suivante au même endroit est la vraie.
+        /// </summary>
+        bool CutShort()
+        {
+            double d;
+            try { d = player.PlaybackSession.NaturalDuration.TotalSeconds; }
+            catch (Exception) { return false; }
+            var p = CurrentPosition();
+            if (d <= 0 || double.IsInfinity(d) || double.IsNaN(d) || p <= 0) return false;
+            if (d - p < 300 || p > d * 0.95) return false;
+            if (cutRetriedAt > 0 && p < cutRetriedAt + 60) return false;
+            cutRetriedAt = p;
+            return true;
         }
 
         /// <summary>
@@ -1268,6 +1494,20 @@ namespace FluxTV.Views
         /// </summary>
         void SeekBy(double delta)
         {
+            // Pause sans flux : la position gardée se déplace, Lecture rouvrira le flux là
+            if (pauseReleased)
+            {
+                if (current == null || current.IsLive || !heldSeekable) return;
+                var before = heldPosition;
+                var end = heldDuration > 0 ? Math.Max(0, heldDuration - 2) : double.MaxValue;
+                var moved = Math.Min(Math.Max(0, heldPosition + delta), end);
+                if (current.IsReplay) moved = Math.Min(moved, Math.Max(0, ReplayRecorded()));
+                heldPosition = moved;
+                if (Math.Abs(moved - before) >= 1) ShowFlash(Offset(moved - before));
+                ShowOverlay(Overlay.Banner);
+                UpdateVodInfo();
+                return;
+            }
             var session = player.PlaybackSession;
             if (current == null || current.IsLive || !opened) return;
             // Replay dont le flux ne permet pas de se déplacer : rouvert à la bonne minute (CommitSeek)
@@ -1322,8 +1562,8 @@ namespace FluxTV.Views
             UpdateVodInfo();
         }
 
-        /// <summary>Position affichée, en secondes : celle du flux, plus le décalage d'un replay rouvert plus loin.</summary>
-        double ShownPosition() => replayShift + Math.Max(0, player.PlaybackSession.Position.TotalSeconds);
+        /// <summary>Position affichée, en secondes : celle du flux, plus le décalage d'un replay rouvert plus loin ; pendant une pause sans flux, la position gardée.</summary>
+        double ShownPosition() => pauseReleased ? heldPosition : replayShift + Math.Max(0, player.PlaybackSession.Position.TotalSeconds);
 
         /// <summary>
         /// Durée affichée : celle du flux (plus le décalage d'un replay rouvert plus loin) ; replay dont le flux ne la
@@ -1331,6 +1571,7 @@ namespace FluxTV.Views
         /// </summary>
         double ShownDuration()
         {
+            if (pauseReleased && heldDuration > 0) return heldDuration;
             var d = player.PlaybackSession.NaturalDuration.TotalSeconds;
             if (d > 0 && !double.IsInfinity(d) && !double.IsNaN(d)) return replayShift + d;
             var p = current != null && current.IsReplay ? current.Programme : null;
@@ -2369,6 +2610,8 @@ namespace FluxTV.Views
         {
             var k = e.Key;
             lastInteraction = DateTime.UtcNow;
+            // Nouvel appui sur Ⓐ : son relâchement ira là où il est appuyé (bouton, liste), sauf si Ⓐ affiche les commandes
+            if (Keys.IsAccept(k) && !e.KeyStatus.WasKeyDown) focusOnAcceptUp = false;
             if (k == Windows.System.VirtualKey.GamepadB || k == Windows.System.VirtualKey.Escape) return;
             if (SidePanel.Visibility == Visibility.Visible)
             {
@@ -2444,7 +2687,14 @@ namespace FluxTV.Views
             {
                 if (Keys.IsUp(k)) { Zap(-1); e.Handled = true; }
                 else if (Keys.IsDown(k)) { Zap(+1); e.Handled = true; }
-                else if (Keys.IsLeft(k) || Keys.IsRight(k) || Keys.IsAccept(k)) { ShowOverlay(Overlay.Full); e.Handled = true; }
+                else if (Keys.IsAccept(k))
+                {
+                    // Commandes affichées ; le focus y va au relâchement (sinon le bouton « Chaînes » le recevrait)
+                    if (!e.KeyStatus.WasKeyDown) ShowOverlay(Overlay.Full, false);
+                    focusOnAcceptUp = true;
+                    e.Handled = true;
+                }
+                else if (Keys.IsLeft(k) || Keys.IsRight(k)) { ShowOverlay(Overlay.Full); e.Handled = true; }
             }
             else
             {
@@ -2452,12 +2702,33 @@ namespace FluxTV.Views
                 else if (Keys.IsRight(k)) { SeekBy(SeekStep(e)); e.Handled = true; }
                 else if (Keys.IsAccept(k))
                 {
-                    TogglePause();
-                    ShowOverlay(Overlay.Full);
+                    // Pause (ou reprise) à l'appui, une seule fois si la touche reste enfoncée. Le focus va sur Lecture/Pause
+                    // au relâchement de Ⓐ seulement : avant, ce bouton pouvait recevoir le relâchement et relancer aussitôt
+                    // la lecture (le film ne se mettait pas en pause)
+                    if (!e.KeyStatus.WasKeyDown)
+                    {
+                        TogglePause();
+                        ShowOverlay(Overlay.Full, false);
+                    }
+                    focusOnAcceptUp = true;
                     e.Handled = true;
                 }
                 else if (Keys.IsUp(k) || Keys.IsDown(k)) { ShowOverlay(Overlay.Full); e.Handled = true; }
             }
+        }
+
+        /// <summary>
+        /// Relâchement de Ⓐ (ou Entrée, Espace) qui vient d'afficher les commandes : le focus va sur le bouton par défaut,
+        /// et ce relâchement n'arrive à aucun bouton.
+        /// </summary>
+        void OnPreviewKeyUp(object sender, KeyRoutedEventArgs e)
+        {
+            if (!focusOnAcceptUp || !Keys.IsAccept(e.Key)) return;
+            focusOnAcceptUp = false;
+            e.Handled = true;
+            if (closed || overlay != Overlay.Full || SidePanel.Visibility == Visibility.Visible) return;
+            var focused = FocusManager.GetFocusedElement() as DependencyObject;
+            if (!Tv.IsInside(focused, Controls)) FocusDefaultButton();
         }
     }
 }

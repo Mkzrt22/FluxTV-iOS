@@ -5,7 +5,8 @@
     xmlns:ui="using:FluxTV.UI"
     IsTabStop="True"
     UseSystemFocusVisuals="False"
-    PreviewKeyDown="OnPreviewKeyDown">
+    PreviewKeyDown="OnPreviewKeyDown"
+    PreviewKeyUp="OnPreviewKeyUp">
 
     <UserControl.Resources>
         <Storyboard x:Name="ControlsIn">
