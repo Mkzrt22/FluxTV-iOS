@@ -293,18 +293,20 @@ PAL = {
 if __name__ == "__main__":
     what = sys.argv[2] if len(sys.argv) > 2 else "all"
     if what in ("all", "posters"):
-        A = "ANIMATION · "
-        poster("Ed", "ELEPHANTS DREAM", A + "2006", PAL["Ed"])
-        poster("Sintel", "SINTEL", A + "2010", PAL["Sintel"])
-        poster("Glass", "GLASS HALF", A + "2015", PAL["Glass"])
-        poster("Cosmos", ["COSMOS", "LAUNDROMAT"], A + "2015", PAL["Cosmos"])
-        poster("Hero", "HERO", A + "2018", PAL["Hero"])
-        poster("Spring", "SPRING", A + "2019", PAL["Spring"])
-        poster("Coffee", "COFFEE RUN", A + "2020", PAL["Coffee"])
-        poster("Sprite", "SPRITE FRIGHT", A + "2021", PAL["Sprite"])
-        poster("Charge", "CHARGE", A + "2022", PAL["Charge"])
-        poster("Wing", "WING IT!", A + "2023", PAL["Wing"])
-        poster("Caminandes", "CAMINANDES", A + "2013 – 2016", PAL["Caminandes"])
+        # « ANIMATION » : même mot en français et en anglais (une seule affiche), « ANIMAÇÃO » en portugais (…Pt.png)
+        def A(years):
+            return {"": "ANIMATION · " + years, "Pt": "ANIMAÇÃO · " + years}
+        poster("Ed", "ELEPHANTS DREAM", None, PAL["Ed"], A("2006"))
+        poster("Sintel", "SINTEL", None, PAL["Sintel"], A("2010"))
+        poster("Glass", "GLASS HALF", None, PAL["Glass"], A("2015"))
+        poster("Cosmos", ["COSMOS", "LAUNDROMAT"], None, PAL["Cosmos"], A("2015"))
+        poster("Hero", "HERO", None, PAL["Hero"], A("2018"))
+        poster("Spring", "SPRING", None, PAL["Spring"], A("2019"))
+        poster("Coffee", "COFFEE RUN", None, PAL["Coffee"], A("2020"))
+        poster("Sprite", "SPRITE FRIGHT", None, PAL["Sprite"], A("2021"))
+        poster("Charge", "CHARGE", None, PAL["Charge"], A("2022"))
+        poster("Wing", "WING IT!", None, PAL["Wing"], A("2023"))
+        poster("Caminandes", "CAMINANDES", None, PAL["Caminandes"], A("2013 – 2016"))
     if what in ("all", "backdrops"):
         for k in ["Ed", "Sintel", "Glass", "Cosmos", "Hero", "Spring", "Coffee", "Sprite", "Charge", "Wing",
                   "Caminandes1", "Caminandes2", "Caminandes3"]:

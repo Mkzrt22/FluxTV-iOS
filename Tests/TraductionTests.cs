@@ -57,6 +57,8 @@ namespace FluxTV.Tests
                 Assert.Equal("Sinais de teste", Demo.LiveCategory.Name);
                 Assert.True(Demo.Movies[0].Poster.EndsWith("DemoPosterTosPt.png"), "affiche « FICÇÃO CIENTÍFICA »");
                 Assert.True(Demo.SeriesList[0].Cover.EndsWith("DemoPosterOpenPt.png"), "affiche « SÉRIE DE DEMONSTRAÇÃO »");
+                Assert.True(Demo.Movies.First(m => m.Id == "demo:wingit").Poster.EndsWith("DemoPosterWingPt.png"), "affiche « ANIMAÇÃO »");
+                Assert.True(Demo.SeriesList[1].Cover.EndsWith("DemoPosterCaminandesPt.png"), "affiche de Caminandes « ANIMAÇÃO »");
                 Assert.Equal("Tela de teste FluxTV", Demo.Movies.Single(m => m.Id == "demo:mire").Name);
             }
             finally

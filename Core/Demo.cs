@@ -76,11 +76,14 @@ namespace FluxTV.Core
             public string PlotFr, PlotEn, PlotPt, LineFr, LineEn, LinePt, GenreFr = "Animation", GenreEn = "Animation", GenrePt = "Animação";
             public int Year, Seconds;
             public double? Rating;
-            /// <summary>Affiche avec un texte traduit (« SCIENCE-FICTION », « HORS LIGNE »…) : versions « En » et « Pt ».</summary>
+            /// <summary>
+            /// Affiche dont le texte change en anglais (« SCIENCE-FICTION », « HORS LIGNE »…) : version « En ». En portugais,
+            /// toutes les affiches ont leur version « Pt » (« ANIMAÇÃO » à la place d'« ANIMATION »).
+            /// </summary>
             public bool EnPoster;
             public Func<Category> Category;
 
-            public string Poster => Img + "DemoPoster" + Art + (EnPoster ? Language : "") + ".png";
+            public string Poster => Img + "DemoPoster" + Art + (EnPoster || Tr.Portuguese ? Language : "") + ".png";
             public string Backdrop => Img + "DemoBackdrop" + Art + ".png";
             public string Plot => Tr.T(PlotFr, PlotEn, PlotPt);
             public string Line => Tr.T(LineFr, LineEn, LinePt);
@@ -294,7 +297,7 @@ namespace FluxTV.Core
                     FilmEpisode("wingit", 2, 4, F("wingit").Url, "mp4"),
                 }),
             // Vraie série en trois épisodes, réalisée par Pablo Vazquez
-            new Series("demo-caminandes", "Caminandes", Img + "DemoPosterCaminandes.png",
+            new Series("demo-caminandes", "Caminandes", Img + "DemoPosterCaminandes" + (Tr.Portuguese ? Language : "") + ".png",
                 Tr.T("Les aventures de Koro, un jeune lama têtu de Patagonie, en trois courts épisodes réalisés par Pablo Vazquez. Série libre de la Blender Foundation.",
                     "The adventures of Koro, a stubborn young llama from Patagonia, in three short episodes directed by Pablo Vazquez. An open series by the Blender Foundation."),
                 Tr.T("Animation, Comédie", "Animation, Comedy"), null, SeriesCategory.Id, null, 2013, new List<Episode>
