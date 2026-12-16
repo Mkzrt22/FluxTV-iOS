@@ -8,7 +8,8 @@ Fichiers fournis :
 | Fichier | Rôle |
 |---|---|
 | `FluxTV-Player-Store.msixupload` | le paquet à déposer (version publique, **sans** ton compte) |
-| `Captures/*.png` | captures d'écran 1920 × 1080 (mode démonstration) ; `*-en.png` : les mêmes en anglais |
+| `Captures/*.png` | captures d'écran 1920 × 1080 (mode démonstration) ; `*-en.png` : les mêmes en anglais, `*-pt.png` en portugais |
+| `Fiche-Store-Bresil.md` | depuis la 1.6 : fiche en portugais du Brésil, nouveautés 1.6 et Pack Soutien en portugais |
 | `Images/*.png` | affiche, boîte, icône et visuels Xbox ; `*-en.png` : versions anglaises (slogan traduit) |
 | `Notes-certification.txt` | texte (en anglais) pour l'équipe de certification |
 | `confidentialite.html` | politique de confidentialité à mettre en ligne |
@@ -97,6 +98,8 @@ résultats : Espace partenaires › Acquisitions › « Vues et conversions de l
 Depuis la version 1.1, le paquet déclare **l'anglais et le français** : après le dépôt du paquet,
 l'Espace partenaires affiche deux fiches, « Français (France) » et « Anglais (États-Unis) ». Remplis
 les deux (la fiche anglaise est au point 5 bis). L'app, elle, demande la langue au premier lancement.
+Depuis la **1.6**, il déclare aussi le **portugais du Brésil** : une troisième fiche, « Portugais (Brésil) »,
+à remplir avec `Fiche-Store-Bresil.md`.
 
 ### Description (10 000 caractères max)
 
@@ -136,6 +139,8 @@ IMPORTANT : FluxTV Player est un lecteur multimédia. Il ne fournit, n'héberge 
 ```
 
 ### Nouveautés de cette version
+
+Version 1.6 : texte dans `Fiche-Store-Bresil.md` (fin du document), pour les trois fiches.
 
 Version 1.4 (si la 1.3.1 est déjà publiée) :
 
@@ -265,8 +270,8 @@ A PLAYER BUILT FOR THE TV
 • Choice of audio track and subtitles
 • TV refresh rate matched to the video (24, 50 or 60 Hz) for smooth motion
 
-IN ENGLISH AND FRENCH
-• Language asked at first launch, changeable anytime in Settings
+IN ENGLISH, FRENCH AND BRAZILIAN PORTUGUESE
+• Language asked at first launch (the console's language is suggested), changeable anytime in Settings
 
 YOUR DATA STAYS WITH YOU
 • No data collection, no tracking, no ads
@@ -280,6 +285,8 @@ IMPORTANT: FluxTV Player is a media player. It does not provide, host or sell an
 ```
 
 ### What's new in this version
+
+Version 1.6: text in `Fiche-Store-Bresil.md` (end of the document), for all three listings.
 
 Version 1.4 (if 1.3.1 is already published):
 
@@ -337,7 +344,7 @@ Favorites and recent channels
 Search across channels, movies and series
 Adult content hidden by default
 Demo mode, no subscription needed
-In English and French
+In English, French and Brazilian Portuguese
 ```
 
 ### Screenshots (Xbox, PNG 1920 × 1080) — files `Captures/*-en.png`
@@ -410,6 +417,7 @@ purs (qui ne donnent rien en échange) par une extension : c'est pourquoi le pac
    - Anglais — titre : `Supporter Pack` ; description :
      `Support FluxTV's development and unlock the Gold theme and the Supporter badge as a thank-you. Every feature of the app stays free.`
    - Icône (les deux langues) : `Images/PackSoutien-300x300.png`.
+   - Depuis la 1.6 : aussi Portugais (Brésil), titre `Pacote de Apoio` (texte dans `Fiche-Store-Bresil.md`).
 6. **Soumettre au Store** (certification en général en une heure environ).
 
 Ensuite seulement, la mise à jour de l'app : nouvelle soumission de FluxTV Player avec le paquet 1.2,

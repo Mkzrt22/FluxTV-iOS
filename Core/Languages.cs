@@ -6,12 +6,12 @@ namespace FluxTV.Core
     /// <summary>
     /// Noms des langues des pistes audio et des sous-titres, dans la langue de l'app (voir <see cref="Tr"/>) : codes
     /// ISO 639-1 (« fr ») et 639-2 (« fre », « fra »), en majuscules ou non, avec ou sans région (« fr-CA » →
-    /// « Français (Canada) »). Un nom déjà écrit en entier (« French », « Français ») est aussi reconnu.
+    /// « Français (Canada) »). Un nom déjà écrit en entier (« French », « Français », « Francês ») est aussi reconnu.
     /// </summary>
     public static class Languages
     {
-        static readonly Dictionary<string, (string Fr, string En)> Names = BuildNames();
-        static readonly Dictionary<string, (string Fr, string En)> Regions = BuildRegions();
+        static readonly Dictionary<string, (string Fr, string En, string Pt)> Names = BuildNames();
+        static readonly Dictionary<string, (string Fr, string En, string Pt)> Regions = BuildRegions();
 
         /// <summary>Nom de la langue (« Français », « Anglais (États-Unis) ») ; null si le code est vide ou inconnu.</summary>
         public static string Name(string code)
@@ -23,9 +23,9 @@ namespace FluxTV.Core
             if (!Names.TryGetValue(lang, out var n))
             {
                 // Nom écrit en entier, dans l'une ou l'autre langue
-                return Names.TryGetValue(TextTools.Fold(code.Trim()), out n) ? Tr.T(n.Fr, n.En) : null;
+                return Names.TryGetValue(TextTools.Fold(code.Trim()), out n) ? Tr.T(n.Fr, n.En, n.Pt) : null;
             }
-            var name = Tr.T(n.Fr, n.En);
+            var name = Tr.T(n.Fr, n.En, n.Pt);
             for (int i = 1; i < parts.Count; i++)
             {
                 var extra = Qualifier(lang, n.Fr, parts[i]);
@@ -51,7 +51,7 @@ namespace FluxTV.Core
             }
             // Région du pays de la langue (« fr-FR », « fra-FR », « de-DE ») : rien à préciser
             if (p.Length == 2 && Names.TryGetValue(p.ToLowerInvariant(), out var same) && same.Fr == languageFr) return null;
-            return Regions.TryGetValue(p, out var r) ? Tr.T(r.Fr, r.En) : null;
+            return Regions.TryGetValue(p, out var r) ? Tr.T(r.Fr, r.En, r.Pt) : null;
         }
 
         /// <summary>« fr-CA », « fr_ca », « FRE » → morceaux faits de lettres et de chiffres.</summary>
@@ -72,152 +72,153 @@ namespace FluxTV.Core
             return parts;
         }
 
-        static Dictionary<string, (string Fr, string En)> BuildNames()
+        static Dictionary<string, (string Fr, string En, string Pt)> BuildNames()
         {
-            var d = new Dictionary<string, (string Fr, string En)>(StringComparer.Ordinal);
-            void Add(string codes, string fr, string en)
+            var d = new Dictionary<string, (string Fr, string En, string Pt)>(StringComparer.Ordinal);
+            void Add(string codes, string fr, string en, string pt)
             {
-                foreach (var c in codes.Split(' ')) d[c] = (fr, en);
-                // Nom écrit en entier (« french », « francais »)
-                d[TextTools.Fold(fr)] = (fr, en);
-                d[TextTools.Fold(en)] = (fr, en);
+                foreach (var c in codes.Split(' ')) d[c] = (fr, en, pt);
+                // Nom écrit en entier (« french », « francais », « portugues »)
+                d[TextTools.Fold(fr)] = (fr, en, pt);
+                d[TextTools.Fold(en)] = (fr, en, pt);
+                d[TextTools.Fold(pt)] = (fr, en, pt);
             }
-            Add("fr fre fra", "Français", "French");
-            Add("en eng", "Anglais", "English");
-            Add("es spa", "Espagnol", "Spanish");
-            Add("de ger deu", "Allemand", "German");
-            Add("it ita", "Italien", "Italian");
-            Add("pt por", "Portugais", "Portuguese");
-            Add("nl dut nld", "Néerlandais", "Dutch");
-            Add("ar ara", "Arabe", "Arabic");
-            Add("tr tur", "Turc", "Turkish");
-            Add("ru rus", "Russe", "Russian");
-            Add("pl pol", "Polonais", "Polish");
-            Add("ja jpn", "Japonais", "Japanese");
-            Add("zh chi zho", "Chinois", "Chinese");
-            Add("cmn", "Mandarin", "Mandarin");
-            Add("yue", "Cantonais", "Cantonese");
-            Add("ko kor", "Coréen", "Korean");
-            Add("hi hin", "Hindi", "Hindi");
-            Add("sv swe", "Suédois", "Swedish");
-            Add("da dan", "Danois", "Danish");
-            Add("no nor nb nob nn nno", "Norvégien", "Norwegian");
-            Add("fi fin", "Finnois", "Finnish");
-            Add("el gre ell", "Grec", "Greek");
-            Add("he heb iw", "Hébreu", "Hebrew");
-            Add("ro rum ron", "Roumain", "Romanian");
-            Add("hu hun", "Hongrois", "Hungarian");
-            Add("cs cze ces", "Tchèque", "Czech");
-            Add("sk slo slk", "Slovaque", "Slovak");
-            Add("bg bul", "Bulgare", "Bulgarian");
-            Add("hr hrv", "Croate", "Croatian");
-            Add("sr srp", "Serbe", "Serbian");
-            Add("bs bos", "Bosnien", "Bosnian");
-            Add("sl slv", "Slovène", "Slovenian");
-            Add("mk mac mkd", "Macédonien", "Macedonian");
-            Add("sq alb sqi", "Albanais", "Albanian");
-            Add("uk ukr", "Ukrainien", "Ukrainian");
-            Add("be bel", "Biélorusse", "Belarusian");
-            Add("lt lit", "Lituanien", "Lithuanian");
-            Add("lv lav", "Letton", "Latvian");
-            Add("et est", "Estonien", "Estonian");
-            Add("is ice isl", "Islandais", "Icelandic");
-            Add("ga gle", "Irlandais", "Irish");
-            Add("cy wel cym", "Gallois", "Welsh");
-            Add("ca cat", "Catalan", "Catalan");
-            Add("eu baq eus", "Basque", "Basque");
-            Add("gl glg", "Galicien", "Galician");
-            Add("br bre", "Breton", "Breton");
-            Add("co cos", "Corse", "Corsican");
-            Add("oc oci", "Occitan", "Occitan");
-            Add("lb ltz", "Luxembourgeois", "Luxembourgish");
-            Add("mt mlt", "Maltais", "Maltese");
-            Add("vi vie", "Vietnamien", "Vietnamese");
-            Add("th tha", "Thaï", "Thai");
-            Add("id ind in", "Indonésien", "Indonesian");
-            Add("ms may msa", "Malais", "Malay");
-            Add("tl tgl", "Tagalog", "Tagalog");
-            Add("fil", "Filipino", "Filipino");
-            Add("fa per fas", "Persan", "Persian");
-            Add("ur urd", "Ourdou", "Urdu");
-            Add("bn ben", "Bengali", "Bengali");
-            Add("pa pan", "Pendjabi", "Punjabi");
-            Add("ta tam", "Tamoul", "Tamil");
-            Add("te tel", "Télougou", "Telugu");
-            Add("ml mal", "Malayalam", "Malayalam");
-            Add("kn kan", "Kannada", "Kannada");
-            Add("mr mar", "Marathi", "Marathi");
-            Add("gu guj", "Gujarati", "Gujarati");
-            Add("si sin", "Cingalais", "Sinhala");
-            Add("ne nep", "Népalais", "Nepali");
-            Add("ku kur", "Kurde", "Kurdish");
-            Add("hy arm hye", "Arménien", "Armenian");
-            Add("ka geo kat", "Géorgien", "Georgian");
-            Add("az aze", "Azéri", "Azerbaijani");
-            Add("kk kaz", "Kazakh", "Kazakh");
-            Add("uz uzb", "Ouzbek", "Uzbek");
-            Add("mn mon", "Mongol", "Mongolian");
-            Add("km khm", "Khmer", "Khmer");
-            Add("lo lao", "Lao", "Lao");
-            Add("my bur mya", "Birman", "Burmese");
-            Add("am amh", "Amharique", "Amharic");
-            Add("sw swa", "Swahili", "Swahili");
-            Add("af afr", "Afrikaans", "Afrikaans");
-            Add("zu zul", "Zoulou", "Zulu");
-            Add("so som", "Somali", "Somali");
-            Add("ha hau", "Haoussa", "Hausa");
-            Add("yo yor", "Yoruba", "Yoruba");
-            Add("wo wol", "Wolof", "Wolof");
-            Add("ber tzm", "Berbère", "Berber");
-            Add("kab", "Kabyle", "Kabyle");
-            Add("ps pus", "Pachto", "Pashto");
-            Add("yi yid ji", "Yiddish", "Yiddish");
-            Add("la lat", "Latin", "Latin");
-            Add("eo epo", "Espéranto", "Esperanto");
-            Add("mul", "Plusieurs langues", "Multiple languages");
+            Add("fr fre fra", "Français", "French", "Francês");
+            Add("en eng", "Anglais", "English", "Inglês");
+            Add("es spa", "Espagnol", "Spanish", "Espanhol");
+            Add("de ger deu", "Allemand", "German", "Alemão");
+            Add("it ita", "Italien", "Italian", "Italiano");
+            Add("pt por", "Portugais", "Portuguese", "Português");
+            Add("nl dut nld", "Néerlandais", "Dutch", "Holandês");
+            Add("ar ara", "Arabe", "Arabic", "Árabe");
+            Add("tr tur", "Turc", "Turkish", "Turco");
+            Add("ru rus", "Russe", "Russian", "Russo");
+            Add("pl pol", "Polonais", "Polish", "Polonês");
+            Add("ja jpn", "Japonais", "Japanese", "Japonês");
+            Add("zh chi zho", "Chinois", "Chinese", "Chinês");
+            Add("cmn", "Mandarin", "Mandarin", "Mandarim");
+            Add("yue", "Cantonais", "Cantonese", "Cantonês");
+            Add("ko kor", "Coréen", "Korean", "Coreano");
+            Add("hi hin", "Hindi", "Hindi", "Hindi");
+            Add("sv swe", "Suédois", "Swedish", "Sueco");
+            Add("da dan", "Danois", "Danish", "Dinamarquês");
+            Add("no nor nb nob nn nno", "Norvégien", "Norwegian", "Norueguês");
+            Add("fi fin", "Finnois", "Finnish", "Finlandês");
+            Add("el gre ell", "Grec", "Greek", "Grego");
+            Add("he heb iw", "Hébreu", "Hebrew", "Hebraico");
+            Add("ro rum ron", "Roumain", "Romanian", "Romeno");
+            Add("hu hun", "Hongrois", "Hungarian", "Húngaro");
+            Add("cs cze ces", "Tchèque", "Czech", "Tcheco");
+            Add("sk slo slk", "Slovaque", "Slovak", "Eslovaco");
+            Add("bg bul", "Bulgare", "Bulgarian", "Búlgaro");
+            Add("hr hrv", "Croate", "Croatian", "Croata");
+            Add("sr srp", "Serbe", "Serbian", "Sérvio");
+            Add("bs bos", "Bosnien", "Bosnian", "Bósnio");
+            Add("sl slv", "Slovène", "Slovenian", "Esloveno");
+            Add("mk mac mkd", "Macédonien", "Macedonian", "Macedônio");
+            Add("sq alb sqi", "Albanais", "Albanian", "Albanês");
+            Add("uk ukr", "Ukrainien", "Ukrainian", "Ucraniano");
+            Add("be bel", "Biélorusse", "Belarusian", "Bielorrusso");
+            Add("lt lit", "Lituanien", "Lithuanian", "Lituano");
+            Add("lv lav", "Letton", "Latvian", "Letão");
+            Add("et est", "Estonien", "Estonian", "Estoniano");
+            Add("is ice isl", "Islandais", "Icelandic", "Islandês");
+            Add("ga gle", "Irlandais", "Irish", "Irlandês");
+            Add("cy wel cym", "Gallois", "Welsh", "Galês");
+            Add("ca cat", "Catalan", "Catalan", "Catalão");
+            Add("eu baq eus", "Basque", "Basque", "Basco");
+            Add("gl glg", "Galicien", "Galician", "Galego");
+            Add("br bre", "Breton", "Breton", "Bretão");
+            Add("co cos", "Corse", "Corsican", "Corso");
+            Add("oc oci", "Occitan", "Occitan", "Occitano");
+            Add("lb ltz", "Luxembourgeois", "Luxembourgish", "Luxemburguês");
+            Add("mt mlt", "Maltais", "Maltese", "Maltês");
+            Add("vi vie", "Vietnamien", "Vietnamese", "Vietnamita");
+            Add("th tha", "Thaï", "Thai", "Tailandês");
+            Add("id ind in", "Indonésien", "Indonesian", "Indonésio");
+            Add("ms may msa", "Malais", "Malay", "Malaio");
+            Add("tl tgl", "Tagalog", "Tagalog", "Tagalo");
+            Add("fil", "Filipino", "Filipino", "Filipino");
+            Add("fa per fas", "Persan", "Persian", "Persa");
+            Add("ur urd", "Ourdou", "Urdu", "Urdu");
+            Add("bn ben", "Bengali", "Bengali", "Bengali");
+            Add("pa pan", "Pendjabi", "Punjabi", "Punjabi");
+            Add("ta tam", "Tamoul", "Tamil", "Tâmil");
+            Add("te tel", "Télougou", "Telugu", "Télugo");
+            Add("ml mal", "Malayalam", "Malayalam", "Malaiala");
+            Add("kn kan", "Kannada", "Kannada", "Canarês");
+            Add("mr mar", "Marathi", "Marathi", "Marati");
+            Add("gu guj", "Gujarati", "Gujarati", "Guzerate");
+            Add("si sin", "Cingalais", "Sinhala", "Cingalês");
+            Add("ne nep", "Népalais", "Nepali", "Nepalês");
+            Add("ku kur", "Kurde", "Kurdish", "Curdo");
+            Add("hy arm hye", "Arménien", "Armenian", "Armênio");
+            Add("ka geo kat", "Géorgien", "Georgian", "Georgiano");
+            Add("az aze", "Azéri", "Azerbaijani", "Azerbaijano");
+            Add("kk kaz", "Kazakh", "Kazakh", "Cazaque");
+            Add("uz uzb", "Ouzbek", "Uzbek", "Uzbeque");
+            Add("mn mon", "Mongol", "Mongolian", "Mongol");
+            Add("km khm", "Khmer", "Khmer", "Khmer");
+            Add("lo lao", "Lao", "Lao", "Laosiano");
+            Add("my bur mya", "Birman", "Burmese", "Birmanês");
+            Add("am amh", "Amharique", "Amharic", "Amárico");
+            Add("sw swa", "Swahili", "Swahili", "Suaíli");
+            Add("af afr", "Afrikaans", "Afrikaans", "Africâner");
+            Add("zu zul", "Zoulou", "Zulu", "Zulu");
+            Add("so som", "Somali", "Somali", "Somali");
+            Add("ha hau", "Haoussa", "Hausa", "Hauçá");
+            Add("yo yor", "Yoruba", "Yoruba", "Iorubá");
+            Add("wo wol", "Wolof", "Wolof", "Uolofe");
+            Add("ber tzm", "Berbère", "Berber", "Berbere");
+            Add("kab", "Kabyle", "Kabyle", "Cabila");
+            Add("ps pus", "Pachto", "Pashto", "Pashto");
+            Add("yi yid ji", "Yiddish", "Yiddish", "Iídiche");
+            Add("la lat", "Latin", "Latin", "Latim");
+            Add("eo epo", "Espéranto", "Esperanto", "Esperanto");
+            Add("mul", "Plusieurs langues", "Multiple languages", "Vários idiomas");
             // Codes des télévisions françaises : version originale, audiodescription
-            Add("qaa", "Version originale", "Original version");
-            Add("qad", "Audiodescription", "Audio description");
+            Add("qaa", "Version originale", "Original version", "Versão original");
+            Add("qad", "Audiodescription", "Audio description", "Audiodescrição");
             return d;
         }
 
-        static Dictionary<string, (string Fr, string En)> BuildRegions() => new Dictionary<string, (string Fr, string En)>(StringComparer.Ordinal)
+        static Dictionary<string, (string Fr, string En, string Pt)> BuildRegions() => new Dictionary<string, (string Fr, string En, string Pt)>(StringComparer.Ordinal)
         {
-            ["CA"] = ("Canada", "Canada"),
-            ["FR"] = ("France", "France"),
-            ["BE"] = ("Belgique", "Belgium"),
-            ["CH"] = ("Suisse", "Switzerland"),
-            ["LU"] = ("Luxembourg", "Luxembourg"),
-            ["MC"] = ("Monaco", "Monaco"),
-            ["US"] = ("États-Unis", "United States"),
-            ["GB"] = ("Royaume-Uni", "United Kingdom"),
-            ["UK"] = ("Royaume-Uni", "United Kingdom"),
-            ["IE"] = ("Irlande", "Ireland"),
-            ["AU"] = ("Australie", "Australia"),
-            ["NZ"] = ("Nouvelle-Zélande", "New Zealand"),
-            ["IN"] = ("Inde", "India"),
-            ["ZA"] = ("Afrique du Sud", "South Africa"),
-            ["ES"] = ("Espagne", "Spain"),
-            ["MX"] = ("Mexique", "Mexico"),
-            ["AR"] = ("Argentine", "Argentina"),
-            ["CO"] = ("Colombie", "Colombia"),
-            ["CL"] = ("Chili", "Chile"),
-            ["419"] = ("Amérique latine", "Latin America"),
-            ["BR"] = ("Brésil", "Brazil"),
-            ["PT"] = ("Portugal", "Portugal"),
-            ["DE"] = ("Allemagne", "Germany"),
-            ["AT"] = ("Autriche", "Austria"),
-            ["IT"] = ("Italie", "Italy"),
-            ["NL"] = ("Pays-Bas", "Netherlands"),
-            ["MA"] = ("Maroc", "Morocco"),
-            ["DZ"] = ("Algérie", "Algeria"),
-            ["TN"] = ("Tunisie", "Tunisia"),
-            ["EG"] = ("Égypte", "Egypt"),
-            ["LB"] = ("Liban", "Lebanon"),
-            ["SA"] = ("Arabie saoudite", "Saudi Arabia"),
-            ["HK"] = ("Hong Kong", "Hong Kong"),
-            ["MO"] = ("Macao", "Macao"),
-            ["SG"] = ("Singapour", "Singapore"),
+            ["CA"] = ("Canada", "Canada", "Canadá"),
+            ["FR"] = ("France", "France", "França"),
+            ["BE"] = ("Belgique", "Belgium", "Bélgica"),
+            ["CH"] = ("Suisse", "Switzerland", "Suíça"),
+            ["LU"] = ("Luxembourg", "Luxembourg", "Luxemburgo"),
+            ["MC"] = ("Monaco", "Monaco", "Mônaco"),
+            ["US"] = ("États-Unis", "United States", "Estados Unidos"),
+            ["GB"] = ("Royaume-Uni", "United Kingdom", "Reino Unido"),
+            ["UK"] = ("Royaume-Uni", "United Kingdom", "Reino Unido"),
+            ["IE"] = ("Irlande", "Ireland", "Irlanda"),
+            ["AU"] = ("Australie", "Australia", "Austrália"),
+            ["NZ"] = ("Nouvelle-Zélande", "New Zealand", "Nova Zelândia"),
+            ["IN"] = ("Inde", "India", "Índia"),
+            ["ZA"] = ("Afrique du Sud", "South Africa", "África do Sul"),
+            ["ES"] = ("Espagne", "Spain", "Espanha"),
+            ["MX"] = ("Mexique", "Mexico", "México"),
+            ["AR"] = ("Argentine", "Argentina", "Argentina"),
+            ["CO"] = ("Colombie", "Colombia", "Colômbia"),
+            ["CL"] = ("Chili", "Chile", "Chile"),
+            ["419"] = ("Amérique latine", "Latin America", "América Latina"),
+            ["BR"] = ("Brésil", "Brazil", "Brasil"),
+            ["PT"] = ("Portugal", "Portugal", "Portugal"),
+            ["DE"] = ("Allemagne", "Germany", "Alemanha"),
+            ["AT"] = ("Autriche", "Austria", "Áustria"),
+            ["IT"] = ("Italie", "Italy", "Itália"),
+            ["NL"] = ("Pays-Bas", "Netherlands", "Países Baixos"),
+            ["MA"] = ("Maroc", "Morocco", "Marrocos"),
+            ["DZ"] = ("Algérie", "Algeria", "Argélia"),
+            ["TN"] = ("Tunisie", "Tunisia", "Tunísia"),
+            ["EG"] = ("Égypte", "Egypt", "Egito"),
+            ["LB"] = ("Liban", "Lebanon", "Líbano"),
+            ["SA"] = ("Arabie saoudite", "Saudi Arabia", "Arábia Saudita"),
+            ["HK"] = ("Hong Kong", "Hong Kong", "Hong Kong"),
+            ["MO"] = ("Macao", "Macao", "Macau"),
+            ["SG"] = ("Singapour", "Singapore", "Singapura"),
         };
     }
 }

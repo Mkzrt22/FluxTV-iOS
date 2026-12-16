@@ -13,7 +13,7 @@
         </Style>
     </Page.Resources>
 
-    <!-- Premier lancement : textes dans les deux langues, quelle que soit celle de l'appareil ; même fond que
+    <!-- Premier lancement : textes dans les trois langues, quelle que soit celle de l'appareil ; même fond que
          le reste de l'app -->
     <Grid>
         <Image Source="ms-appx:///Assets/Fond.jpg" Stretch="UniformToFill" IsHitTestVisible="False" />
@@ -29,15 +29,18 @@
                 <Image Source="ms-appx:///Assets/BrandMark.png" Width="64" Height="64" HorizontalAlignment="Left" />
                 <TextBlock Text="Choisis ta langue" Style="{StaticResource DisplayText}" Margin="0,20,0,0" />
                 <TextBlock Text="Choose your language" Style="{StaticResource BodyText}" Margin="0,8,0,0" FontSize="20" />
-                <!-- Une ligne par langue : jamais une langue coupée au milieu de l'autre -->
+                <TextBlock Text="Escolha seu idioma" Style="{StaticResource BodyText}" Margin="0,4,0,0" FontSize="20" />
+                <!-- Une ligne par langue : jamais une langue coupée au milieu d'une autre -->
                 <TextBlock Style="{StaticResource FaintText}" Margin="0,22,0,0" TextWrapping="WrapWholeWords"
                            Text="Modifiable à tout moment dans les réglages" />
                 <TextBlock Style="{StaticResource FaintText}" Margin="0,4,0,0" TextWrapping="WrapWholeWords"
                            Text="You can change it anytime in Settings" />
+                <TextBlock Style="{StaticResource FaintText}" Margin="0,4,0,0" TextWrapping="WrapWholeWords"
+                           Text="Você pode mudar a qualquer momento nas Configurações" />
             </StackPanel>
 
             <StackPanel Grid.Column="2" VerticalAlignment="Center">
-                <TextBlock Text="LANGUE · LANGUAGE" Style="{StaticResource EyebrowText}" Margin="0,0,0,6" />
+                <TextBlock Text="LANGUE · LANGUAGE · IDIOMA" Style="{StaticResource EyebrowText}" Margin="0,0,0,6" />
                 <Button x:Name="FrenchChoice" Style="{StaticResource CardButton}" Height="70" Margin="0,8,0,0" Click="OnFrench">
                     <Grid>
                         <Border CornerRadius="16" Background="{StaticResource GlassStrongBrush}" BorderBrush="{StaticResource StrokeBrush}" BorderThickness="1" />
@@ -53,6 +56,15 @@
                         <StackPanel Margin="22,0" VerticalAlignment="Center">
                             <TextBlock Text="English" Style="{StaticResource ChoiceTitle}" />
                             <TextBlock Text="English interface" Style="{StaticResource ChoiceText}" />
+                        </StackPanel>
+                    </Grid>
+                </Button>
+                <Button x:Name="PortugueseChoice" Style="{StaticResource CardButton}" Height="70" Margin="0,12,0,0" Click="OnPortuguese">
+                    <Grid>
+                        <Border CornerRadius="16" Background="{StaticResource GlassStrongBrush}" BorderBrush="{StaticResource StrokeBrush}" BorderThickness="1" />
+                        <StackPanel Margin="22,0" VerticalAlignment="Center">
+                            <TextBlock Text="Português (Brasil)" Style="{StaticResource ChoiceTitle}" />
+                            <TextBlock Text="Interface em português" Style="{StaticResource ChoiceText}" />
                         </StackPanel>
                     </Grid>
                 </Button>

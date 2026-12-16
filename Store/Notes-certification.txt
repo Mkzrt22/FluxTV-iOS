@@ -6,7 +6,7 @@ NOTES FOR CERTIFICATION
 FluxTV Player is a media player for the user's OWN IPTV sources: an M3U playlist link or an Xtream Codes account provided by the user's TV service. The app does not provide, host, sell or link to any channel, movie or subscription.
 
 LANGUAGE
-The app is in English and French. On first launch it asks for the language (the console's language is preselected); it can be changed anytime in Settings › "Language". The steps below use the English interface.
+The app is in English, French and Brazilian Portuguese. On first launch it asks for the language (the console's language is preselected); it can be changed anytime in Settings › "Language". The steps below use the English interface.
 
 HOW TO TEST WITHOUT AN ACCOUNT
 After choosing the language, select "Try the demo". No login is required. The demo loads:

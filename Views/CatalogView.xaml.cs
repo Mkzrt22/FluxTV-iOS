@@ -113,7 +113,9 @@ namespace FluxTV.Views
         /// <summary>Catégorie du fournisseur, que l'on peut masquer (pas « Favoris » ni « Tous les films »).</summary>
         static bool CanHide(CategoryItem c) => c != null && c.Id != FavoritesId && c.Id != AllId;
 
-        string Count(int n) => IsSeries ? Format.Count(n, "série", "séries", "series", "series") : Format.Count(n, "film", "films", "movie", "movies");
+        string Count(int n) => IsSeries
+            ? Format.Count(n, "série", "séries", "series", "series", "série", "séries")
+            : Format.Count(n, "film", "films", "movie", "movies", "filme", "filmes");
 
         public void FocusDefault()
         {
@@ -518,7 +520,7 @@ namespace FluxTV.Views
             {
                 hiding = true;
                 bool allowed;
-                try { allowed = await PinPad.AskAsync(Tr.T("Pour masquer «\u00A0" + c.Name + "\u00A0».", "To hide “" + c.Name + "”.")); }
+                try { allowed = await PinPad.AskAsync(Tr.T("Pour masquer «\u00A0" + c.Name + "\u00A0».", "To hide “" + c.Name + "”.", "Para ocultar “" + c.Name + "”.")); }
                 finally { hiding = false; }
                 if (!allowed) return;
             }
@@ -526,7 +528,7 @@ namespace FluxTV.Views
             {
                 confirmHideId = c.Id;
                 confirmHideUntil = DateTime.UtcNow + HideConfirmTime;
-                app.Toast(Tr.T("Appuie encore sur ☰ pour masquer «\u00A0" + c.Name + "\u00A0»", "Press ☰ again to hide “" + c.Name + "”"));
+                app.Toast(Tr.T("Appuie encore sur ☰ pour masquer «\u00A0" + c.Name + "\u00A0»", "Press ☰ again to hide “" + c.Name + "”", "Pressione ☰ de novo para ocultar “" + c.Name + "”"));
                 return;
             }
             confirmHideId = null;
@@ -543,7 +545,7 @@ namespace FluxTV.Views
             }
             // Rechargement fait (ou lancé) par le changement : rien d'autre à garder
             afterHideId = null;
-            app.Toast(Tr.T("«\u00A0" + c.Name + "\u00A0» masquée · réaffiche-la dans les réglages", "“" + c.Name + "” hidden · unhide it in Settings"));
+            app.Toast(Tr.T("«\u00A0" + c.Name + "\u00A0» masquée · réaffiche-la dans les réglages", "“" + c.Name + "” hidden · unhide it in Settings", "“" + c.Name + "” oculta · reexiba nas Configurações"));
         }
 
         async void OnCategoryClick(object sender, ItemClickEventArgs e)

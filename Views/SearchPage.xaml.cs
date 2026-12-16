@@ -335,7 +335,7 @@ namespace FluxTV.Views
                 SetRow(SeriesRow, foundSeries.Items.Select(SeriesCard).ToList(), foundSeries.Total);
 
                 var total = foundChannels.Items.Count + foundMovies.Items.Count + foundSeries.Items.Count;
-                SetState(false, total == 0 ? Tr.T("Aucun résultat pour « " + query + " ».", "No results for “" + query + "”.") : "");
+                SetState(false, total == 0 ? Tr.T("Aucun résultat pour « " + query + " ».", "No results for “" + query + "”.", "Nenhum resultado para “" + query + "”.") : "");
                 // Recherche choisie ou validée : le focus passe du champ au premier résultat (s'il n'est pas allé ailleurs)
                 if (focusResults)
                 {

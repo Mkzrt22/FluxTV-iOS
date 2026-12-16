@@ -314,7 +314,8 @@ namespace FluxTV.UI
         public static string Range(DateTimeOffset start, DateTimeOffset stop) => Format.Hour(start) + " – " + Format.Hour(stop);
 
         /// <summary>
-        /// Ⓐ sur un programme à venir : « « Sintel » commence à 20:30 », « … demain à 06:00 », « … le mercredi 3 à 21:00 ».
+        /// Ⓐ sur un programme à venir : « « Sintel » commence à 20:30 », « … demain à 06:00 », « … le mercredi 3 à 21:00 » ;
+        /// en portugais « “Sintel” começa na quarta-feira, dia 3, às 21:00 » (« no » devant samedi et dimanche).
         /// </summary>
         public static string StartsAt(ProgrammeItem c, DateTimeOffset now)
         {
@@ -322,9 +323,18 @@ namespace FluxTV.UI
             var start = c.Programme.Start;
             var local = start.ToLocalTime();
             var days = (local.Date - now.ToLocalTime().Date).Days;
-            var day = days <= 0 ? "" : days == 1 ? Tr.T("demain ", "tomorrow ") : Tr.T("le ", "on ") + local.ToString("dddd d", Tr.Culture) + " ";
+            string day;
+            if (days <= 0) day = "";
+            else if (days == 1) day = Tr.T("demain ", "tomorrow ");
+            else
+            {
+                var weekend = local.DayOfWeek == DayOfWeek.Saturday || local.DayOfWeek == DayOfWeek.Sunday;
+                day = Tr.T("le " + local.ToString("dddd d", Tr.Culture) + " ", "on " + local.ToString("dddd d", Tr.Culture) + " ",
+                           (weekend ? "no " : "na ") + local.ToString("dddd, 'dia' d,", Tr.Culture) + " ");
+            }
             var hour = Format.Hour(start);
-            return Tr.T("« " + c.Title + " » commence " + day + "à " + hour, "“" + c.Title + "” starts " + day + "at " + hour);
+            return Tr.T("« " + c.Title + " » commence " + day + "à " + hour, "“" + c.Title + "” starts " + day + "at " + hour,
+                        "“" + c.Title + "” começa " + day + "às " + hour);
         }
     }
 

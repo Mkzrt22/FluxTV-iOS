@@ -112,8 +112,8 @@
                 </StackPanel>
             </Border>
 
-            <!-- Langue : titre dans les deux langues, pour s'y retrouver même dans l'autre -->
-            <TextBlock Text="LANGUE · LANGUAGE" Style="{StaticResource EyebrowText}" Margin="0,24,0,0" />
+            <!-- Langue : titre dans les trois langues, pour s'y retrouver même dans une autre -->
+            <TextBlock Text="LANGUE · LANGUAGE · IDIOMA" Style="{StaticResource EyebrowText}" Margin="0,24,0,0" />
             <Border Style="{StaticResource Card}">
                 <StackPanel>
                     <TextBlock Text="{ui:T Fr='Langue de l’app', En='App language'}" Style="{StaticResource SettingTitle}" />
@@ -132,6 +132,13 @@
                                 <TextBlock x:Name="EnglishMark" Text="&#xE73E;" Style="{StaticResource IconText}" FontSize="12"
                                            Foreground="{StaticResource AccentBrightBrush}" Margin="0,0,8,0" />
                                 <TextBlock Text="English" VerticalAlignment="Center" />
+                            </StackPanel>
+                        </Button>
+                        <Button x:Name="PortugueseButton" Style="{StaticResource ChipButton}" Margin="10,0,0,0" Click="OnPortuguese">
+                            <StackPanel Orientation="Horizontal">
+                                <TextBlock x:Name="PortugueseMark" Text="&#xE73E;" Style="{StaticResource IconText}" FontSize="12"
+                                           Foreground="{StaticResource AccentBrightBrush}" Margin="0,0,8,0" />
+                                <TextBlock Text="Português" VerticalAlignment="Center" />
                             </StackPanel>
                         </Button>
                     </StackPanel>

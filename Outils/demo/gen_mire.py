@@ -1,5 +1,5 @@
 # Mire FluxTV originale : fond 1280 × 720 (barres, cercle, logo de l'app, textes en Sora) pour le clip hors ligne,
-# point mobile, et affiche 600 × 900 (FR/EN) du film « Mire FluxTV ».
+# point mobile, et affiche 600 × 900 (FR/EN/PT) du film « Mire FluxTV ».
 # Usage : python3 -I gen_mire.py <racine du dépôt Xbox> <dossier de sortie>
 import os, sys
 from PIL import Image, ImageDraw, ImageFont
@@ -97,3 +97,4 @@ if __name__ == "__main__":
     dot().save(os.path.join(OUT, "mire-point.png"))
     poster("", "MIRE FLUXTV", "HORS LIGNE · 2026")
     poster("En", "FLUXTV TEST CARD", "OFFLINE · 2026")
+    poster("Pt", "TELA DE TESTE FLUXTV", "OFFLINE · 2026")

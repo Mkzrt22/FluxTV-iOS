@@ -251,7 +251,7 @@ namespace FluxTV.Views
             for (int i = 0; i < list.Count; i++) made.Add(new GuideRow(list[i], i));
             ClearFocusTarget();
             SetRows(made);
-            CountText.Text = c == null ? "" : c.Name + " · " + Format.Count(made.Count, "chaîne", "chaînes", "channel", "channels");
+            CountText.Text = c == null ? "" : c.Name + " · " + Format.Count(made.Count, "chaîne", "chaînes", "channel", "channels", "canal", "canais");
             if (made.Count == 0)
             {
                 ShowEmpty();

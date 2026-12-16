@@ -854,7 +854,7 @@ namespace FluxTV.Views
             name = name?.Trim();
             return string.IsNullOrEmpty(name)
                 ? Tr.T("Impossible de lire cette chaîne", "Can’t play this channel")
-                : Tr.T("Impossible de lire «\u00A0" + name + "\u00A0»", "Can’t play “" + name + "”");
+                : Tr.T("Impossible de lire «\u00A0" + name + "\u00A0»", "Can’t play “" + name + "”", "Não é possível reproduzir “" + name + "”");
         }
 
         /// <summary>
@@ -874,11 +874,13 @@ namespace FluxTV.Views
         {
             if (httpStatus == 401 || httpStatus == 403)
                 return Tr.T("Le serveur refuse l’accès (code " + httpStatus + ")\u00A0: abonnement expiré, ou trop d’écrans connectés en même temps.",
-                    "The server denied access (code " + httpStatus + "): subscription expired, or too many screens connected at once.");
+                    "The server denied access (code " + httpStatus + "): subscription expired, or too many screens connected at once.",
+                    "O servidor recusou o acesso (código " + httpStatus + "): assinatura expirada ou telas demais conectadas ao mesmo tempo.");
             if (httpStatus == 404) return Tr.T("Ce flux est introuvable sur le serveur (code 404).", "This stream wasn’t found on the server (code 404).");
             if (httpStatus >= 500)
                 return Tr.T("Le serveur du fournisseur ne répond pas correctement (code " + httpStatus + "). Réessaie dans un instant.",
-                    "The provider’s server isn’t responding properly (code " + httpStatus + "). Try again in a moment.");
+                    "The provider’s server isn’t responding properly (code " + httpStatus + "). Try again in a moment.",
+                    "O servidor do provedor não está respondendo corretamente (código " + httpStatus + "). Tente de novo daqui a pouco.");
             switch (error)
             {
                 case MediaPlayerError.NetworkError:

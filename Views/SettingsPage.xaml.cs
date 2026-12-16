@@ -58,11 +58,12 @@ namespace FluxTV.Views
                 ControllerTitle.Text = Tr.T("MANETTE ET CLAVIER", "CONTROLLER AND KEYBOARD");
                 KeyboardText.Visibility = Visibility.Visible;
             }
-            var english = Lang.Current == Lang.En;
-            FrenchMark.Visibility = english ? Visibility.Collapsed : Visibility.Visible;
-            EnglishMark.Visibility = english ? Visibility.Visible : Visibility.Collapsed;
+            var language = Lang.Current;
+            FrenchMark.Visibility = language == Lang.Fr ? Visibility.Visible : Visibility.Collapsed;
+            EnglishMark.Visibility = language == Lang.En ? Visibility.Visible : Visibility.Collapsed;
+            PortugueseMark.Visibility = language == Lang.Pt ? Visibility.Visible : Visibility.Collapsed;
             // Langue choisie visible de loin : pastille teintée et liserée d'accent, en plus de la coche
-            var chosen = english ? EnglishButton : FrenchButton;
+            var chosen = LanguageButton(language);
             chosen.Background = Palette.AccentSoft;
             chosen.BorderBrush = Palette.AccentBright;
             chosen.BorderThickness = new Thickness(1.5);
@@ -94,7 +95,7 @@ namespace FluxTV.Views
             if (focusLanguage)
             {
                 focusLanguage = false;
-                (Lang.Current == Lang.En ? EnglishButton : FrenchButton).Focus(FocusState.Keyboard);
+                LanguageButton(Lang.Current).Focus(FocusState.Keyboard);
                 return;
             }
             RefreshButton.Focus(FocusState.Keyboard);
@@ -113,6 +114,11 @@ namespace FluxTV.Views
         void OnFrench(object sender, RoutedEventArgs e) => App.ChangeLanguage(Lang.Fr);
 
         void OnEnglish(object sender, RoutedEventArgs e) => App.ChangeLanguage(Lang.En);
+
+        void OnPortuguese(object sender, RoutedEventArgs e) => App.ChangeLanguage(Lang.Pt);
+
+        /// <summary>Pastille d'une langue (« fr », « en » ou « pt »).</summary>
+        Button LanguageButton(string code) => code == Lang.En ? EnglishButton : code == Lang.Pt ? PortugueseButton : FrenchButton;
 
         void OnTopFocus(object sender, RoutedEventArgs e) => Scroller.ChangeView(null, 0, null);
 
@@ -290,8 +296,8 @@ namespace FluxTV.Views
             {
                 var date = Format.Date(exp);
                 var days = a.DaysLeft(DateTimeOffset.UtcNow) ?? 0;
-                if (exp <= DateTimeOffset.UtcNow) line = Tr.T("Abonnement expiré le " + date, "Subscription expired on " + date);
-                else line = Tr.T("Expire le " + date + " (dans " + days + "\u00A0j)", "Expires on " + date + " (in " + days + (days == 1 ? " day)" : " days)"));
+                if (exp <= DateTimeOffset.UtcNow) line = Tr.T("Abonnement expiré le " + date, "Subscription expired on " + date, "Assinatura expirada em " + date);
+                else line = Tr.T("Expire le " + date + " (dans " + days + "\u00A0j)", "Expires on " + date + " (in " + days + (days == 1 ? " day)" : " days)"), "Expira em " + date + " (daqui a " + days + (days == 1 ? " dia)" : " dias)"));
             }
             else
             {
@@ -307,10 +313,11 @@ namespace FluxTV.Views
             var a = app.Account;
             if (!(a?.MaxConnections is int max) || max <= 0) return "";
             if (!(a.ActiveConnections is int used))
-                return Format.Count(max, "connexion simultanée", "connexions simultanées", "simultaneous connection", "simultaneous connections");
-            return Tr.English
-                ? used + " of " + max + (max == 1 ? " connection" : " connections") + " in use"
-                : used + (used > 1 ? " connexions utilisées" : " connexion utilisée") + " sur " + max;
+                return Format.Count(max, "connexion simultanée", "connexions simultanées", "simultaneous connection", "simultaneous connections",
+                    "conexão simultânea", "conexões simultâneas");
+            return Tr.T(used + (used > 1 ? " connexions utilisées" : " connexion utilisée") + " sur " + max,
+                        used + " of " + max + (max == 1 ? " connection" : " connections") + " in use",
+                        used + " de " + max + (max == 1 ? " conexão em uso" : " conexões em uso"));
         }
 
         /// <summary>« Vérifier le compte » : le serveur est interrogé de nouveau, puis un message dit ce qu'il en est.</summary>
@@ -329,7 +336,7 @@ namespace FluxTV.Views
             }
             if (!ReferenceEquals(repo, app.Repo)) return;
             if (problem != null) app.Toast(problem);
-            else if (app.Account?.Expiry is DateTimeOffset exp) app.Toast(Tr.T("Compte actif jusqu’au " + Format.Date(exp), "Account active until " + Format.Date(exp)));
+            else if (app.Account?.Expiry is DateTimeOffset exp) app.Toast(Tr.T("Compte actif jusqu’au " + Format.Date(exp), "Account active until " + Format.Date(exp), "Conta ativa até " + Format.Date(exp)));
             else app.Toast(Tr.T("Compte actif", "Account active"));
         }
 
@@ -662,12 +669,12 @@ namespace FluxTV.Views
             pinBusy = true;
             try
             {
-                if (!await PinPad.AskAsync(Tr.T("Pour réafficher «\u00A0" + c.Name + "\u00A0».", "To unhide “" + c.Name + "”."))) return;
+                if (!await PinPad.AskAsync(Tr.T("Pour réafficher «\u00A0" + c.Name + "\u00A0».", "To unhide “" + c.Name + "”.", "Para reexibir “" + c.Name + "”."))) return;
                 var shown = app.ShowCategory(c.Key);
                 // Listes refaites partout (app.ShowCategory) ; ici, la ligne disparaît et le focus passe à sa voisine
                 FillHidden();
                 app.Toast(shown
-                    ? Tr.T("«\u00A0" + c.Name + "\u00A0» est de nouveau visible", "“" + c.Name + "” is visible again")
+                    ? Tr.T("«\u00A0" + c.Name + "\u00A0» est de nouveau visible", "“" + c.Name + "” is visible again", "“" + c.Name + "” está visível de novo")
                     : Tr.T("La catégorie n’a pas pu être réaffichée", "The category couldn’t be unhidden"));
             }
             finally { pinBusy = false; }

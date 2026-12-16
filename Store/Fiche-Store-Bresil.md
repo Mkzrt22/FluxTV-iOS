@@ -1,0 +1,171 @@
+# FluxTV Player 1.6 — fiche du Store en portugais (Brésil) et nouveautés
+
+La 1.6 traduit toute l'app en **portugais du Brésil** (le Brésil est le 1er pays de FluxTV sur Xbox). Le paquet
+déclare maintenant trois langues : après le dépôt du paquet 1.6, l'Espace partenaires affiche **trois fiches**,
+« Français (France) », « Anglais (États-Unis) » et **« Portugais (Brésil) »**. La fiche portugaise doit être
+remplie avant d'envoyer la soumission : tous ses textes sont ci-dessous, prêts à copier-coller.
+
+Le reste de la soumission ne change pas : suis `Guide-Soumission.md` comme d'habitude.
+
+## Étapes dans l'Espace partenaires
+
+1. **Nom portugais** : FluxTV Player › Gestion du produit › **Gérer les noms de l'app** (Manage app names) ›
+   réserver `FluxTV Player: player de IPTV` (s'il ne l'est pas déjà). Ne supprime aucun nom déjà réservé.
+2. **Mettre à jour** la soumission › **Packages** › dépose le `FluxTV-Player-Store.msixupload` de la 1.6
+   (release « xbox-test » ou dossier `store/` de la branche `ci-xbox`).
+3. **Fiches du Store** : la fiche « Portugais (Brésil) » apparaît. Remplis-la avec les textes ci-dessous
+   (si tu l'avais déjà ajoutée à la main, remplace ses textes : l'ancienne disait que l'app était en anglais
+   et en français). Si une fiche « Portugais (Portugal) » existe, colle-lui les mêmes textes : l'app propose
+   aussi le portugais aux consoles réglées en portugais du Portugal.
+4. Dans les fiches française et anglaise : colle les **nouveautés 1.6** (fin de ce document) ; dans la
+   description anglaise, remplace « IN ENGLISH AND FRENCH » et « In English and French » comme indiqué dans
+   `Guide-Soumission.md` (déjà à jour).
+5. **Extension « Pack Soutien »** (facultatif, mais l'app l'appelle maintenant « Pacote de Apoio » en
+   portugais) : Extensions › packsoutien › nouvelle soumission › Fiches du Store › « Ajouter/supprimer des
+   langues » › Portugais (Brésil) › textes au bas de ce document › Soumettre.
+6. **Soumettre au Store**.
+
+---
+
+## Fiche « Portugais (Brésil) »
+
+### Nome do produto
+
+```
+FluxTV Player: player de IPTV
+```
+
+### Descrição
+
+```
+O FluxTV Player é um player de IPTV gratuito e elegante, pensado para a TV: assista às SUAS próprias fontes (conta Xtream ou lista M3U), com canais ao vivo, guia de TV, replay, filmes e séries, no seu Xbox e no seu PC.
+
+ADICIONE SUA FONTE
+• Conta Xtream (servidor, usuário e senha) ou link de lista M3U
+• Pelo celular: escaneie o QR code exibido na TV e cole seus dados, sem digitar nada com o controle
+• Compatível com o guia de programação XMLTV
+• Modo de demonstração para conhecer o app sem assinatura
+
+TV AO VIVO
+• Categorias claras, canais favoritos e recentes
+• Guia de TV em grade, canal por canal, e a programação do dia de cada canal
+• Replay: reveja programas que já passaram, quando o seu provedor oferece
+• Programa atual e o próximo, com barra de progresso
+• Troca de canal pelo controle, canal anterior com um toque, números de canal e lista de canais durante a reprodução
+
+FILMES E SÉRIES
+• Pôsteres grandes, páginas detalhadas, temporadas e episódios
+• Continua de onde você parou
+• O próximo episódio começa sozinho
+
+UM PLAYER FEITO PARA A TV
+• Tudo funciona com o controle, com menus fáceis de ler do sofá
+• Escolha do áudio e das legendas, mantida nos próximos vídeos
+• Timer para desligar
+• Taxa de atualização da TV ajustada ao vídeo (24, 50 ou 60 Hz) para uma imagem fluida
+
+CONTROLE DOS PAIS
+• Conteúdo adulto oculto por padrão
+• PIN de 4 dígitos e categorias que você escolhe ocultar
+
+EM PORTUGUÊS
+• App em português do Brasil, inglês e francês: o idioma do console é sugerido na primeira abertura e pode ser trocado a qualquer momento nas Configurações
+• Nomes das listas brasileiras mais limpos: “BR: GLOBO FHD” aparece como “GLOBO”, com o selo FHD, e as versões dubladas, legendadas ou com áudio duplo ganham um selo (DUB, LEG, DUAL)
+
+SEUS DADOS FICAM COM VOCÊ
+• Nenhuma coleta de dados, nenhum rastreamento, nenhuma propaganda
+• Seus dados de acesso ficam criptografados no seu console ou PC
+
+APOIE O FLUXTV (OPCIONAL)
+• Todas as funções são gratuitas
+• Compra opcional no app: o Pacote de Apoio (pagamento único) ajuda no desenvolvimento e, como agradecimento, libera o Tema Dourado e o selo Apoiador
+
+IMPORTANTE: o FluxTV Player é um player de mídia. Ele não fornece, não hospeda e não vende conteúdo, canais ou assinaturas. Você precisa ter suas próprias fontes e os direitos necessários para assisti-las.
+```
+
+### Novidades desta versão
+
+```
+Novidade: o FluxTV Player agora está em português do Brasil! Escolha o idioma na primeira abertura ou a qualquer momento em Configurações › Idioma. Os nomes das listas brasileiras também ficaram mais limpos: “BR: GLOBO FHD” aparece como “GLOBO”, com o selo FHD, e as versões dubladas, legendadas ou com áudio duplo ganham um selo (DUB, LEG, DUAL). Correção: o filme fica pausado de verdade, mesmo se o servidor cortar a conexão durante a pausa.
+```
+
+### Recursos do produto (um por linha)
+
+```
+Player de IPTV gratuito: contas Xtream e listas M3U
+Adicione sua fonte pelo celular (QR code)
+TV ao vivo com guia de programação
+Guia de TV em grade e programação do dia
+Replay de programas que já passaram (se o provedor oferecer)
+Filmes e séries que continuam de onde você parou
+Tudo funciona com o controle
+Escolha de áudio e legendas, mantida nos próximos vídeos
+Taxa de atualização da TV ajustada ao vídeo
+Favoritos, canais recentes e canal anterior
+Busca em canais, filmes e séries
+Controle dos pais: PIN e categorias ocultas
+Conteúdo adulto oculto por padrão
+Timer para desligar
+Modo de demonstração, sem assinatura
+App em português do Brasil, inglês e francês
+```
+
+### Capturas de tela (Xbox, PNG 1920 × 1080) — fichiers `*-pt.png`
+
+Les captures portugaises sont faites par le serveur de compilation, comme les françaises et les anglaises : dossier
+`captures/store` de la branche `ci-xbox` (mode démonstration : courts métrages libres de la Blender Foundation, flux
+de test publics). Même ordre que les autres fiches, avec ces légendes :
+
+| Fichier | Legenda |
+|---|---|
+| `home-pt.png` | Todos os seus canais, filmes e séries em um só lugar |
+| `play-movie-pt.png` | Um player pensado para a TV |
+| `live-pt.png` | TV ao vivo, com o programa atual e o próximo |
+| `guide-pt.png` | O guia de TV em grade, canal por canal |
+| `movies-pt.png` | Seus filmes em pôsteres grandes |
+| `seriesdetail-pt.png` | Temporadas e episódios, um atrás do outro |
+| `search-pt.png` | Busca instantânea em canais, filmes e séries |
+| `telephone-pt.png` | Adicione sua fonte pelo celular |
+| `movie-pt.png` | Páginas detalhadas, e continue de onde parou |
+| `play-channels-pt.png` | Troque de canal sem sair da reprodução |
+
+### Logos e imagens do Xbox
+
+Les mêmes fichiers que la fiche anglaise (dossier `Images`) : `Affiche-1440x2160-en.png` et
+`Xbox-Hero-1920x1080-en.png` (ou `Xbox-Hero-3840x2160-en.png`) pour les deux images qui portent le slogan, les autres
+sans changement. Le slogan y reste en anglais (pas encore de version portugaise de ces deux images).
+
+### Informações adicionais
+
+- **Título abreviado** : FluxTV Player
+- **Título para voz** : Flux T V Player
+- **Termos de pesquisa** (7 max) : `iptv`, `player iptv`, `m3u`, `xtream`, `tv ao vivo`, `guia de tv`, `epg`
+- **Direitos autorais** : © 2026 Kevin22
+- **Desenvolvido por** : Kevin22
+- **Requisitos de hardware adicionais** : « É necessária uma assinatura ou lista IPTV própria (não incluída). »
+
+---
+
+## Nouveautés 1.6 des fiches française et anglaise
+
+Fiche française (« Nouveautés de cette version ») :
+
+```
+Nouveau : FluxTV Player parle maintenant portugais du Brésil. Choisissez la langue au premier lancement, ou à tout moment dans Réglages › Langue. Les noms des listes brésiliennes sont aussi plus lisibles : « BR: GLOBO FHD » devient « GLOBO », avec l'étiquette FHD, et les versions doublées, sous-titrées ou double audio sont signalées (DUB, LEG, DUAL). Correction : la pause des films tient, même si le serveur coupe la connexion pendant la pause.
+```
+
+Fiche anglaise (« What's new in this version ») :
+
+```
+New: FluxTV Player now speaks Brazilian Portuguese. Pick the language at first launch, or anytime in Settings › Language. Brazilian playlists also get cleaner names: “BR: GLOBO FHD” becomes “GLOBO” with an FHD badge, and dubbed, subtitled or dual-audio versions are tagged (DUB, LEG, DUAL). Fix: a paused movie now stays paused, even if the server drops the connection during the pause.
+```
+
+---
+
+## Extension « Pack Soutien » : fiche portugaise
+
+- **Título** : `Pacote de Apoio`
+- **Descrição** : `Apoie o desenvolvimento do FluxTV e, como agradecimento, libere o Tema Dourado e o selo Apoiador. Todas as funções do app continuam gratuitas.`
+- **Ícone** : `Images/PackSoutien-300x300.png` (le même que les autres langues).
+
+Le prix en reais est calculé par le Store à partir du prix choisi (1,99 €) : rien à faire.

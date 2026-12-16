@@ -191,7 +191,7 @@ namespace FluxTV.Views
             var year = details?.Year ?? series.Year;
             if (year != null) parts.Add(year.Value.ToString());
             if (details != null && details.Seasons.Count > 0)
-                parts.Add(Format.Count(details.Seasons.Count, "saison", "saisons", "season", "seasons"));
+                parts.Add(Format.Count(details.Seasons.Count, "saison", "saisons", "season", "seasons", "temporada", "temporadas"));
             var rating = details?.Rating ?? series.Rating;
             if (rating is double r && r > 0) parts.Add(Format.Rating(r));
             var genre = details?.Genre ?? series.Genre;
@@ -219,7 +219,7 @@ namespace FluxTV.Views
             ApplyMarks();
             Episodes.ItemsSource = episodes;
             SeasonTitle.Text = s.Name;
-            SeasonCount.Text = Format.Count(episodes.Count, "épisode", "épisodes", "episode", "episodes");
+            SeasonCount.Text = Format.Count(episodes.Count, "épisode", "épisodes", "episode", "episodes", "episódio", "episódios");
             var target = next != null ? episodes.FirstOrDefault(x => x.Episode.Id == next.Value.Episode.Id) : null;
             if (target != null) Episodes.ScrollIntoView(target);
             if (focusFirst && episodes.Count > 0) _ = Tv.FocusItemAsync(Episodes, target ?? episodes[0]);

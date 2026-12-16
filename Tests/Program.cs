@@ -65,7 +65,7 @@ namespace FluxTV.Tests
         }
     }
 
-    public static class CoreTests
+    public static partial class CoreTests
     {
         static string Fixture(string name) =>
             File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "Fixtures", name), Encoding.UTF8);
@@ -122,6 +122,67 @@ namespace FluxTV.Tests
             Assert.Equal("Documentaires", TextTools.CleanCategory("Documentaires"));
             Assert.Equal("TNT", TextTools.CleanCategory("TNT"));
             Assert.Equal("Action", TextTools.CleanCategory("VOD - ACTION"));
+        }
+
+        /// <summary>Listes brésiliennes : préfixes BR / BRASIL / PT-BR, rubriques CANAIS / FILMES, dublado / legendado / dual.</summary>
+        public static void TestBrazilianNames()
+        {
+            void Channel(string raw, string name, params string[] badges)
+            {
+                var c = TextTools.CleanChannel(raw);
+                Assert.Equal(name, c.Name, raw);
+                Assert.Seq(badges, c.Badges, raw);
+            }
+            Channel("BR: GLOBO SP FHD", "GLOBO SP", "FHD");
+            Channel("BR| GLOBO FHD", "GLOBO", "FHD");
+            Channel("BRASIL | SBT HD", "SBT", "HD");
+            Channel("BRA - RECORD TV", "RECORD TV");
+            Channel("BRAZIL: BAND", "BAND");
+            Channel("[BR] ESPN 2 FHD", "ESPN 2", "FHD");
+            Channel("|BR| GLOBO", "GLOBO");
+            Channel("PT-BR | SPORTV", "SPORTV");
+            Channel("[PT-BR] SPORTV 2", "SPORTV 2");
+            Channel("⭐ BR: GLOBO RJ ᶠᴴᴰ", "GLOBO RJ", "FHD");
+            Channel("BR: TELECINE ACTION FHD [LEG]", "TELECINE ACTION", "FHD", "LEG");
+            Channel("BR: TNT DUBLADO", "TNT", "DUB");
+            Channel("BR: TV BRASIL", "TV BRASIL");
+            Channel("BR: CANAL BRASIL HD", "CANAL BRASIL", "HD");
+            Channel("CANAL BRASIL", "CANAL BRASIL");
+
+            void Title(string raw, string name, int? year, params string[] badges)
+            {
+                var t = TextTools.CleanTitle(raw);
+                Assert.Equal(name, t.Name, raw);
+                Assert.Equal(year, t.Year, raw + " (année)");
+                Assert.Seq(badges, t.Badges, raw);
+            }
+            Title("Duna: Parte Dois (2024) [DUB]", "Duna: Parte Dois", 2024, "DUB");
+            Title("Oppenheimer (2023) - Legendado", "Oppenheimer", 2023, "LEG");
+            Title("BR | Velozes e Furiosos 10 4K Dual Áudio", "Velozes e Furiosos 10", null, "4K", "DUAL");
+            Title("Divertida Mente 2 (Dual Áudio)", "Divertida Mente 2", null, "DUAL");
+            Title("A Freira 2 - Legendado - 2023", "A Freira 2", 2023, "LEG");
+            Title("Tropa de Elite (2007)", "Tropa de Elite", 2007);
+            Title("Brazil (1985)", "Brazil", 1985);
+
+            Assert.Equal("Ação", TextTools.CleanCategory("FILMES | AÇÃO"));
+            Assert.Equal("Comédia", TextTools.CleanCategory("FILMES: COMÉDIA"));
+            Assert.Equal("Esportes", TextTools.CleanCategory("CANAIS | ESPORTES"));
+            Assert.Equal("Canais Abertos", TextTools.CleanCategory("BR | CANAIS ABERTOS"));
+            Assert.Equal("Ficção Científica", TextTools.CleanCategory("|BR| FILMES | FICÇÃO CIENTÍFICA"));
+            Assert.Equal("Globo", TextTools.CleanCategory("⭐ CANAIS | GLOBO"));
+            Assert.Equal("Netflix", TextTools.CleanCategory("Séries | Netflix"));
+            Assert.Equal("Doramas", TextTools.CleanCategory("SÉRIES | DORAMAS"));
+            Assert.Equal("Canais do Brasil", TextTools.CleanCategory("CANAIS DO BRASIL"));
+            Assert.Equal("Filmes e Séries", TextTools.CleanCategory("FILMES E SÉRIES"));
+            Assert.Equal("Notícias 24H", TextTools.CleanCategory("BRASIL | NOTÍCIAS 24H"));
+            Assert.Equal("Filmes", TextTools.CleanCategory("FILMES"));
+            Assert.Equal("AS Monaco TV", TextTools.CleanCategory("AS MONACO TV"), "un sigle court reste en capitales");
+
+            Assert.True(TextTools.IsAdult("CANAIS | ADULTOS"), "CANAIS | ADULTOS");
+            Assert.True(TextTools.IsAdult("ADULTOS +18"), "ADULTOS +18");
+            Assert.True(TextTools.IsAdult("FILMES +18"), "FILMES +18");
+            Assert.False(TextTools.IsAdult("Sexta-Feira 13"), "Sexta-Feira 13 (vendredi 13)");
+            Assert.False(TextTools.IsAdult("CANAIS | ESPORTES"), "CANAIS | ESPORTES");
         }
 
         public static void TestAdultAndSearch()
@@ -798,8 +859,8 @@ namespace FluxTV.Tests
                 Assert.Equal("No internet connection.", new FluxException(FluxError.Offline).Message);
                 Assert.Equal("Other", M3U.Parse("#EXTM3U\n#EXTINF:-1,Chaîne\nhttp://h/1.ts\n").Entries[0].Group);
                 Assert.Equal("42 min left", Format.Remaining(2520));
-                Assert.Equal("1 channel", Format.Count(1, "chaîne", "chaînes", "channel", "channels"));
-                Assert.Equal("0 channels", Format.Count(0, "chaîne", "chaînes", "channel", "channels"));
+                Assert.Equal("1 channel", Format.Count(1, "chaîne", "chaînes", "channel", "channels", "canal", "canais"));
+                Assert.Equal("0 channels", Format.Count(0, "chaîne", "chaînes", "channel", "channels", "canal", "canais"));
                 var evening = new DateTimeOffset(new DateTime(2025, 10, 2, 20, 5, 0, DateTimeKind.Local));
                 Assert.Equal("20:05", Format.Hour(evening));
                 Tr.Clock24 = false;
@@ -812,8 +873,8 @@ namespace FluxTV.Tests
             }
             Assert.Equal("Mire en direct", Demo.Channels[0].Name);
             Assert.Equal("Reste 42 min", Format.Remaining(2520));
-            Assert.Equal("0 chaîne", Format.Count(0, "chaîne", "chaînes", "channel", "channels"));
-            Assert.Equal("2 chaînes", Format.Count(2, "chaîne", "chaînes", "channel", "channels"));
+            Assert.Equal("0 chaîne", Format.Count(0, "chaîne", "chaînes", "channel", "channels", "canal", "canais"));
+            Assert.Equal("2 chaînes", Format.Count(2, "chaîne", "chaînes", "channel", "channels", "canal", "canais"));
             Tr.Clock24 = false;
             Assert.Equal("20:05", Format.Hour(new DateTimeOffset(new DateTime(2025, 10, 2, 20, 5, 0, DateTimeKind.Local))));
             Tr.Clock24 = true;

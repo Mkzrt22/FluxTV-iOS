@@ -113,12 +113,16 @@ namespace FluxTV.Core
 
         // ───────────────────────────── Nettoyage des noms ─────────────────────────────
 
-        /// <summary>Préfixes de pays / de langue / de bouquet placés devant les noms par les fournisseurs.</summary>
+        /// <summary>
+        /// Préfixes de pays / de langue / de bouquet placés devant les noms par les fournisseurs. Brésil : « BR: GLOBO »,
+        /// « BRASIL | ESPORTES », « PT-BR | … », et les rubriques « CANAIS | … », « FILMES | AÇÃO ».
+        /// </summary>
         static readonly HashSet<string> PrefixCodes = new HashSet<string>(StringComparer.Ordinal)
         {
             "FR", "FRA", "FRANCE", "BE", "BEL", "CH", "SUI", "CA", "QC", "LU", "MC", "UK", "GB", "US", "USA", "EN", "ENG",
             "DE", "GER", "ES", "ESP", "IT", "ITA", "PT", "NL", "AR", "ARA", "TR", "AF", "AFR", "MA", "DZ", "TN", "PL",
             "RO", "RU", "IN", "VIP", "VOD", "TV", "LIVE", "FILM", "FILMS", "SERIE", "SERIES", "SÉRIES", "MULTI", "NF", "AMZ", "DSNP",
+            "BR", "BRA", "BRASIL", "BRAZIL", "PT-BR", "PTBR", "CANAIS", "FILMES",
         };
 
         const string Separators = "|:-–—▎┃⎮│»•✦★⭐︱｜/";
@@ -139,12 +143,20 @@ namespace FluxTV.Core
             ["60FPS"] = "60 i/s", ["RAW"] = "RAW", ["LQ"] = "SD", ["HQ"] = "HD", ["BACKUP"] = "", ["ALT"] = "", ["(BACKUP)"] = "",
         };
 
-        /// <summary>Étiquettes de langue des films / séries.</summary>
+        /// <summary>
+        /// Étiquettes de langue des films / séries. Brésil : dublado (doublé), legendado (sous-titré), dual (les deux pistes) ;
+        /// les formes en deux mots (« Dual Áudio ») ne sont reconnues qu'entre parenthèses ou crochets.
+        /// </summary>
         static readonly Dictionary<string, string> LanguageTags = new Dictionary<string, string>(StringComparer.Ordinal)
         {
             ["MULTI"] = "MULTI", ["VOSTFR"] = "VOSTFR", ["VOST"] = "VOSTFR", ["VF"] = "VF", ["VFF"] = "VF", ["VFQ"] = "VFQ",
             ["VO"] = "VO", ["TRUEFRENCH"] = "VF", ["FRENCH"] = "VF", ["SUBFRENCH"] = "VOSTFR",
+            ["DUBLADO"] = "DUB", ["DUBLADA"] = "DUB", ["DUB"] = "DUB", ["LEGENDADO"] = "LEG", ["LEGENDADA"] = "LEG", ["LEG"] = "LEG",
+            ["DUAL"] = "DUAL", ["DUAL ÁUDIO"] = "DUAL", ["DUAL AUDIO"] = "DUAL",
         };
+
+        /// <summary>Étiquettes de version reconnues aussi à la fin d'un nom de chaîne (« TELECINE ACTION FHD [LEG] »).</summary>
+        static readonly HashSet<string> ChannelVersions = new HashSet<string>(StringComparer.Ordinal) { "DUB", "LEG", "DUAL" };
 
         static readonly string[] QualityOrder = { "4K", "FHD", "HD", "SD" };
 
@@ -155,12 +167,13 @@ namespace FluxTV.Core
             var badges = new List<string>();
             var s = StripPrefixes(ExpandSuperscripts(raw, badges));
             var words = SplitWords(s);
-            // Étiquettes de qualité en fin de nom (« TF1 FHD », « M6 HD 50FPS »)
+            // Étiquettes de qualité et de version en fin de nom (« TF1 FHD », « M6 HD 50FPS », « TNT FHD [LEG] »)
             while (words.Count > 0)
             {
                 var key = words[words.Count - 1].ToUpperInvariant().Trim('(', ')', '[', ']', '|');
-                if (!QualityTags.TryGetValue(key, out var tag)) break;
-                if (tag.Length > 0) badges.Add(tag);
+                if (QualityTags.TryGetValue(key, out var tag)) { if (tag.Length > 0) badges.Add(tag); }
+                else if (LanguageTags.TryGetValue(key, out tag) && ChannelVersions.Contains(tag)) badges.Add(tag);
+                else break;
                 words.RemoveAt(words.Count - 1);
             }
             var name = TrimSeparators(string.Join(" ", words));
@@ -190,13 +203,19 @@ namespace FluxTV.Core
             });
 
             var words = SplitWords(s);
-            // Étiquettes en fin de titre : « Oppenheimer 4K », « Dune MULTI », « Titre - 2021 »
+            // Étiquettes en fin de titre : « Oppenheimer 4K », « Dune MULTI », « Titre - 2021 », « Duna - Dublado »
             while (words.Count > 0)
             {
                 var last = words[words.Count - 1];
                 var key = last.ToUpperInvariant();
                 if (QualityTags.TryGetValue(key, out var q)) { if (q.Length > 0) badges.Add(q); words.RemoveAt(words.Count - 1); continue; }
                 if (LanguageTags.TryGetValue(key, out var l)) { badges.Add(l); words.RemoveAt(words.Count - 1); continue; }
+                if ((key == "ÁUDIO" || key == "AUDIO") && words.Count >= 2 && words[words.Count - 2].ToUpperInvariant() == "DUAL")
+                {
+                    badges.Add("DUAL");
+                    words.RemoveRange(words.Count - 2, 2);
+                    continue;
+                }
                 if (words.Count >= 3 && key.Length == 4 && int.TryParse(key, NumberStyles.None, CultureInfo.InvariantCulture, out var y)
                     && y >= 1900 && y <= 2100 && (words[words.Count - 2] == "-" || words[words.Count - 2] == "–"))
                 {
@@ -211,7 +230,7 @@ namespace FluxTV.Core
             return (name.Length == 0 ? raw.Trim() : name, year, NormalizeBadges(badges));
         }
 
-        /// <summary>Nom de catégorie : « FR | SPORTS » → « Sports », « |FR| CINÉMA 4K » → « Cinéma 4K ».</summary>
+        /// <summary>Nom de catégorie : « FR | SPORTS » → « Sports », « |FR| CINÉMA 4K » → « Cinéma 4K », « FILMES | AÇÃO » → « Ação ».</summary>
         public static string CleanCategory(string raw)
         {
             raw ??= "";
@@ -244,7 +263,10 @@ namespace FluxTV.Core
             return a > b ? "" : s.Substring(a, b - a + 1);
         }
 
-        /// <summary>Retire « FR| », « |FR| », « [FR] », « (FR) », « FR: », « FR - », « FR ▎ » en tête (plusieurs fois).</summary>
+        /// <summary>
+        /// Retire « FR| », « |FR| », « [FR] », « (FR) », « FR: », « FR - », « FR ▎ » en tête (plusieurs fois), même après
+        /// une décoration (« ⭐ BR: GLOBO »).
+        /// </summary>
         public static string StripPrefixes(string input)
         {
             input ??= "";
@@ -265,6 +287,10 @@ namespace FluxTV.Core
                             s = TrimSeparators(s.Substring(end + 1));
                     }
                 }
+                // Décoration en tête (« ⭐ », « | ») : retirée pour trouver le préfixe qui la suit
+                int lead = 0;
+                while (lead < s.Length && (IsSeparator(s[lead]) || char.IsWhiteSpace(s[lead]))) lead++;
+                if (lead > 0 && lead < s.Length) s = s.Substring(lead);
                 // Forme libre : FR| …  FR: …  FR - …  FR ▎…
                 int sep = -1;
                 for (int k = 0; k < s.Length; k++)
@@ -327,9 +353,11 @@ namespace FluxTV.Core
             return output;
         }
 
+        /// <summary>Petits mots en minuscules dans un nom refait (français, puis portugais : « Canais do Brasil »).</summary>
         static readonly HashSet<string> SmallWords = new HashSet<string>(StringComparer.Ordinal)
         {
             "ET", "DE", "DU", "DES", "LA", "LE", "LES", "EN", "À", "A", "AU", "AUX", "&",
+            "E", "O", "OS", "DA", "DAS", "DO", "DOS", "EM", "NA", "NAS", "NO", "NOS", "COM", "PARA",
         };
 
         /// <summary>
@@ -383,20 +411,26 @@ namespace FluxTV.Core
         /// <summary>« 20:05 » ; en anglais selon l'horloge de l'appareil : « 8:05 PM » ou « 20:05 ».</summary>
         public static string Hour(DateTimeOffset d) => d.ToLocalTime().ToString(Tr.English && !Tr.Clock24 ? "h:mm tt" : "HH:mm", Tr.Culture);
 
-        /// <summary>Temps restant : « Reste 42 min » ; en anglais « 42 min left ».</summary>
-        public static string Remaining(double seconds) => Tr.T("Reste " + Duration(seconds), Duration(seconds) + " left");
+        /// <summary>Temps restant : « Reste 42 min » ; en anglais « 42 min left » ; en portugais « Faltam 42 min ».</summary>
+        public static string Remaining(double seconds)
+        {
+            var d = Duration(seconds);
+            return Tr.T("Reste " + d, d + " left", (d == "1 min" ? "Falta " : "Faltam ") + d);
+        }
 
         /// <summary>
-        /// Nombre et nom accordé : « 1 chaîne », « 2 chaînes » ; en anglais « 1 channel », « 0 channels »
-        /// (le français garde le singulier pour 0 et 1, l'anglais seulement pour 1).
+        /// Nombre et nom accordé : « 1 chaîne », « 2 chaînes » ; en anglais « 1 channel », « 0 channels » ; en
+        /// portugais « 1 canal », « 0 canais » (le français garde le singulier pour 0 et 1, l'anglais et le portugais
+        /// seulement pour 1).
         /// </summary>
-        public static string Count(int n, string frOne, string frMany, string enOne, string enMany) =>
-            n + " " + (Tr.English ? (n == 1 ? enOne : enMany) : (n > 1 ? frMany : frOne));
+        public static string Count(int n, string frOne, string frMany, string enOne, string enMany, string ptOne, string ptMany) =>
+            n + " " + (Tr.English ? (n == 1 ? enOne : enMany) : Tr.Portuguese ? (n == 1 ? ptOne : ptMany) : (n > 1 ? frMany : frOne));
 
-        /// <summary>« Jeudi 2 octobre 2025 » ; en anglais « Thursday, October 2, 2025 ».</summary>
+        /// <summary>« Jeudi 2 octobre 2025 » ; en anglais « Thursday, October 2, 2025 » ; en portugais
+        /// « Quinta-feira, 2 de outubro de 2025 ».</summary>
         public static string Day(DateTimeOffset d) => Capitalize(d.ToLocalTime().ToString(Tr.T("dddd d MMMM yyyy", "dddd, MMMM d, yyyy"), Tr.Culture));
 
-        /// <summary>« 2 octobre 2025 » ; en anglais « October 2, 2025 ».</summary>
+        /// <summary>« 2 octobre 2025 » ; en anglais « October 2, 2025 » ; en portugais « 2 de outubro de 2025 ».</summary>
         public static string Date(DateTimeOffset d) => d.ToLocalTime().ToString(Tr.T("d MMMM yyyy", "MMMM d, yyyy"), Tr.Culture);
 
         static string Capitalize(string s) => string.IsNullOrEmpty(s) ? s : char.ToUpper(s[0], Tr.Culture) + s.Substring(1);

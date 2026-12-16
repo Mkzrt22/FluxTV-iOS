@@ -242,7 +242,7 @@ namespace FluxTV.Views
             if (days is int d && d <= 30)
             {
                 SubscriptionText.Text = d == 0 ? Tr.T("Abonnement expiré", "Subscription expired")
-                    : Tr.T("Abonnement\u00A0: " + d + "\u00A0j", "Subscription: " + d + (d == 1 ? " day" : " days"));
+                    : Tr.T("Abonnement\u00A0: " + d + "\u00A0j", "Subscription: " + d + (d == 1 ? " day" : " days"), "Assinatura: " + d + (d == 1 ? " dia" : " dias"));
                 SubscriptionText.Foreground = d <= 7 ? Palette.Gold : Palette.TextDim;
                 SubscriptionChip.Visibility = Visibility.Visible;
             }
@@ -710,7 +710,8 @@ namespace FluxTV.Views
                 removeId = r.Id;
                 removeUntil = now.AddSeconds(3);
                 app.Toast(Tr.T("Appuie encore sur ☰ pour retirer «\u00A0" + card.Title + "\u00A0» de «\u00A0Continuer à regarder\u00A0»",
-                    "Press ☰ again to remove “" + card.Title + "” from “Continue watching”"));
+                    "Press ☰ again to remove “" + card.Title + "” from “Continue watching”",
+                    "Pressione ☰ de novo para remover “" + card.Title + "” de “Continuar assistindo”"));
                 return;
             }
             removeId = null;

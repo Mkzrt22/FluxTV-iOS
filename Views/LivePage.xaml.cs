@@ -328,7 +328,7 @@ namespace FluxTV.Views
                 return item;
             }));
             Channels.ItemsSource = channels;
-            CountText.Text = c.Name + " · " + Format.Count(channels.Count, "chaîne", "chaînes", "channel", "channels");
+            CountText.Text = c.Name + " · " + Format.Count(channels.Count, "chaîne", "chaînes", "channel", "channels", "canal", "canais");
             var target = focusChannelId != null && channelById.TryGetValue(focusChannelId, out var f) ? f : channels.FirstOrDefault();
             ShowDetails(target);
             if (target != null) Channels.ScrollIntoView(target);
@@ -548,7 +548,7 @@ namespace FluxTV.Views
             {
                 hideId = c.Id;
                 hideUntil = now.AddSeconds(3);
-                app.Toast(Tr.T("Appuie encore sur ☰ pour masquer « " + c.Name + " »", "Press ☰ again to hide “" + c.Name + "”"));
+                app.Toast(Tr.T("Appuie encore sur ☰ pour masquer « " + c.Name + " »", "Press ☰ again to hide “" + c.Name + "”", "Pressione ☰ de novo para ocultar “" + c.Name + "”"));
                 return;
             }
             hideId = null;
@@ -562,7 +562,7 @@ namespace FluxTV.Views
         async void HideCategory(CategoryItem c)
         {
             var name = c.Name;
-            if (!await PinPad.AskAsync(Tr.T("Entre ton code pour masquer « " + name + " ».", "Enter your PIN to hide “" + name + "”."))) return;
+            if (!await PinPad.AskAsync(Tr.T("Entre ton code pour masquer « " + name + " ».", "Enter your PIN to hide “" + name + "”.", "Digite seu PIN para ocultar “" + name + "”."))) return;
             var index = categories.IndexOf(c);
             // Les écrans sont refaits tout de suite (catégories du Direct comprises)
             if (!app.HideCategory(ContentKind.Live, c.Id, name))
@@ -571,7 +571,8 @@ namespace FluxTV.Views
                 return;
             }
             app.Toast(Tr.T("« " + name + " » est masquée. Tu peux la réafficher dans les réglages.",
-                           "“" + name + "” is hidden. You can show it again in Settings."));
+                           "“" + name + "” is hidden. You can show it again in Settings.",
+                           "“" + name + "” está oculta. Você pode reexibi-la nas Configurações."));
             if (!shown || categories.Count == 0 || index < 0) return;
             var target = categories[Math.Min(index, categories.Count - 1)];
             categoryTimer.Stop();
@@ -700,7 +701,7 @@ namespace FluxTV.Views
             var category = app.CategoryName(ch.CategoryId);
             if (!string.IsNullOrEmpty(category)) parts.Add(category);
             if (ch.ArchiveDays > 0 && app.Source?.Kind == SourceKind.Xtream)
-                parts.Add("↺ " + Tr.T("Replay ", "Replay ") + Format.Count(ch.ArchiveDays, "jour", "jours", "day", "days"));
+                parts.Add("↺ " + Tr.T("Replay ", "Replay ") + Format.Count(ch.ArchiveDays, "jour", "jours", "day", "days", "dia", "dias"));
             return string.Join(" · ", parts);
         }
 

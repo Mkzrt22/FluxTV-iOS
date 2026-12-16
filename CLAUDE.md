@@ -9,21 +9,22 @@ parallèle : respecte toujours la liste de fichiers qu'on te confie et ne touche
 
 ## Le produit
 - Lecteur IPTV (comptes Xtream, playlists M3U + guide XMLTV, mode Démonstration), piloté à la manette, en
-  français et en anglais. **Il ne fournit aucun contenu.** Même produit sur Android, iPhone/Apple TV
+  français, en anglais et, depuis la 1.6, en portugais du Brésil (1er pays). **Il ne fournit aucun contenu.** Même produit sur Android, iPhone/Apple TV
   (branche `main` du même dépôt : n'y touche pas) et site (branche `pages`).
 - App UWP, C# 9 / XAML, .NET Native, Windows 10 1809 (17763) minimum, x64. Identité Store
-  `Kevin22.FluxTVPlayer`, éditeur `CN=05FD659D-6D1F-4B5B-ADB5-C9C3AED73597`. Version **1.5.0.0**
+  `Kevin22.FluxTVPlayer`, éditeur `CN=05FD659D-6D1F-4B5B-ADB5-C9C3AED73597`. Version **1.6.0.0**
   (`Package.appxmanifest` + `Core/Version.cs`).
 - Design : nuit profonde, indigo/violet, polices Sora (titres) et Manrope (texte), anneau de focus blanc,
   thème Or optionnel (Pack Soutien, achat intégré).
 
 ## Branches et CI
 - Travail sur **`xbox`**. Chaque envoi sur `xbox` lance `.github/workflows/xbox.yml` (serveur Windows) :
-  compilation .NET Native, installation, captures d'écran FR/EN, kit de certification (WACK), copie perso,
+  compilation .NET Native, installation, captures d'écran FR/EN/PT, kit de certification (WACK), copie perso,
   tests du cœur, paquet Store. Résultats publiés sur la branche **`ci-xbox`** (`resultat.txt`, `tests.log`,
   `wack/`, `captures/*.jpg`, `store/`) et la release `xbox-test`. Un nouvel envoi annule le build en cours.
 - Une session qui travaille en parallèle envoie sur SA branche (`xbox-…`), jamais sur `xbox` ; la session
-  coordinatrice fusionne, vérifie, puis envoie sur `xbox`.
+  coordinatrice fusionne, vérifie, puis envoie sur `xbox`. Une branche de travail peut lancer la CI elle-même
+  (« Run workflow », `workflow_dispatch`) : les résultats remplacent alors ceux de `ci-xbox` et de `xbox-test`.
 - Signature : jamais de clé dans le dépôt. `.github/certificat.ps1` prend les secrets `XBOX_PFX_BASE64` /
   `XBOX_PFX_PASSWORD`, sinon fabrique un certificat temporaire.
 
@@ -31,7 +32,7 @@ parallèle : respecte toujours la liste de fichiers qu'on te confie et ne touche
 ```
 apt-get install -y dotnet-sdk-8.0                 # si besoin
 bash Outils/verification/verifier.sh              # XAML, {StaticResource}, x:Name, Click="On…", x:Bind, tout le C#
-cd Tests && dotnet run -c Release && rm -rf bin obj   # tests du cœur (72 à ce jour)
+cd Tests && dotnet run -c Release && rm -rf bin obj   # tests du cœur (77 à ce jour)
 ```
 Le contrôle ne voit pas une propriété XAML inexistante : relis chaque attribut ajouté. Ensuite, regarde les
 captures de `ci-xbox` (`git fetch origin ci-xbox && git archive origin/ci-xbox | tar -x -C dossier`).
@@ -62,6 +63,12 @@ captures de `ci-xbox` (`git fetch origin ci-xbox && git archive origin/ci-xbox |
 ## Règles de qualité (télé, manette)
 - Textes visibles toujours bilingues : `Tr.T("français", "English")` ou `{ui:T Fr='…', En='…'}` ; tutoiement ;
   apostrophe ’ ; espace insécable avant « : ; ! ? » et dans « » ; textes courts.
+- Portugais du Brésil (1.6) : chaque texte français a sa traduction dans la table `Core/Portugues.cs` (clé =
+  texte français exact ; « você », guillemets “ ”, pas d'espace avant « : ; ! ? »). Un texte construit avec un
+  nombre, un nom ou une date s'écrit `Tr.T(fr, en, pt)`. Le test `TestPortugueseComplete` relit tout le C# et le
+  XAML : il échoue si une phrase n'a pas de portugais ou si une entrée de la table ne sert plus. Glossaire et
+  choix de mots : en tête de `Core/Portugues.cs`. Images de la démo qui portent du texte : variantes `…Pt.png`
+  (`Outils/demo`).
 - Zone de sécurité télé : 48 epx sur les côtés, 27 epx en haut et en bas (1 epx = 2 px en 1080p). Barre
   d'aides manette en bas à gauche (`ui:Hint`) qui suit le focus ; les zones qui défilent s'arrêtent 58 epx
   au-dessus du bas (jamais de texte sous les aides), avec un léger fondu.
@@ -73,7 +80,7 @@ captures de `ci-xbox` (`git fetch origin ci-xbox && git archive origin/ci-xbox |
   la même ; une annulation (`OperationCanceledException`) n'affiche jamais d'erreur.
 - Rien de sensible dans le journal (adresses masquées), mot de passe et code parental jamais en clair.
 - Commentaires en français ; commits en français dans le style de l'historique
-  (« Xbox 1.5 - lot N : … »).
+  (« Xbox 1.5 - lot N : … », « Xbox 1.6 : … »).
 
 ## Où en est le travail (décembre 2026)
 Audit de la 1.4 puis 4 lots, tous envoyés et validés par la CI :
@@ -83,6 +90,19 @@ Audit de la 1.4 puis 4 lots, tous envoyés et validés par la CI :
    réglages, listes à jour en arrière-plan, Narrateur).
 4. Grandes fonctions (guide TV en grille, programme du jour, replay, contrôle parental, catégories
    masquées, démo enrichie et captures Store).
-Restes possibles (non faits) : plusieurs sources, User-Agent pour les flux non HLS, moteur de lecture de
-secours (formats refusés), contraste élevé, son en arrière-plan, test sur une vraie console Retail du lien
-téléphone avant soumission au Store, captures 4K, « Nouveautés » 1.5 pour la fiche Store.
+La 1.5 a été soumise au Store le 2 décembre 2026.
+
+**1.6 (décembre 2026, branche `claude/dreamy-galileo-njn67n`, pas encore dans `xbox`)** : toute l'app en
+portugais du Brésil (choix de la langue à 3 boutons, dates, noms des langues audio, page du téléphone, démo et
+ses images, captures Store `*-pt`), noms des listes brésiliennes nettoyés (préfixes BR/BRASIL/PT-BR, rubriques
+CANAIS/FILMES, étiquettes DUB/LEG/DUAL), correction de la pause des films (défaut signalé le 14 décembre).
+Fiche du Store en portugais et nouveautés FR/EN/PT : `Store/Fiche-Store-Bresil.md`.
+
+**Lot 5 / 1.5.1 (3 décembre, branche `claude/quirky-pascal-kp3lf0`, jamais fusionnée dans `xbox`)** : films lus
+par FFmpeg (MKV, DTS, TrueHD, AC3…), manette toujours active pendant la lecture, textes du Store mis à jour
+(adresses getfluxtv.com). Recoupe la correction de la pause de la 1.6 (6 conflits, tous dans
+`Views/PlayerView.xaml.cs`) : à fusionner seulement avec l'accord du propriétaire.
+
+Restes possibles (non faits) : plusieurs sources, User-Agent pour les flux non HLS, contraste élevé, son en
+arrière-plan, test sur une vraie console Retail du lien téléphone avant soumission au Store, captures 4K,
+versions portugaises des deux images du Store qui portent le slogan.

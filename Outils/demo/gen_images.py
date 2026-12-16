@@ -230,7 +230,7 @@ def rounded_gradient(size, box, radius, c1, c2):
 
 
 def logo(n, texts, c1, c2):
-    """Vignette de chaîne 480 × 270 (pastille en dégradé, texte en Sora) ; texts = {"": FR, "En": EN}."""
+    """Vignette de chaîne 480 × 270 (pastille en dégradé, texte en Sora) ; texts = {"": FR, "En": EN, "Pt": PT}."""
     for suffix, text in texts.items():
         W, H = 480 * SS, 270 * SS
         img = rounded_gradient((W, H), (28 * SS, 48 * SS, 452 * SS, 222 * SS), 36 * SS, c1, c2)
@@ -310,15 +310,15 @@ if __name__ == "__main__":
                   "Caminandes1", "Caminandes2", "Caminandes3"]:
             backdrop(k, PAL[k])
     if what in ("all", "logos"):
-        logo(1, {"": "DIRECT", "En": "LIVE"}, (239, 61, 93), (164, 36, 73))
-        logo(2, {"": "CINÉ LIBRE", "En": "OPEN CINEMA"}, (51, 80, 220), (94, 37, 185))
-        logo(3, {"": "ANIMATION"}, (12, 145, 132), (6, 97, 72))
-        logo(4, {"": "FANTASTIQUE", "En": "FANTASY"}, (168, 85, 247), (112, 26, 117))
-        logo(5, {"": "CINÉ SF", "En": "SCI-FI"}, (56, 189, 248), (29, 78, 216))
-        logo(6, {"": "MULTILINGUE", "En": "MULTILINGUAL"}, (251, 146, 60), (194, 65, 12))
-        logo(7, {"": "RÊVES", "En": "DREAMS"}, (244, 114, 182), (157, 23, 77))
-        logo(8, {"": "JEUNESSE", "En": "KIDS"}, (245, 158, 11), (217, 70, 39))
-        logo(9, {"": "RÉGIE", "En": "STUDIO"}, (100, 116, 139), (51, 65, 85))
-        logo(10, {"": "HORS LIGNE", "En": "OFFLINE"}, (124, 108, 246), (166, 47, 191))
+        logo(1, {"": "DIRECT", "En": "LIVE", "Pt": "AO VIVO"}, (239, 61, 93), (164, 36, 73))
+        logo(2, {"": "CINÉ LIBRE", "En": "OPEN CINEMA", "Pt": "CINEMA LIVRE"}, (51, 80, 220), (94, 37, 185))
+        logo(3, {"": "ANIMATION", "Pt": "ANIMAÇÃO"}, (12, 145, 132), (6, 97, 72))
+        logo(4, {"": "FANTASTIQUE", "En": "FANTASY", "Pt": "FANTASIA"}, (168, 85, 247), (112, 26, 117))
+        logo(5, {"": "CINÉ SF", "En": "SCI-FI", "Pt": "SCI-FI"}, (56, 189, 248), (29, 78, 216))
+        logo(6, {"": "MULTILINGUE", "En": "MULTILINGUAL", "Pt": "MULTILÍNGUE"}, (251, 146, 60), (194, 65, 12))
+        logo(7, {"": "RÊVES", "En": "DREAMS", "Pt": "SONHOS"}, (244, 114, 182), (157, 23, 77))
+        logo(8, {"": "JEUNESSE", "En": "KIDS", "Pt": "INFANTIL"}, (245, 158, 11), (217, 70, 39))
+        logo(9, {"": "RÉGIE", "En": "STUDIO", "Pt": "ESTÚDIO"}, (100, 116, 139), (51, 65, 85))
+        logo(10, {"": "HORS LIGNE", "En": "OFFLINE", "Pt": "OFFLINE"}, (124, 108, 246), (166, 47, 191))
     if what in ("all", "tile"):
         wide_tile()

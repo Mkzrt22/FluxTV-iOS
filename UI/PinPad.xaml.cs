@@ -199,7 +199,7 @@ namespace FluxTV.UI
             }
             BackHint.Text = code.Length > 0 ? Tr.T("Effacer", "Erase")
                 : step == Step.Confirm ? Tr.T("Retour", "Back") : Tr.T("Annuler", "Cancel");
-            AutomationProperties.SetName(Dots, Tr.T(code.Length + " chiffres sur 4", code.Length + " of 4 digits"));
+            AutomationProperties.SetName(Dots, Tr.T(code.Length + " chiffres sur 4", code.Length + " of 4 digits", code.Length + " de 4 dígitos"));
         }
 
         static Brush Res(string key) => (Brush)Application.Current.Resources[key];
@@ -226,7 +226,7 @@ namespace FluxTV.UI
                 return false;
             }
             var seconds = (int)Math.Ceiling(left.TotalSeconds);
-            SetMessage(Tr.T("Trop d’essais. Réessaie dans " + seconds + " s.", "Too many tries. Try again in " + seconds + " s."), false);
+            SetMessage(Tr.T("Trop d’essais. Réessaie dans " + seconds + " s.", "Too many tries. Try again in " + seconds + " s.", "Tentativas demais. Tente de novo em " + seconds + " s."), false);
             Dots.Opacity = 0.4;
             if (!lockTimer.IsEnabled) lockTimer.Start();
             return true;
@@ -234,7 +234,7 @@ namespace FluxTV.UI
 
         static string WrongMessage(int left) =>
             left > 1
-                ? Tr.T("Code incorrect. Encore " + left + " essais.", "Wrong PIN. " + left + " tries left.")
+                ? Tr.T("Code incorrect. Encore " + left + " essais.", "Wrong PIN. " + left + " tries left.", "PIN incorreto. Restam " + left + " tentativas.")
                 : Tr.T("Code incorrect. Dernier essai avant une minute d’attente.", "Wrong PIN. Last try before a one-minute wait.");
 
         // ───────────────────────────── Saisie ─────────────────────────────

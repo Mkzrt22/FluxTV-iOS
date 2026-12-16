@@ -42,11 +42,13 @@ namespace FluxTV.Core
                     "Invalid address. Check the server (example: http://my-server.com:8080).");
                 case FluxError.Http:
                     if (code == 401 || code == 403) return Tr.T($"Accès refusé par le serveur (code {code}). Vérifie tes identifiants.",
-                        $"Access denied by the server (code {code}). Check your login details.");
+                        $"Access denied by the server (code {code}). Check your login details.",
+                        $"Acesso recusado pelo servidor (código {code}). Verifique seus dados de acesso.");
                     if (code == 404) return Tr.T("Adresse introuvable sur le serveur (code 404).", "Address not found on the server (code 404).");
                     if (code >= 500 && code <= 599) return Tr.T($"Le serveur du fournisseur ne répond pas correctement (code {code}). Réessaie plus tard.",
-                        $"The provider's server isn't responding properly (code {code}). Try again later.");
-                    return Tr.T($"Le serveur a répondu avec le code {code}.", $"The server responded with code {code}.");
+                        $"The provider's server isn't responding properly (code {code}). Try again later.",
+                        $"O servidor do provedor não está respondendo corretamente (código {code}). Tente de novo mais tarde.");
+                    return Tr.T($"Le serveur a répondu avec le code {code}.", $"The server responded with code {code}.", $"O servidor respondeu com o código {code}.");
                 case FluxError.Offline: return Tr.T("Pas de connexion internet.", "No internet connection.");
                 case FluxError.Timeout: return Tr.T("Le serveur met trop de temps à répondre.", "The server is taking too long to respond.");
                 case FluxError.Network: return Tr.T("Connexion impossible : ", "Couldn't connect: ") + (detail ?? Tr.T("erreur réseau", "network error")) + ".";
@@ -69,7 +71,7 @@ namespace FluxTV.Core
             {
                 case "expired":
                     if (account?.Expiry is DateTimeOffset exp)
-                        return Tr.T("Ton abonnement a expiré le " + Format.Date(exp) + ".", "Your subscription expired on " + Format.Date(exp) + ".");
+                        return Tr.T("Ton abonnement a expiré le " + Format.Date(exp) + ".", "Your subscription expired on " + Format.Date(exp) + ".", "Sua assinatura expirou em " + Format.Date(exp) + ".");
                     return Tr.T("Ton abonnement a expiré.", "Your subscription has expired.");
                 case "banned":
                     return Tr.T("Ton compte a été banni par le fournisseur.", "Your account has been banned by the provider.");
@@ -81,7 +83,8 @@ namespace FluxTV.Core
                     return Tr.T("Ton compte n’est pas actif chez le fournisseur.", "Your account isn't active with the provider.");
                 default:
                     return Tr.T("Ton compte n’est pas actif chez le fournisseur (état : « " + raw + " »).",
-                        "Your account isn't active with the provider (status: “" + raw + "”).");
+                        "Your account isn't active with the provider (status: “" + raw + "”).",
+                        "Sua conta não está ativa no provedor (status: “" + raw + "”).");
             }
         }
 

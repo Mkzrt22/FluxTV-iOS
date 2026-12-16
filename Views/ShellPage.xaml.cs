@@ -783,10 +783,11 @@ namespace FluxTV.Views
                     OpenSeries(Demo.SeriesList[0], Demo.SeriesCategory.Name);
                     break;
                 case "switch":
-                    // Réglages en français, puis passage à l'anglais : l'interface est refaite sur les réglages
+                case "switch-pt":
+                    // Réglages en français, puis passage à l'anglais (ou au portugais) : l'interface est refaite sur les réglages
                     Navigate("settings");
                     await Task.Delay(1500);
-                    App.ChangeLanguage(Lang.En);
+                    App.ChangeLanguage(screen == "switch-pt" ? Lang.Pt : Lang.En);
                     break;
                 case "credits":
                     Navigate("settings");

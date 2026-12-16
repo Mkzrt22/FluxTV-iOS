@@ -53,11 +53,12 @@ namespace FluxTV
                 var restored = e.PreviousExecutionState == ApplicationExecutionState.Terminated;
                 if (args.StartsWith("test:", StringComparison.Ordinal))
                 {
-                    // Captures d'écran automatiques du serveur de compilation : « test:home@en » en anglais
+                    // Captures d'écran automatiques du serveur de compilation : « test:home@en » en anglais,
+                    // « test:home@pt » en portugais du Brésil
                     ApplicationView.GetForCurrentView().TryEnterFullScreenMode();
                     var screen = args.Substring(5).Trim();
                     var at = screen.LastIndexOf('@');
-                    Lang.Use(at >= 0 && screen.Substring(at + 1) == Lang.En ? Lang.En : Lang.Fr);
+                    Lang.Use(at >= 0 ? screen.Substring(at + 1) : Lang.Fr);
                     if (at >= 0) screen = screen.Substring(0, at);
                     if (screen == "language") Show(new LanguagePage());
                     else NewShell().StartTest(screen);

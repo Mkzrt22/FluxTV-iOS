@@ -41,7 +41,8 @@ function Oublier {
     Note "Historique remis à zéro ($effaces fichier(s) effacé(s))"
 }
 
-# Écran, attente (secondes). « @en » : le même écran en anglais (fichier « -en »). « oubli » : historique remis à zéro.
+# Écran, attente (secondes). « @en » : le même écran en anglais (fichier « -en »), « @pt » en portugais du Brésil (fichier
+# « -pt »). « oubli » : historique remis à zéro.
 # « guide », « programme » et « pin » (lot 4) : tant qu'un écran n'existe pas dans ShellPage.StartTest, sa capture montre l'accueil,
 # sans erreur ni effet sur les autres
 $ecrans = @(
@@ -58,13 +59,18 @@ $ecrans = @(
     @('language', 5), @('intro@en', 4), @('setup@en', 6), @('telephone@en', 6), @('home@en', 7), @('rail@en', 7), @('live@en', 8), @('guide@en', 9), @('programme@en', 9), @('movies@en', 8), @('series@en', 8),
     @('movie@en', 8), @('seriesdetail@en', 8), @('search@en', 9), @('settings@en', 7), @('pin@en', 8), @('play-live@en', 13), @('play-channels@en', 13),
     @('play-movie@en', 13), @('play-options@en', 13), @('soutien@en', 8), @('soutien-or@en', 8), @('noter@en', 8),
-    # En dernier : le changement de langue dans les réglages enregistre l'anglais
-    @('switch', 9)
+    # Série portugaise (Brésil) : mêmes écrans, dans le même ordre, que l'anglaise
+    @('oubli', 0),
+    @('intro@pt', 4), @('setup@pt', 6), @('telephone@pt', 6), @('home@pt', 7), @('rail@pt', 7), @('live@pt', 8), @('guide@pt', 9), @('programme@pt', 9), @('movies@pt', 8), @('series@pt', 8),
+    @('movie@pt', 8), @('seriesdetail@pt', 8), @('search@pt', 9), @('settings@pt', 7), @('pin@pt', 8), @('play-live@pt', 13), @('play-channels@pt', 13),
+    @('play-movie@pt', 13), @('play-options@pt', 13), @('soutien@pt', 8), @('soutien-or@pt', 8), @('noter@pt', 8),
+    # En dernier : le changement de langue dans les réglages, vers l'anglais puis vers le portugais (enregistré)
+    @('switch', 9), @('switch-pt', 9)
 )
-# Écrans repris sur la fiche du Store, dans l'ordre de la fiche (Store/Guide-Soumission.md), en français et en anglais
-# (démonstration uniquement : contenus libres de droits). Pas l'intro : la fiche montre l'app.
+# Écrans repris sur la fiche du Store, dans l'ordre de la fiche (Store/Guide-Soumission.md), en français, en anglais et
+# en portugais (démonstration uniquement : contenus libres de droits). Pas l'intro : la fiche montre l'app.
 $pourLeStore = @('home', 'play-movie', 'live', 'guide', 'movies', 'seriesdetail', 'search', 'telephone', 'movie', 'play-channels')
-$pourLeStore += $pourLeStore | ForEach-Object { "$_@en" }
+$pourLeStore += $pourLeStore | ForEach-Object { "$_@en"; "$_@pt" }
 foreach ($e in $ecrans) {
     $nom = $e[0]
     if ($nom -eq 'oubli') { Oublier; continue }

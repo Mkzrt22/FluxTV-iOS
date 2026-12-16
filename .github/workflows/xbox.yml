@@ -35,7 +35,8 @@ jobs:
       - name: Captures d'écran
         if: steps.install.outcome == 'success'
         continue-on-error: true
-        timeout-minutes: 16
+        # Trois séries (français, anglais, portugais) : environ 15 minutes
+        timeout-minutes: 24
         shell: powershell
         run: ./.github/captures.ps1
       - name: Kit de certification Windows
