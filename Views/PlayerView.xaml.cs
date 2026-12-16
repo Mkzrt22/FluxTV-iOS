@@ -3,9 +3,11 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
 using System.Threading.Tasks;
+using FFmpegInteropX;
 using FluxTV.Core;
 using FluxTV.Services;
 using FluxTV.UI;
+using Windows.Foundation.Collections;
 using Windows.Media;
 using Windows.Media.Core;
 using Windows.Media.Playback;
@@ -43,6 +45,18 @@ namespace FluxTV.Views
 
         /// <summary>Chien de garde : ouverture, ou mise en mémoire tampon d'un direct, plus longue que ça = échec.</summary>
         const double WatchdogSeconds = 15;
+        /// <summary>
+        /// Ouverture par FFmpeg (qui analyse d'abord le fichier), ou image d'un film, d'un épisode ou d'un replay figée,
+        /// plus longue que ça = échec, puis nouvel essai à la même position (plus de chargement sans fin).
+        /// </summary>
+        const double VodWatchdogSeconds = 30;
+        /// <summary>FFmpeg absent ou inutilisable sur cet appareil (fichier manquant dans le paquet) : plus essayé de la session.</summary>
+        static bool ffmpegBroken;
+        /// <summary>
+        /// Écran de test de la CI (« play-mkv ») : image toujours confiée au décodeur du système, comme sur la Xbox (le serveur
+        /// de la CI n'a pas de carte graphique : FFmpeg y décoderait l'image lui-même).
+        /// </summary>
+        internal static bool SystemDecoderForTest;
         /// <summary>Code d'erreur « délai dépassé » (HRESULT_FROM_WIN32(ERROR_TIMEOUT)), pour le journal.</summary>
         const int TimeoutCode = unchecked((int)0x800705B4);
 
@@ -62,6 +76,21 @@ namespace FluxTV.Views
         MediaSource mediaSource;
         AdaptiveMediaSource adaptive;
         Windows.Web.Http.HttpClient httpClient;
+        /// <summary>Film ou épisode lu par FFmpeg : gardé tant que la lecture dure (sinon elle s'arrête), fermé avec l'élément.</summary>
+        FFmpegMediaSource ffmpeg;
+        /// <summary>L'essai d'ouverture en cours passe par FFmpeg.</summary>
+        bool viaFFmpeg;
+        /// <summary>FFmpeg n'a pas pu lire cet élément : le lecteur de la console prend le relais, jusqu'à l'élément suivant.</summary>
+        bool nativeFallback;
+        /// <summary>
+        /// FFmpeg n'a pas ouvert ou pas démarré cet élément, peut-être à cause du réseau (ou d'un serveur qui refuse un
+        /// instant une seconde connexion), pas forcément du format.
+        /// </summary>
+        bool ffmpegOpenFailed;
+        /// <summary>FFmpeg déjà réessayé après un format refusé par le lecteur de la console (une seule fois par élément).</summary>
+        bool ffmpegRetried;
+        /// <summary>Fermetures de sources FFmpeg en cours, hors du fil de l'interface (voir <see cref="CloseFFmpeg"/>).</summary>
+        Task ffmpegClosing = Task.CompletedTask;
         string currentUrl;
         /// <summary>Adresse choisie à l'ouverture de l'élément (format d'origine du direct).</summary>
         string startUrl;
@@ -87,6 +116,15 @@ namespace FluxTV.Views
         bool attempting;
         DateTime attemptAt;
         DateTime bufferingSince;
+        // Film, épisode, replay : position figée depuis ce moment (lecture ou mise en mémoire tampon), et laquelle
+        DateTime stallSince;
+        double stallPosition;
+        /// <summary>La lecture a avancé depuis la dernière ouverture (sinon : l'image n'a jamais démarré).</summary>
+        bool advanced;
+        /// <summary>Dernier passage du chien de garde (un long écart = app suspendue : rien n'est compté pendant ce temps).</summary>
+        DateTime watchdogTick;
+        /// <summary>Film ou épisode arrivé au bout bien avant sa durée : position de cet arrêt (-1 : aucun).</summary>
+        double earlyEndAt = -1;
         /// <summary>Dernière position connue (film, épisode) : reprise après un échec.</summary>
         double lastPosition;
         // Direct : l'historique n'est complété qu'après une dizaine de secondes de lecture
@@ -140,10 +178,15 @@ namespace FluxTV.Views
         double heldPosition, heldDuration;
         /// <summary>Pause sans flux d'un flux où l'on pouvait se déplacer : ⬅➡ déplacent la position gardée.</summary>
         bool heldSeekable;
-        /// <summary>Position (secondes) d'une fin de flux prise pour une coupure et rouverte : une 2ᵉ fin au même endroit est la vraie.</summary>
-        double cutRetriedAt;
         /// <summary>Ⓐ vient d'afficher les commandes : le focus va sur le bouton par défaut au relâchement de la touche.</summary>
         bool focusOnAcceptUp;
+        /// <summary>Dernier appui (ou répétition, touche maintenue) de Ⓐ qui a affiché les commandes.</summary>
+        DateTime acceptDownAt;
+        // Manette : touches reçues par le lecteur (une touche rattrapée par la fenêtre n'est jamais traitée deux fois),
+        // focus trouvé hors du lecteur et changements d'activation de la fenêtre déjà notés au journal pour cet élément
+        int keysSeen;
+        bool focusLossNoted;
+        int windowNotes;
         // Minuterie de mise en veille : heure d'arrêt et choix (30, 60, 90 min, ou fin du programme)
         DateTimeOffset? sleepAt;
         int sleepChoice;
@@ -235,6 +278,9 @@ namespace FluxTV.Views
             // Retour du réseau pendant qu'une erreur est affichée : nouvel essai (désabonné dans Close)
             try { NetworkInformation.NetworkStatusChanged += OnNetworkStatusChanged; }
             catch (Exception) { }
+            // Retour dans l'app (Guide refermé, télé qui change de mode…) : le focus revient au lecteur (désabonné dans Close)
+            try { Window.Current.Activated += OnWindowActivated; }
+            catch (Exception) { }
             Loaded += (s, e) => Focus(FocusState.Programmatic);
         }
 
@@ -269,6 +315,8 @@ namespace FluxTV.Views
                 liveItem = current;
             }
             request = req;
+            focusLossNoted = false;
+            windowNotes = 0;
             var live = req.Item.IsLive;
             LiveInfo.Visibility = live ? Visibility.Visible : Visibility.Collapsed;
             VodInfo.Visibility = live ? Visibility.Collapsed : Visibility.Visible;
@@ -309,8 +357,13 @@ namespace FluxTV.Views
             failedShown = false;
             failures = 0;
             authRetried = false;
+            nativeFallback = false;
+            ffmpegOpenFailed = false;
+            ffmpegRetried = false;
             upNextSet = false;
             bufferingSince = default(DateTime);
+            stallSince = default(DateTime);
+            earlyEndAt = -1;
             lastPosition = 0;
             liveSeconds = 0;
             historyAdded = false;
@@ -322,7 +375,6 @@ namespace FluxTV.Views
             pauseReleased = false;
             heldPosition = heldDuration = 0;
             heldSeekable = false;
-            cutRetriedAt = 0;
             CancelSeek();
             CancelNumber();
             HideError();
@@ -365,6 +417,7 @@ namespace FluxTV.Views
             var oldSource = mediaSource;
             var oldAdaptive = adaptive;
             var oldHttp = httpClient;
+            var oldFFmpeg = ffmpeg;
             item = null;
             rateItem = null;
             audioPickedFor = null;
@@ -372,15 +425,49 @@ namespace FluxTV.Views
             mediaSource = null;
             adaptive = null;
             httpClient = null;
+            ffmpeg = null;
+            viaFFmpeg = false;
             try
             {
                 player.Pause();
-                player.Source = null;
+                // Lecture par FFmpeg : l'élément reste dans le lecteur, en pause, jusqu'à ce que FFmpeg soit fermé
+                if (oldFFmpeg == null) player.Source = null;
             }
             catch (Exception) { }
             Free(oldSource);
             Free(oldAdaptive);
             Free(oldHttp);
+            if (oldFFmpeg != null) _ = DetachAfterAsync(CloseFFmpeg(oldFFmpeg));
+        }
+
+        /// <summary>
+        /// Ferme une source FFmpeg hors du fil de l'interface : sa fermeture attend la fin de sa lecture réseau
+        /// (interrompue tout de suite) et, faite sur le fil de l'interface ou après le retrait de l'élément du lecteur,
+        /// elle peut faire planter l'app (ordre conseillé par les auteurs de la bibliothèque). L'ouverture suivante attend
+        /// la fin de cette fermeture : connexion au serveur libérée avant d'en ouvrir une autre.
+        /// </summary>
+        Task CloseFFmpeg(FFmpegMediaSource source)
+        {
+            var closing = Task.Run(() => Free(source));
+            ffmpegClosing = ffmpegClosing.IsCompleted ? closing : Task.WhenAll(ffmpegClosing, closing);
+            return closing;
+        }
+
+        /// <summary>FFmpeg fermé : son élément est retiré du lecteur, sauf si un autre l'y a remplacé entre-temps.</summary>
+        async Task DetachAfterAsync(Task closing)
+        {
+            await closing;
+            if (closed || item != null) return;
+            try { player.Source = null; }
+            catch (Exception) { }
+        }
+
+        /// <summary>Lecteur fermé : libéré une fois les sources FFmpeg fermées (voir <see cref="CloseFFmpeg"/>).</summary>
+        async Task DisposePlayerAfterAsync()
+        {
+            await ffmpegClosing;
+            try { player.Dispose(); }
+            catch (Exception) { }
         }
 
         /// <summary>Ferme un objet du système (source, client HTTP), sans risque d'erreur.</summary>
@@ -411,6 +498,16 @@ namespace FluxTV.Views
             ReleaseSource();
             attempting = true;
             attemptAt = DateTime.UtcNow;
+            // Source FFmpeg précédente encore en cours de fermeture : sa connexion est libérée avant d'en ouvrir une autre
+            if (!ffmpegClosing.IsCompleted)
+            {
+                await ffmpegClosing;
+                if (gen != generation || closed) return;
+            }
+            // Films et épisodes : FFmpeg d'abord (formats et sons que le lecteur de la console refuse) ; s'il n'ouvre pas
+            // le fichier, le lecteur de la console prend le relais tout de suite
+            if (UsesFFmpeg(url) && await OpenWithFFmpegAsync(gen, url)) return;
+            if (gen != generation || closed) return;
             MediaSource source;
             AdaptiveMediaSource ams = null;
             Windows.Web.Http.HttpClient http = null;
@@ -472,21 +569,150 @@ namespace FluxTV.Views
                 Free(http);
                 return;
             }
-            // Reprise : la lecture commence directement à la bonne position (avant : le début, puis un saut visible)
-            var start = !current.IsLive && current.StartAt is double at && at > 0 ? at : 0;
-            var playback = start > 0 ? new MediaPlaybackItem(source, TimeSpan.FromSeconds(start)) : new MediaPlaybackItem(source);
+            var start = StartPosition();
+            mediaSource = source;
+            adaptive = ams;
+            httpClient = http;
+            Begin(start > 0 ? new MediaPlaybackItem(source, TimeSpan.FromSeconds(start)) : new MediaPlaybackItem(source), start);
+        }
+
+        /// <summary>
+        /// Reprise d'un film ou d'un épisode : la lecture commence directement à la bonne position (avant : le début, puis
+        /// un saut visible). 0 : depuis le début.
+        /// </summary>
+        double StartPosition() => !current.IsLive && current.StartAt is double at && at > 0 ? at : 0;
+
+        /// <summary>Lance l'élément ouvert (lecteur de la console ou FFmpeg).</summary>
+        void Begin(MediaPlaybackItem playback, double start)
+        {
             ApplyDisplayProperties(playback, current);
             playback.VideoTracksChanged += (s, e) => Ui(() => { if (ReferenceEquals(s, item)) MatchFrameRate(); });
             // Langues préférées appliquées aussi aux pistes qui arrivent après l'ouverture (HLS)
             playback.AudioTracksChanged += (s, e) => Ui(() => { if (ReferenceEquals(s, item)) ApplyAudioPreference(); });
             playback.TimedMetadataTracksChanged += (s, e) => Ui(() => { if (ReferenceEquals(s, item)) ApplySubtitlePreference(); });
             item = playback;
-            mediaSource = source;
-            adaptive = ams;
-            httpClient = http;
             startCheck = start;
             player.Source = playback;
             player.Play();
+        }
+
+        /// <summary>
+        /// Films et épisodes (MKV, MP4, AVI… en http ou https) : lus par FFmpeg, qui comprend les formats et les sons que le
+        /// lecteur de la console refuse (DTS, TrueHD, AC3 dans un MKV…). Le direct, le replay et les listes HLS restent au
+        /// lecteur de la console, comme FFmpeg après un échec sur cet élément.
+        /// </summary>
+        bool UsesFFmpeg(string url) =>
+            !ffmpegBroken && !nativeFallback && current != null && !current.IsLive && !current.IsReplay && url != null && !IsHls(url)
+            && (url.StartsWith("http://", StringComparison.OrdinalIgnoreCase) || url.StartsWith("https://", StringComparison.OrdinalIgnoreCase));
+
+        /// <summary>
+        /// Ouvre le film ou l'épisode avec FFmpeg. false : FFmpeg n'a pas pu l'ouvrir (le lecteur de la console prend le
+        /// relais) ; true : lecture lancée, ou devenue inutile (élément changé ou lecteur fermé entre-temps).
+        /// </summary>
+        async Task<bool> OpenWithFFmpegAsync(int gen, string url)
+        {
+            viaFFmpeg = true;
+            var start = StartPosition();
+            FFmpegMediaSource source = null;
+            MediaPlaybackItem playback;
+            try
+            {
+                source = await FFmpegMediaSource.CreateFromUriAsync(url, FFmpegConfig(current.UserAgent ?? HttpLoader.UserAgent));
+                if (gen != generation || closed)
+                {
+                    // Élément changé (ou lecteur fermé) pendant l'ouverture : rien ne reste ouvert
+                    _ = CloseFFmpeg(source);
+                    return true;
+                }
+                playback = start > 0 ? source.CreateMediaPlaybackItem(TimeSpan.FromSeconds(start)) : source.CreateMediaPlaybackItem();
+            }
+            catch (Exception e)
+            {
+                if (source != null) _ = CloseFFmpeg(source);
+                if (gen != generation || closed) return true;
+                viaFFmpeg = false;
+                nativeFallback = true;
+                ffmpegOpenFailed = true;
+                // Bibliothèque absente ou inutilisable sur cet appareil : plus essayée de la session
+                if (LibraryMissing(e)) ffmpegBroken = true;
+                Journal.Write("FFmpeg n’ouvre pas ce fichier (0x" + e.HResult.ToString("X8") + ")" + (ffmpegBroken ? ", bibliothèque absente" : "")
+                              + " : lecteur de la console");
+                return false;
+            }
+            ffmpeg = source;
+            Begin(playback, start);
+            return true;
+        }
+
+        /// <summary>
+        /// Réglages de FFmpeg pour un film ou un épisode : image décodée par la console elle-même (son décodeur matériel,
+        /// comme avant ; le décodage graphique propre à FFmpeg fige l'image sur certaines Xbox), son décodé par FFmpeg,
+        /// reconnexion automatique quand le serveur coupe, et jusqu'à 30 s d'avance en mémoire.
+        /// </summary>
+        static MediaSourceConfig FFmpegConfig(string userAgent)
+        {
+            var config = new MediaSourceConfig();
+            config.FFmpegOptions = new PropertySet
+            {
+                // Même identification que le reste de l'app (certains fournisseurs refusent celle de FFmpeg)
+                { "user_agent", userAgent },
+                // Connexion coupée ou perdue : reprise automatique au même endroit du fichier (essais pendant 4 s au plus)
+                { "reconnect", "1" },
+                { "reconnect_streamed", "1" },
+                { "reconnect_on_network_error", "1" },
+                { "reconnect_delay_max", "4" },
+                // Serveur muet plus de 15 s : échec au lieu d'une attente sans fin (en microsecondes)
+                { "rw_timeout", "15000000" },
+            };
+            config.Video.VideoDecoderMode = SystemDecoderForTest ? VideoDecoderMode.ForceSystemDecoder : VideoDecoderMode.AutomaticSystemDecoder;
+            // H.264 au-delà du niveau 4.1 (courant en 1080p) : décodé par la console aussi, comme avec son lecteur
+            config.Video.SystemDecoderH264MaxLevel = -1;
+            config.General.ReadAheadBufferEnabled = true;
+            config.General.ReadAheadBufferDuration = TimeSpan.FromSeconds(30);
+            config.General.ReadAheadBufferSize = 32 * 1024 * 1024;
+            return config;
+        }
+
+        /// <summary>Erreur d'une bibliothèque absente du paquet (FFmpeg ou son interface) : inutile de réessayer.</summary>
+        static bool LibraryMissing(Exception e)
+        {
+            if (e is TypeLoadException || e is System.IO.FileNotFoundException || e is DllNotFoundException) return true;
+            var hr = unchecked((uint)e.HResult);
+            // Classe non enregistrée, module ou procédure introuvable
+            return hr == 0x80040154u || hr == 0x8007007Eu || hr == 0x8007007Fu;
+        }
+
+        /// <summary>
+        /// Échec d'une lecture par FFmpeg qui semble venir du fichier plutôt que du réseau : refus avant le démarrage,
+        /// format refusé dans les 10 premières secondes, ou fichier ouvert par FFmpeg dont l'image n'a jamais démarré.
+        /// </summary>
+        bool FFmpegGaveUp(MediaPlayerError error, int code, bool wasOpened)
+        {
+            if (code == TimeoutCode) return ffmpeg != null && (!wasOpened || !advanced);
+            if (!wasOpened) return true;
+            return (error == MediaPlayerError.DecodingError || error == MediaPlayerError.SourceNotSupported)
+                   && DateTime.UtcNow - openedAt < TimeSpan.FromSeconds(10);
+        }
+
+        /// <summary>
+        /// Formats lus par FFmpeg pour le journal : « vidéo hevc 1920×1080 (SystemDecoder), son dts 6 canaux, ac3 6 canaux,
+        /// 2 sous-titre(s) ». Seulement des listes que FFmpeg donne sans attendre sa lecture réseau.
+        /// </summary>
+        string FFmpegSummary()
+        {
+            try
+            {
+                var videos = ffmpeg.VideoStreams;
+                var video = videos.Count > 0 ? videos[0] : null;
+                var sounds = ffmpeg.AudioStreams;
+                return "vidéo " + (video == null ? "aucune" : video.CodecName + " " + video.PixelWidth + "×" + video.PixelHeight + " (" + video.DecoderEngine + ")")
+                       + ", son " + (sounds.Count == 0 ? "aucun" : string.Join(", ", sounds.Take(4).Select(a => a.CodecName + " " + a.Channels + " canaux")))
+                       + ", " + ffmpeg.SubtitleStreams.Count + " sous-titre(s)";
+            }
+            catch (Exception)
+            {
+                return "formats inconnus";
+            }
         }
 
         /// <summary>
@@ -523,6 +749,7 @@ namespace FluxTV.Views
         {
             opened = true;
             attempting = false;
+            advanced = false;
             openedAt = DateTime.UtcNow;
             CoverVideo(false);
             if (current.IsLive && !everOpened && !string.Equals(currentUrl, startUrl, StringComparison.Ordinal))
@@ -531,6 +758,20 @@ namespace FluxTV.Views
                 workingLiveExt = currentUrl.EndsWith(".ts", StringComparison.OrdinalIgnoreCase) ? "ts" : "m3u8";
                 workingLiveSource = app.Source;
                 workingLiveFormat = app.Settings.LiveFormat;
+            }
+            if (ffmpeg != null)
+            {
+                // Déplacements (avance, recul, reprise) calés sur l'image clé la plus proche : plus rapides sur le réseau.
+                // Hors du fil de l'interface : FFmpeg peut être occupé un moment par sa lecture réseau.
+                var source = ffmpeg;
+                var session = player.PlaybackSession;
+                _ = Task.Run(() =>
+                {
+                    try { source.PlaybackSession = session; }
+                    catch (Exception) { }
+                });
+                // Journal : formats lus et décodeur utilisé (aucune adresse), pour comprendre un fichier qui pose problème
+                if (!everOpened) Journal.Write("Lecture par FFmpeg : " + FFmpegSummary());
             }
             everOpened = true;
             // Reprise : l'élément démarre déjà à la bonne position (voir OpenAsync ; vérifié par CheckStartPosition)
@@ -558,8 +799,11 @@ namespace FluxTV.Views
             {
                 if (it.VideoTracks.Count == 0) return;
                 var rate = it.VideoTracks[0].GetEncodingProperties()?.FrameRate;
-                if (rate == null || rate.Numerator == 0 || rate.Denominator == 0) return;
-                fps = rate.Numerator / (double)rate.Denominator;
+                if (rate != null && rate.Numerator != 0 && rate.Denominator != 0) fps = rate.Numerator / (double)rate.Denominator;
+                // Fichier lu par FFmpeg : fréquence donnée par FFmpeg si le lecteur ne la connaît pas
+                else if (ffmpeg != null && ffmpeg.VideoStreams.Count > 0 && ffmpeg.VideoStreams[0].FramesPerSecond > 0)
+                    fps = ffmpeg.VideoStreams[0].FramesPerSecond;
+                else return;
             }
             catch (Exception) { return; }
             rateItem = it;
@@ -589,6 +833,12 @@ namespace FluxTV.Views
                 catch (Exception) { }
             }
             UpdateState();
+            // Télé passée dans un autre mode : le focus est vérifié tout de suite (puis chaque seconde, OnTick)
+            if (!FocusInside())
+            {
+                NoteFocusLoss("après le changement de fréquence de la télé", FocusManager.GetFocusedElement() as DependencyObject);
+                RestoreFocus();
+            }
         }
 
         // ───────────────────────────── États ─────────────────────────────
@@ -666,8 +916,9 @@ namespace FluxTV.Views
             var wasOpened = opened;
             // Code HTTP : celui de la playlist HLS, sinon celui contenu dans le code d'erreur du lecteur
             var status = httpStatus > 0 ? httpStatus : HttpStatusOf(code);
-            // Une lecture qui a bien marché un moment a de nouveau droit à tous ses essais
-            if (opened && DateTime.UtcNow - openedAt > TimeSpan.FromSeconds(30)) failures = 0;
+            // Une lecture qui a bien marché un moment a de nouveau droit à tous ses essais. Film, épisode, replay : seulement
+            // si l'image a avancé (une image figée à chaque ouverture ne fait pas recommencer sans fin : message au 3e essai)
+            if (opened && (live || advanced) && DateTime.UtcNow - openedAt > TimeSpan.FromSeconds(30)) failures = 0;
             if (!live && opened)
             {
                 // Film ou épisode : position gardée, la lecture reprendra là où elle s'est arrêtée
@@ -686,8 +937,31 @@ namespace FluxTV.Views
             opened = false;
             attempting = false;
             bufferingSince = default(DateTime);
+            stallSince = default(DateTime);
             Journal.Write("Lecture impossible : " + error + " (0x" + code.ToString("X8") + (status > 0 ? ", HTTP " + status : "") + ")"
-                          + (live ? ", direct" : ""));
+                          + (live ? ", direct" : "") + (viaFFmpeg ? ", FFmpeg" : ""));
+            if (viaFFmpeg && !nativeFallback && FFmpegGaveUp(error, code, wasOpened))
+            {
+                // FFmpeg ne lit pas ce fichier (refusé à l'ouverture ou juste après, ou image jamais démarrée) : le lecteur
+                // de la console prend le relais tout de suite, sans compter d'essai. Blocage : peut-être le réseau, FFmpeg
+                // pourra réessayer si le lecteur de la console refuse le format.
+                nativeFallback = true;
+                if (code == TimeoutCode) ffmpegOpenFailed = true;
+                Journal.Write("FFmpeg ne lit pas ce fichier : lecteur de la console");
+                RetryLater(300, false);
+                return;
+            }
+            if (!viaFFmpeg && nativeFallback && ffmpegOpenFailed && !ffmpegRetried && !ffmpegBroken
+                && (error == MediaPlayerError.DecodingError || error == MediaPlayerError.SourceNotSupported))
+            {
+                // FFmpeg n'avait pas pu ouvrir le fichier (réseau, serveur), et le lecteur de la console n'en lit pas le
+                // format : FFmpeg réessaie une fois, puisque le serveur répond maintenant
+                ffmpegRetried = true;
+                nativeFallback = false;
+                Journal.Write("Format refusé par le lecteur de la console : nouvel essai avec FFmpeg");
+                RetryLater(300, false);
+                return;
+            }
             // Accès refusé. Direct : seulement pour la playlist HLS (un flux TS refusé suit les reconnexions
             // habituelles, l'autre format compris, comme avant)
             var denied = (status == 401 || status == 403) && (!live || httpStatus > 0);
@@ -762,12 +1036,23 @@ namespace FluxTV.Views
         }
 
         /// <summary>
-        /// Chien de garde : une ouverture de plus de 15 s, ou un direct bloqué plus de 15 s en mise en mémoire
-        /// tampon, compte comme un échec (qui relance les nouveaux essais).
+        /// Chien de garde : compte comme un échec (qui relance les nouveaux essais, à la même position pour un film) une
+        /// ouverture trop longue (15 s, 30 s par FFmpeg qui analyse d'abord le fichier), un direct bloqué plus de 15 s en
+        /// mise en mémoire tampon, ou un film, un épisode ou un replay dont l'image n'avance plus depuis 30 s (chargement
+        /// sans fin).
         /// </summary>
         void Watchdog(DateTime now, MediaPlaybackState state)
         {
+            // App suspendue un moment (écart entre deux passages) : l'attente en cours repart de zéro
+            var resumed = watchdogTick != default(DateTime) && (now - watchdogTick).TotalSeconds > 5;
+            watchdogTick = now;
             if (failedShown || current == null) return;
+            if (resumed)
+            {
+                bufferingSince = default(DateTime);
+                stallSince = default(DateTime);
+                if (attempting) attemptAt = now;
+            }
             if (current.IsLive && opened && state == MediaPlaybackState.Buffering)
             {
                 if (bufferingSince == default(DateTime)) bufferingSince = now;
@@ -778,7 +1063,26 @@ namespace FluxTV.Views
                 }
             }
             else bufferingSince = default(DateTime);
-            if (attempting && (now - attemptAt).TotalSeconds > WatchdogSeconds) OnFailed(MediaPlayerError.NetworkError, TimeoutCode, 0);
+            if (!current.IsLive && opened && !pausedForRate && (state == MediaPlaybackState.Playing || state == MediaPlaybackState.Buffering))
+            {
+                double position;
+                try { position = player.PlaybackSession.Position.TotalSeconds; }
+                catch (Exception) { position = stallPosition; }
+                if (stallSince == default(DateTime) || Math.Abs(position - stallPosition) > 0.25)
+                {
+                    if (stallSince != default(DateTime)) advanced = true;
+                    stallSince = now;
+                    stallPosition = position;
+                }
+                else if ((now - stallSince).TotalSeconds > VodWatchdogSeconds)
+                {
+                    OnFailed(MediaPlayerError.NetworkError, TimeoutCode, 0);
+                    return;
+                }
+            }
+            else stallSince = default(DateTime);
+            if (attempting && (now - attemptAt).TotalSeconds > (viaFFmpeg ? VodWatchdogSeconds : WatchdogSeconds))
+                OnFailed(MediaPlayerError.NetworkError, TimeoutCode, 0);
         }
 
         /// <summary>Réseau de la console changé (appelé hors du fil de l'interface).</summary>
@@ -938,6 +1242,29 @@ namespace FluxTV.Views
 
         void OnClose(object sender, RoutedEventArgs e) => Close();
 
+        /// <summary>
+        /// Film ou épisode arrivé au bout plus d'une minute (et 3 %) avant sa durée. Un second arrêt au même endroit est
+        /// accepté comme la vraie fin (durée annoncée fausse dans le fichier).
+        /// </summary>
+        bool EndedEarly()
+        {
+            if (current.IsReplay) return false;
+            try
+            {
+                var duration = player.PlaybackSession.NaturalDuration.TotalSeconds;
+                var position = CurrentPosition();
+                if (duration <= 0 || position <= 0 || duration - position <= Math.Max(60, duration * 0.03)) return false;
+                if (earlyEndAt >= 0 && Math.Abs(position - earlyEndAt) < 15) return false;
+                earlyEndAt = position;
+                Journal.Write("Fin anticipée à " + (int)position + " s sur " + (int)duration + " s : reprise");
+                return true;
+            }
+            catch (Exception)
+            {
+                return false;
+            }
+        }
+
         void OnEnded()
         {
             if (endedHandled) return;
@@ -954,11 +1281,11 @@ namespace FluxTV.Views
                 OnFailed(MediaPlayerError.NetworkError, 0, 0);
                 return;
             }
-            // Film ou épisode arrêté bien avant sa fin (connexion fermée par le serveur, souvent après une longue pause) :
-            // ni marqué « vu », ni fermé ; reconnexion à la même minute (une seule fois au même endroit)
-            if (!current.IsReplay && opened && CutShort())
+            // Film ou épisode « terminé » bien avant sa fin : connexion perdue ou fermée par le serveur (FFmpeg la signale
+            // ainsi ; souvent après une longue pause). Ni marqué « vu », ni fermé : reprise à la même position (un second
+            // arrêt au même endroit est la vraie fin, voir EndedEarly)
+            if (EndedEarly())
             {
-                Journal.Write("Fin du flux bien avant la fin du film : reconnexion");
                 OnFailed(MediaPlayerError.NetworkError, 0, 0);
                 return;
             }
@@ -1034,10 +1361,14 @@ namespace FluxTV.Views
             app.ProgrammesLoaded -= OnProgrammes;
             try { NetworkInformation.NetworkStatusChanged -= OnNetworkStatusChanged; }
             catch (Exception) { }
+            try { Window.Current.Activated -= OnWindowActivated; }
+            catch (Exception) { }
             KeepDisplayOn(false);
             ReleaseSource();
             Video.SetMediaPlayer(null);
-            player.Dispose();
+            // Film lu par FFmpeg : le lecteur n'est libéré qu'une fois FFmpeg fermé (voir CloseFFmpeg)
+            if (ffmpegClosing.IsCompleted) player.Dispose();
+            else _ = DisposePlayerAfterAsync();
             _ = DisplayRate.RestoreAsync();
             Closed?.Invoke();
         }
@@ -1132,6 +1463,13 @@ namespace FluxTV.Views
         void OnTick()
         {
             if (closed || current == null) return;
+            // Focus sorti du lecteur (perdu, ou pris ailleurs) : il revient, sinon seul Ⓑ répondrait encore à la manette
+            if (!FocusInside())
+            {
+                NoteFocusLoss("contrôle régulier", FocusManager.GetFocusedElement() as DependencyObject);
+                RestoreFocus();
+            }
+            else KeepFocusVisible();
             var now = DateTime.UtcNow;
             // Minuterie de mise en veille : prévient 1 min avant, puis ferme le lecteur
             if (CheckSleep()) return;
@@ -1265,7 +1603,8 @@ namespace FluxTV.Views
             if (duration > 0)
             {
                 var left = Math.Max(0, duration - position);
-                RemainText.Text = "−" + Format.Clock(left) + Tr.T(" · fin à ", " · ends at ") + Format.Hour(DateTimeOffset.Now.AddSeconds(left));
+                // Durée fausse et démesurée dans certains fichiers : l'heure de fin reste calculable (10 jours au plus)
+                RemainText.Text = "−" + Format.Clock(left) + Tr.T(" · fin à ", " · ends at ") + Format.Hour(DateTimeOffset.Now.AddSeconds(Math.Min(left, 864000)));
                 var width = SeekTrack.ActualWidth;
                 var fill = Math.Max(0, Math.Min(1, position / duration)) * width;
                 SeekFill.Width = fill;
@@ -1473,23 +1812,6 @@ namespace FluxTV.Views
         }
 
         /// <summary>
-        /// Fin de flux très en avance sur la durée annoncée (plus de 5 min avant la fin, et avant les 95 %) : connexion
-        /// coupée plutôt que vraie fin. Une seule fois au même endroit : la fin suivante au même endroit est la vraie.
-        /// </summary>
-        bool CutShort()
-        {
-            double d;
-            try { d = player.PlaybackSession.NaturalDuration.TotalSeconds; }
-            catch (Exception) { return false; }
-            var p = CurrentPosition();
-            if (d <= 0 || double.IsInfinity(d) || double.IsNaN(d) || p <= 0) return false;
-            if (d - p < 300 || p > d * 0.95) return false;
-            if (cutRetriedAt > 0 && p < cutRetriedAt + 60) return false;
-            cutRetriedAt = p;
-            return true;
-        }
-
-        /// <summary>
         /// Avance ou recul : la cible s'affiche sur la barre (« → 1:02:30 ») et se cumule tant que les appuis
         /// s'enchaînent ; un seul déplacement a lieu 500 ms après le dernier (avant : une requête au serveur par
         /// répétition de la touche).
@@ -1651,9 +1973,9 @@ namespace FluxTV.Views
         /// Pas d'avance : 10 s ; 30 s puis 60 s seulement si la touche reste enfoncée (des appuis séparés, même
         /// rapides, restent à 10 s chacun, cumulés sur la cible).
         /// </summary>
-        double SeekStep(KeyRoutedEventArgs e)
+        double SeekStep(bool repeat)
         {
-            seekRepeat = e.KeyStatus.WasKeyDown ? seekRepeat + 1 : 0;
+            seekRepeat = repeat ? seekRepeat + 1 : 0;
             return seekRepeat > 14 ? 60 : seekRepeat > 5 ? 30 : 10;
         }
 
@@ -1773,15 +2095,13 @@ namespace FluxTV.Views
         static string ChannelLabel(LiveChannel ch) => ch.Num > 0 ? Tr.T("N° ", "Ch. ") + ch.Num : ch.Name;
 
         /// <summary>Direct : chiffres (numéro de chaîne) et ⧉ (chaîne précédente). Renvoie true si la touche est traitée.</summary>
-        bool HandleChannelKeys(KeyRoutedEventArgs e)
+        bool HandleChannelKeys(Windows.System.VirtualKey k, bool repeat)
         {
-            var k = e.Key;
             var digit = DigitOf(k);
             if (digit >= 0)
             {
-                e.Handled = true;
                 // Touche maintenue : un seul chiffre
-                if (!e.KeyStatus.WasKeyDown) AddDigit(digit);
+                if (!repeat) AddDigit(digit);
                 return true;
             }
             if (digits.Length > 0)
@@ -1789,7 +2109,6 @@ namespace FluxTV.Views
                 // Saisie en cours : Ⓐ (Entrée) valide tout de suite ; une autre touche l'abandonne (et garde son effet)
                 if (Keys.IsAccept(k))
                 {
-                    e.Handled = true;
                     CommitNumber();
                     return true;
                 }
@@ -1797,8 +2116,7 @@ namespace FluxTV.Views
             }
             if (Keys.IsView(k))
             {
-                e.Handled = true;
-                if (!e.KeyStatus.WasKeyDown) GoToPreviousChannel();
+                if (!repeat) GoToPreviousChannel();
                 return true;
             }
             return false;
@@ -2174,10 +2492,11 @@ namespace FluxTV.Views
             PanelTitle.Text = Tr.T("Options de lecture", "Playback options");
             PanelAcceptHint.Text = Tr.T("Choisir", "Select");
             PanelFavoriteHint.Visibility = Visibility.Collapsed;
-            AudioList.ItemsSource = AudioOptions();
-            SubtitleList.ItemsSource = SubtitleOptions();
+            // Pistes inhabituelles d'un fichier : le panneau s'ouvre quand même (liste de secours), l'erreur va au journal
+            AudioList.ItemsSource = SafeOptions("son", AudioOptions, Tr.T("Piste par défaut", "Default track"), -1);
+            SubtitleList.ItemsSource = SafeOptions("sous-titres", SubtitleOptions, Tr.T("Désactivés", "Off"), -1);
             ImageList.ItemsSource = ImageOptions();
-            SleepList.ItemsSource = SleepOptions();
+            SleepList.ItemsSource = SafeOptions("minuterie", SleepOptions, Tr.T("Désactivée", "Off"), 0);
             PanelChannels.Visibility = Visibility.Collapsed;
             PanelOptions.Visibility = Visibility.Visible;
             SidePanel.Visibility = Visibility.Visible;
@@ -2201,6 +2520,20 @@ namespace FluxTV.Views
             else Focus(FocusState.Programmatic);
         }
 
+        /// <summary>Liste d'options qui ne bloque jamais le panneau : en cas d'erreur, un seul choix (et une ligne au journal).</summary>
+        static List<OptionItem> SafeOptions(string what, Func<List<OptionItem>> build, string fallback, int index)
+        {
+            try
+            {
+                return build();
+            }
+            catch (Exception e)
+            {
+                Journal.Write("Options de lecture (" + what + ") : " + e.GetType().Name + " (0x" + e.HResult.ToString("X8") + ")");
+                return new List<OptionItem> { new OptionItem { Title = fallback, Index = index, IsCurrent = true } };
+            }
+        }
+
         List<OptionItem> AudioOptions()
         {
             var list = new List<OptionItem>();
@@ -2214,7 +2547,7 @@ namespace FluxTV.Views
                     var label = t.Label?.Trim();
                     // « Français · Dolby Digital 5.1 » : langue (sinon nom de la piste), puis format du son
                     var name = language ?? (string.IsNullOrEmpty(label) ? Tr.T("Piste ", "Track ") + (i + 1) : label);
-                    var format = AudioFormat(t);
+                    var format = AudioFormat(t, i);
                     list.Add(new OptionItem
                     {
                         Title = format != null ? name + " · " + format : name,
@@ -2369,8 +2702,31 @@ namespace FluxTV.Views
             && !string.Equals(label, code?.Trim(), StringComparison.OrdinalIgnoreCase)
             && LangKey(label) != LangKey(code);
 
+        /// <summary>Sous-titres en texte, ou en images (PGS des Blu-ray, DVD : pistes des MKV lus par FFmpeg).</summary>
         static bool IsSubtitle(TimedMetadataTrack t) =>
-            t.TimedMetadataKind == TimedMetadataKind.Subtitle || t.TimedMetadataKind == TimedMetadataKind.Caption;
+            t.TimedMetadataKind == TimedMetadataKind.Subtitle || t.TimedMetadataKind == TimedMetadataKind.Caption
+            || t.TimedMetadataKind == TimedMetadataKind.ImageSubtitle;
+
+        /// <summary>
+        /// Format du son de la piste n° <paramref name="index"/> : celui du fichier quand FFmpeg le lit (le lecteur, lui,
+        /// ne voit que le son déjà décodé), sinon celui que donne le lecteur.
+        /// </summary>
+        string AudioFormat(AudioTrack t, int index)
+        {
+            try
+            {
+                var streams = ffmpeg?.AudioStreams;
+                if (streams != null && index < streams.Count)
+                {
+                    var s = streams[index];
+                    var codec = CodecName(s.CodecName);
+                    var channels = ChannelsName(s.Channels > 0 ? (uint)s.Channels : 0);
+                    if (codec != null || channels != null) return codec == null ? channels : channels == null ? codec : codec + " " + channels;
+                }
+            }
+            catch (Exception) { }
+            return AudioFormat(t);
+        }
 
         /// <summary>Format du son d'une piste : « Dolby Digital 5.1 », « AAC stéréo » ; null si le lecteur ne le donne pas.</summary>
         static string AudioFormat(AudioTrack t)
@@ -2395,6 +2751,8 @@ namespace FluxTV.Views
         {
             var s = (subtype ?? "").Trim();
             if (s.Length == 0 || s.StartsWith("{", StringComparison.Ordinal)) return null;
+            // Noms de FFmpeg : « pcm_s16le », « pcm_bluray »…
+            if (s.StartsWith("pcm_", StringComparison.OrdinalIgnoreCase)) return "PCM";
             switch (s.ToUpperInvariant())
             {
                 case "AC3": case "AC-3": return "Dolby Digital";
@@ -2610,113 +2968,257 @@ namespace FluxTV.Views
 
         void OnPreviewKeyDown(object sender, KeyRoutedEventArgs e)
         {
-            var k = e.Key;
+            keysSeen++;
+            try
+            {
+                if (HandleKey(e.Key, e.KeyStatus.WasKeyDown, FocusManager.GetFocusedElement() as DependencyObject)) e.Handled = true;
+            }
+            catch (Exception ex)
+            {
+                // Une erreur ne coupe jamais la manette : notée au journal (touche, type d'erreur), sans message à l'écran
+                e.Handled = true;
+                Journal.Write("Lecteur, touche " + e.Key + " : " + ex.GetType().Name + " (0x" + ex.HResult.ToString("X8") + ")");
+            }
+        }
+
+        /// <summary>
+        /// Touche de la manette pendant la lecture : reçue par le lecteur, ou rattrapée par la fenêtre quand le focus n'est
+        /// plus chez lui (<see cref="OnWindowKey"/>). <paramref name="focused"/> : élément qui a le focus. true : touche traitée.
+        /// </summary>
+        bool HandleKey(Windows.System.VirtualKey k, bool repeat, DependencyObject focused)
+        {
             lastInteraction = DateTime.UtcNow;
             // Nouvel appui sur Ⓐ : son relâchement ira là où il est appuyé (bouton, liste), sauf si Ⓐ affiche les commandes
-            if (Keys.IsAccept(k) && !e.KeyStatus.WasKeyDown) focusOnAcceptUp = false;
-            if (k == Windows.System.VirtualKey.GamepadB || k == Windows.System.VirtualKey.Escape) return;
+            if (Keys.IsAccept(k) && !repeat) focusOnAcceptUp = false;
+            if (k == Windows.System.VirtualKey.GamepadB || k == Windows.System.VirtualKey.Escape) return false;
             if (SidePanel.Visibility == Visibility.Visible)
             {
                 // Liste des chaînes : Ⓨ (ou ☰) met la chaîne choisie en favori ou l'en retire, comme dans le Direct
                 if (PanelChannels.Visibility == Visibility.Visible && (Keys.IsFavorite(k) || Keys.IsMenu(k))
                     && Tv.FocusedItem(PanelChannels) is ChannelItem row)
                 {
-                    e.Handled = true;
                     // Touche maintenue : une seule action, pas une rafale
-                    if (!e.KeyStatus.WasKeyDown) TogglePanelFavorite(row);
+                    if (!repeat) TogglePanelFavorite(row);
+                    return true;
                 }
-                return;
+                return false;
             }
-            if (UpNext.Visibility == Visibility.Visible || current == null) return;
+            if (UpNext.Visibility == Visibility.Visible || current == null) return false;
             var live = current.IsLive;
             // Direct : chiffres (numéro de chaîne) et ⧉ (chaîne précédente), même sur un message d'erreur
-            if (live && HandleChannelKeys(e)) return;
-            if (ErrorPanel.Visibility == Visibility.Visible) return;
+            if (live && HandleChannelKeys(k, repeat)) return true;
+            if (ErrorPanel.Visibility == Visibility.Visible) return false;
 
             // Raccourcis valables partout
             if (Keys.IsPreviousPage(k))
             {
                 if (live) Zap(-1);
                 else SeekBy(-30);
-                e.Handled = true;
-                return;
+                return true;
             }
             if (Keys.IsNextPage(k))
             {
                 if (live) Zap(+1);
                 else SeekBy(+30);
-                e.Handled = true;
-                return;
+                return true;
             }
             if (Keys.IsLeftTrigger(k) || Keys.IsRightTrigger(k))
             {
                 if (!live) SeekBy(Keys.IsLeftTrigger(k) ? -300 : 300);
-                e.Handled = true;
-                return;
+                return true;
             }
             if (Keys.IsX(k))
             {
                 if (live) OpenChannels();
                 else OpenOptions();
-                e.Handled = true;
-                return;
+                return true;
             }
             if (Keys.IsFavorite(k) || Keys.IsMenu(k))
             {
                 OpenOptions();
-                e.Handled = true;
-                return;
+                return true;
             }
             // Films et séries : ⧉ affiche le bandeau (en direct : chaîne précédente, plus haut)
             if (Keys.IsView(k))
             {
                 ShowOverlay(overlay == Overlay.Hidden ? Overlay.Banner : overlay);
-                e.Handled = true;
-                return;
+                return true;
             }
 
-            var focused = FocusManager.GetFocusedElement() as DependencyObject;
             if (overlay == Overlay.Full && ReferenceEquals(focused, SeekBar))
             {
-                if (Keys.IsLeft(k)) { SeekBy(-SeekStep(e)); e.Handled = true; }
-                else if (Keys.IsRight(k)) { SeekBy(SeekStep(e)); e.Handled = true; }
-                return;
+                if (Keys.IsLeft(k)) { SeekBy(-SeekStep(repeat)); return true; }
+                if (Keys.IsRight(k)) { SeekBy(SeekStep(repeat)); return true; }
+                return false;
             }
             // Commandes affichées : la manette circule entre les boutons
-            if (overlay == Overlay.Full && Tv.IsInside(focused, Controls)) return;
+            if (overlay == Overlay.Full && Tv.IsInside(focused, Controls)) return false;
 
             if (live)
             {
-                if (Keys.IsUp(k)) { Zap(-1); e.Handled = true; }
-                else if (Keys.IsDown(k)) { Zap(+1); e.Handled = true; }
-                else if (Keys.IsAccept(k))
+                if (Keys.IsUp(k)) { Zap(-1); return true; }
+                if (Keys.IsDown(k)) { Zap(+1); return true; }
+                if (Keys.IsAccept(k))
                 {
                     // Commandes affichées ; le focus y va au relâchement (sinon le bouton « Chaînes » le recevrait)
-                    if (!e.KeyStatus.WasKeyDown) ShowOverlay(Overlay.Full, false);
+                    if (!repeat) ShowOverlay(Overlay.Full, false);
                     focusOnAcceptUp = true;
-                    e.Handled = true;
+                    acceptDownAt = DateTime.UtcNow;
+                    return true;
                 }
-                else if (Keys.IsLeft(k) || Keys.IsRight(k)) { ShowOverlay(Overlay.Full); e.Handled = true; }
+                if (Keys.IsLeft(k) || Keys.IsRight(k)) { ShowOverlay(Overlay.Full); return true; }
+                return false;
             }
-            else
+            if (Keys.IsLeft(k)) { SeekBy(-SeekStep(repeat)); return true; }
+            if (Keys.IsRight(k)) { SeekBy(SeekStep(repeat)); return true; }
+            if (Keys.IsAccept(k))
             {
-                if (Keys.IsLeft(k)) { SeekBy(-SeekStep(e)); e.Handled = true; }
-                else if (Keys.IsRight(k)) { SeekBy(SeekStep(e)); e.Handled = true; }
-                else if (Keys.IsAccept(k))
+                // Pause (ou reprise) à l'appui, une seule fois si la touche reste enfoncée. Le focus va sur Lecture/Pause
+                // au relâchement de Ⓐ seulement : avant, ce bouton pouvait recevoir le relâchement et relancer aussitôt
+                // la lecture (le film ne se mettait pas en pause)
+                if (!repeat)
                 {
-                    // Pause (ou reprise) à l'appui, une seule fois si la touche reste enfoncée. Le focus va sur Lecture/Pause
-                    // au relâchement de Ⓐ seulement : avant, ce bouton pouvait recevoir le relâchement et relancer aussitôt
-                    // la lecture (le film ne se mettait pas en pause)
-                    if (!e.KeyStatus.WasKeyDown)
-                    {
-                        TogglePause();
-                        ShowOverlay(Overlay.Full, false);
-                    }
-                    focusOnAcceptUp = true;
-                    e.Handled = true;
+                    TogglePause();
+                    ShowOverlay(Overlay.Full, false);
                 }
-                else if (Keys.IsUp(k) || Keys.IsDown(k)) { ShowOverlay(Overlay.Full); e.Handled = true; }
+                focusOnAcceptUp = true;
+                acceptDownAt = DateTime.UtcNow;
+                return true;
             }
+            if (Keys.IsUp(k) || Keys.IsDown(k)) { ShowOverlay(Overlay.Full); return true; }
+            return false;
+        }
+
+        // ───────────────────────────── Focus ─────────────────────────────
+
+        /// <summary>
+        /// Touche reçue par la fenêtre (App) alors que le focus n'est pas dans le lecteur (perdu, ou resté ailleurs) :
+        /// sans cela, seul Ⓑ (retour du système) répondrait. Elle est traitée juste après, si le lecteur ne l'a pas reçue
+        /// entre-temps, puis le focus revient dans le lecteur.
+        /// </summary>
+        public void OnWindowKey(Windows.System.VirtualKey k, bool repeat)
+        {
+            if (closed || k == Windows.System.VirtualKey.GamepadB || k == Windows.System.VirtualKey.Escape || FocusInside()) return;
+            var seen = keysSeen;
+            _ = Dispatcher.RunAsync(CoreDispatcherPriority.Normal, () =>
+            {
+                // Touche arrivée jusqu'au lecteur entre-temps (focus revenu) : déjà traitée
+                if (closed || keysSeen != seen) return;
+                var focused = FocusManager.GetFocusedElement() as DependencyObject;
+                NoteFocusLoss("touche " + k, focused);
+                try { HandleKey(k, repeat, focused); }
+                catch (Exception ex)
+                {
+                    Journal.Write("Lecteur, touche " + k + " : " + ex.GetType().Name + " (0x" + ex.HResult.ToString("X8") + ")");
+                }
+                if (!FocusInside()) RestoreFocus();
+            });
+        }
+
+        /// <summary>
+        /// Ⓐ qui a affiché les commandes est sans doute encore enfoncé : son dernier appui (ou sa répétition) date de moins
+        /// d'une seconde. Un relâchement jamais reçu (focus parti ailleurs entre-temps) ne bloque donc pas le focus longtemps.
+        /// </summary>
+        bool AcceptHeld() => focusOnAcceptUp && (DateTime.UtcNow - acceptDownAt).TotalSeconds < 1;
+
+        /// <summary>Le focus est dans le lecteur (lui-même ou l'un de ses éléments encore à l'écran).</summary>
+        bool FocusInside()
+        {
+            var focused = FocusManager.GetFocusedElement() as DependencyObject;
+            return focused != null && Tv.IsInside(focused, this);
+        }
+
+        /// <summary>
+        /// Focus rendu au lecteur, sur l'élément attendu : liste du panneau ouvert, « Réessayer », « Lire maintenant »,
+        /// Lecture/Pause si les commandes sont affichées, sinon le lecteur lui-même.
+        /// </summary>
+        void RestoreFocus()
+        {
+            if (closed) return;
+            try
+            {
+                if (SidePanel.Visibility == Visibility.Visible)
+                {
+                    if (PanelChannels.Visibility == Visibility.Visible && panelChannels.Count > 0)
+                    {
+                        _ = Tv.FocusItemAsync(PanelChannels, panelChannels.FirstOrDefault(c => c.IsPlaying) ?? panelChannels[0]);
+                        return;
+                    }
+                    if (PanelOptions.Visibility == Visibility.Visible && AudioList.ItemsSource is List<OptionItem> audio && audio.Count > 0)
+                    {
+                        _ = Tv.FocusItemAsync(AudioList, audio.FirstOrDefault(o => o.IsCurrent) ?? audio[0]);
+                        return;
+                    }
+                }
+                else if (ErrorPanel.Visibility == Visibility.Visible)
+                {
+                    if (RetryButton.Focus(FocusState.Keyboard)) return;
+                }
+                else if (UpNext.Visibility == Visibility.Visible)
+                {
+                    if (UpNextPlay.Focus(FocusState.Keyboard)) return;
+                }
+                // Ⓐ encore enfoncé, qui vient d'afficher les commandes : le lecteur lui-même ; le focus ira sur Lecture/Pause au
+                // relâchement (OnPreviewKeyUp), jamais sur un bouton qui recevrait ce relâchement et relancerait la lecture
+                else if (overlay == Overlay.Full && !AcceptHeld())
+                {
+                    FocusDefaultButton();
+                    if (FocusInside()) return;
+                }
+                Focus(FocusState.Programmatic);
+            }
+            catch (Exception) { }
+        }
+
+        /// <summary>Focus trouvé hors du lecteur : noté une fois par élément lu, avec l'endroit où il était (pour en trouver la cause).</summary>
+        void NoteFocusLoss(string when, DependencyObject focused)
+        {
+            if (focusLossNoted) return;
+            focusLossNoted = true;
+            Journal.Write("Lecteur : focus hors du lecteur (" + when + ", " + Describe(focused) + ") : rendu au lecteur");
+        }
+
+        /// <summary>« Button RetryButton dans ErrorPanel » : type, nom et premier parent nommé d'un élément (rien de personnel).</summary>
+        static string Describe(DependencyObject o)
+        {
+            if (o == null) return "aucun élément";
+            try
+            {
+                var name = (o as FrameworkElement)?.Name;
+                var text = o.GetType().Name + (string.IsNullOrEmpty(name) ? "" : " " + name);
+                var parent = VisualTreeHelper.GetParent(o);
+                if (parent == null) return text + " (retiré de l'écran)";
+                for (var p = parent; p != null; p = VisualTreeHelper.GetParent(p))
+                {
+                    if (p is FrameworkElement fe && !string.IsNullOrEmpty(fe.Name)) return text + " dans " + fe.Name;
+                }
+                return text;
+            }
+            catch (Exception)
+            {
+                return "élément inconnu";
+            }
+        }
+
+        /// <summary>
+        /// Fenêtre de l'app activée ou désactivée pendant la lecture (Guide de la console, télé qui change de mode) :
+        /// noté au journal (quelques fois par élément) ; au retour, le focus revient au lecteur s'il l'a perdu.
+        /// </summary>
+        void OnWindowActivated(object sender, WindowActivatedEventArgs e)
+        {
+            if (closed) return;
+            var active = e.WindowActivationState != CoreWindowActivationState.Deactivated;
+            if (windowNotes < 4)
+            {
+                windowNotes++;
+                Journal.Write("Lecteur : fenêtre " + (active ? "réactivée" : "désactivée") + " pendant la lecture");
+            }
+            if (active) Tv.Later(() =>
+            {
+                if (closed || FocusInside()) return;
+                NoteFocusLoss("retour dans l'app", FocusManager.GetFocusedElement() as DependencyObject);
+                RestoreFocus();
+            });
         }
 
         /// <summary>

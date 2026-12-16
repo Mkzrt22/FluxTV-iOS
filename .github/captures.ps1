@@ -50,10 +50,19 @@ $ecrans = @(
     @('intro', 4), @('intro-sortie', 0), @('demarrage', 11), @('setup', 6), @('telephone', 6), @('telephone-aide', 6), @('home', 7), @('rail', 7), @('row', 7), @('live', 8), @('guide', 9), @('programme', 9), @('movies', 8), @('series', 8),
     @('movie', 8), @('seriesdetail', 8), @('search', 9), @('settings', 7), @('credits', 8), @('pin', 8), @('play-live', 13), @('play-channels', 13),
     @('play-movie', 13), @('play-options', 13),
+    # Film en fichier MP4 (pas en HLS) : lu par FFmpeg, comme les films et épisodes des fournisseurs (journal-app.txt :
+    # « Lecture par FFmpeg : … »)
+    @('play-file', 15),
     # Pack Soutien : proposé, puis acheté (thème Or, badge au coin du logo)
     @('soutien', 8), @('soutien-or', 8), @('home-or', 7),
     # Invitation à noter l'app (une seule fois, après un vrai usage), forcée ici par-dessus l'accueil
     @('noter', 8),
+    # Film en MKV avec son Dolby Digital 5.1 et sous-titres (Sintel), image décodée par le système comme sur la Xbox, son par
+    # FFmpeg ; juste avant la remise à zéro : ce film hors démo n'apparaît dans aucune autre capture
+    @('play-mkv', 16), @('play-mkv-options', 16),
+    # Manette pendant ce film, simulée au clavier : Entrée (Ⓐ : pause et commandes), puis M (☰ : options de lecture) ;
+    # « focus » : le focus est sans cesse repris hors du lecteur, les touches doivent quand même arriver (3 images chacun)
+    @('play-mkv-touches', 16), @('play-mkv-focus', 16),
     # Série anglaise : même état de départ et mêmes écrans, dans le même ordre, que la française
     @('oubli', 0),
     @('language', 5), @('intro@en', 4), @('setup@en', 6), @('telephone@en', 6), @('home@en', 7), @('rail@en', 7), @('live@en', 8), @('guide@en', 9), @('programme@en', 9), @('movies@en', 8), @('series@en', 8),
@@ -106,6 +115,18 @@ foreach ($e in $ecrans) {
         }
         Start-Sleep -Seconds $e[1]
         if (-not (Get-Process -Id $pid2 -ErrorAction SilentlyContinue)) { Note "$nom : l'app s'est fermée (plantage ?)" }
+        if ($nom -eq 'play-mkv-touches' -or $nom -eq 'play-mkv-focus') {
+            # 1 : lecture ; 2 : après Entrée (attendu : pause, commandes affichées) ; 3 : après M (attendu : options)
+            Capturer "$fichier-1"
+            [System.Windows.Forms.SendKeys]::SendWait('{ENTER}')
+            Start-Sleep -Seconds 2
+            Capturer "$fichier-2"
+            [System.Windows.Forms.SendKeys]::SendWait('m')
+            Start-Sleep -Seconds 2
+            Capturer "$fichier-3"
+            Note "$nom : Entrée puis M envoyées"
+            continue
+        }
         Capturer $fichier -Png:($pourLeStore -contains $nom)
     } catch {
         Note "$nom : capture impossible : $($_.Exception.Message)"

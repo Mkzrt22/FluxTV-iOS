@@ -102,6 +102,9 @@ Bon à savoir
   - Une app installée ainsi ne fonctionne qu'en mode développeur.
   - Si une vidéo ne se lit pas, le message indique pourquoi (format, serveur, connexion).
     En direct, l'app réessaie seule et passe d'elle-même du format HLS au format TS.
+  - Films et épisodes : lus par FFmpeg, qui comprend les fichiers que le lecteur de la
+    Xbox refuse (MKV, son DTS, TrueHD ou AC3…) ; sinon le lecteur de la Xbox prend le
+    relais tout seul. Une lecture bloquée plus de 30 s repart seule au même endroit.
   - Dans le lecteur, les langues audio et sous-titres choisies sont gardées pour les
     vidéos suivantes, tout comme le format d'image.
   - Minuterie de mise en veille (Ⓨ dans le lecteur) : 30, 60 ou 90 min, ou la fin du

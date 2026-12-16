@@ -84,25 +84,26 @@ captures de `ci-xbox` (`git fetch origin ci-xbox && git archive origin/ci-xbox |
   (« Xbox 1.5 - lot N : … », « Xbox 1.6 : … »).
 
 ## Où en est le travail (décembre 2026)
-Audit de la 1.4 puis 4 lots, tous envoyés et validés par la CI :
+Audit de la 1.4 puis 5 lots, tous envoyés et validés par la CI :
 1. Fiabilité (données jamais perdues, zapping propre, reconnexions, parcours sans piège, sécurité).
 2. Visuel (lisible à 3 m, menu, aides manette, contrastes, zone de sécurité).
 3. Confort (chaîne précédente, numéros, langues mémorisées, épisode suivant, minuterie, recherche,
    réglages, listes à jour en arrière-plan, Narrateur).
 4. Grandes fonctions (guide TV en grille, programme du jour, replay, contrôle parental, catégories
    masquées, démo enrichie et captures Store).
-La 1.5 a été soumise au Store le 2 décembre 2026.
+5. Version 1.5.1 (lot 5, 3 décembre, branche `claude/quirky-pascal-kp3lf0`) : films et épisodes lus par FFmpeg
+   (FFmpegInteropX, LGPL, bibliothèques séparées ; lecteur de la console en secours), manette toujours active
+   pendant la lecture (touches rattrapées par la fenêtre si le focus se perd), textes du Store et notes de
+   certification à jour (adresses getfluxtv.com).
+La 1.5 a été soumise au Store le 2 décembre 2026, puis la 1.5.1 (vue dans l'Espace partenaires par le propriétaire le
+16 décembre 2026).
 
-**1.6 (décembre 2026, branche `claude/dreamy-galileo-njn67n`, pas encore dans `xbox`)** : toute l'app en
-portugais du Brésil (choix de la langue à 3 boutons, dates, noms des langues audio, page du téléphone, démo et
-ses images, captures Store `*-pt`), noms des listes brésiliennes nettoyés (préfixes BR/BRASIL/PT-BR, rubriques
-CANAIS/FILMES, étiquettes DUB/LEG/DUAL), correction de la pause des films (défaut signalé le 14 décembre).
-Fiche du Store en portugais et nouveautés FR/EN/PT : `Store/Fiche-Store-Bresil.md`.
-
-**Lot 5 / 1.5.1 (3 décembre, branche `claude/quirky-pascal-kp3lf0`, jamais fusionnée dans `xbox`)** : films lus
-par FFmpeg (MKV, DTS, TrueHD, AC3…), manette toujours active pendant la lecture, textes du Store mis à jour
-(adresses getfluxtv.com). Recoupe la correction de la pause de la 1.6 (6 conflits, tous dans
-`Views/PlayerView.xaml.cs`) : à fusionner seulement avec l'accord du propriétaire.
+**1.6 (décembre 2026, branche `claude/dreamy-galileo-njn67n`, pas encore dans `xbox`)** : toute la 1.5.1, plus
+toute l'app en portugais du Brésil (choix de la langue à 3 boutons, dates, noms des langues audio, page du
+téléphone, démo et ses images, captures Store `*-pt`), noms des listes brésiliennes nettoyés (préfixes
+BR/BRASIL/PT-BR, rubriques CANAIS/FILMES, étiquettes DUB/LEG/DUAL), correction de la pause des films (défaut
+signalé le 14 décembre : une pause tient jusqu'à Lecture, même si le serveur coupe la connexion ; Ⓐ ne relance
+plus la lecture au relâchement). Fiche du Store en portugais et nouveautés FR/EN/PT : `Store/Fiche-Store-Bresil.md`.
 
 Restes possibles (non faits) : plusieurs sources, User-Agent pour les flux non HLS, contraste élevé, son en
 arrière-plan, test sur une vraie console Retail du lien téléphone avant soumission au Store, captures 4K,

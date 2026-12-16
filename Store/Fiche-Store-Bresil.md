@@ -57,6 +57,7 @@ FILMES E SÉRIES
 • Pôsteres grandes, páginas detalhadas, temporadas e episódios
 • Continua de onde você parou
 • O próximo episódio começa sozinho
+• Muitos formatos reproduzidos (MKV, áudio AC3, DTS ou TrueHD…)
 
 UM PLAYER FEITO PARA A TV
 • Tudo funciona com o controle, com menus fáceis de ler do sofá
@@ -89,6 +90,9 @@ IMPORTANTE: o FluxTV Player é um player de mídia. Ele não fornece, não hospe
 Novidade: o FluxTV Player agora está em português do Brasil! Escolha o idioma na primeira abertura ou a qualquer momento em Configurações › Idioma. Os nomes das listas brasileiras também ficaram mais limpos: “BR: GLOBO FHD” aparece como “GLOBO”, com o selo FHD, e as versões dubladas, legendadas ou com áudio duplo ganham um selo (DUB, LEG, DUAL). Correção: o filme fica pausado de verdade, mesmo se o servidor cortar a conexão durante a pausa.
 ```
 
+Si la 1.5.1 n'est pas encore publiée quand tu envoies la 1.6 (la 1.6 la remplace alors), ajoute à la fin de ce
+texte : `Também: muito mais formatos de filmes e séries (MKV, áudio AC3, DTS ou TrueHD…), e o controle sempre responde durante a reprodução.`
+
 ### Recursos do produto (um por linha)
 
 ```
@@ -98,6 +102,7 @@ TV ao vivo com guia de programação
 Guia de TV em grade e programação do dia
 Replay de programas que já passaram (se o provedor oferecer)
 Filmes e séries que continuam de onde você parou
+Muitos formatos reproduzidos (MKV, AC3, DTS, TrueHD…)
 Tudo funciona com o controle
 Escolha de áudio e legendas, mantida nos próximos vídeos
 Taxa de atualização da TV ajustada ao vídeo
@@ -155,11 +160,15 @@ Fiche française (« Nouveautés de cette version ») :
 Nouveau : FluxTV Player parle maintenant le portugais du Brésil. Choisissez la langue au premier lancement, ou à tout moment dans Réglages › Langue. Les noms des listes brésiliennes sont aussi plus lisibles : « BR: GLOBO FHD » devient « GLOBO », avec l'étiquette FHD, et les versions doublées, sous-titrées ou double audio sont signalées (DUB, LEG, DUAL). Correction : la pause des films tient, même si le serveur coupe la connexion pendant la pause.
 ```
 
+Si la 1.5.1 n'est pas encore publiée : ajoute à la fin `Aussi : bien plus de formats lus pour les films et séries (MKV, son AC3, DTS ou TrueHD…), et la manette répond toujours pendant la lecture.`
+
 Fiche anglaise (« What's new in this version ») :
 
 ```
 New: FluxTV Player now speaks Brazilian Portuguese. Pick the language at first launch, or anytime in Settings › Language. Brazilian playlists also get cleaner names: “BR: GLOBO FHD” becomes “GLOBO” with an FHD badge, and dubbed, subtitled or dual-audio versions are tagged (DUB, LEG, DUAL). Fix: a paused movie now stays paused, even if the server drops the connection during the pause.
 ```
+
+Si la 1.5.1 n'est pas encore publiée : ajoute à la fin `Also: many more formats play for movies and series (MKV, AC3, DTS or TrueHD audio…), and the controller always responds during playback.`
 
 ---
 

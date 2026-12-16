@@ -279,6 +279,7 @@ namespace FluxTV.Core
             ["À PROPOS"] = "SOBRE",
             ["FluxTV Player est un lecteur\u00A0: il ne fournit aucune chaîne ni aucun contenu. Il lit uniquement les sources que tu\u00A0ajoutes."] = "O FluxTV Player é um player: ele não fornece nenhum canal nem conteúdo. Ele reproduz somente as fontes que você\u00A0adiciona.",
             ["Polices Sora et Manrope\u00A0: SIL Open Font License 1.1. Animation de lancement dessinée avec Win2D\u00A0(licence\u00A0MIT)."] = "Fontes Sora e Manrope: SIL Open Font License 1.1. Animação de abertura feita com Win2D\u00A0(licença\u00A0MIT).",
+            ["Films et épisodes lus avec FFmpeg (ffmpeg.org, licence LGPL\u00A02.1 ou ultérieure, en bibliothèques séparées) et FFmpegInteropX (licence Apache\u00A02.0), avec zlib, bzip2, liblzma, libxml2, libiconv, dav1d et OpenSSL sous leurs licences."] = "Filmes e episódios reproduzidos com FFmpeg (ffmpeg.org, licença LGPL\u00A02.1 ou posterior, em bibliotecas separadas) e FFmpegInteropX (licença Apache\u00A02.0), com zlib, bzip2, liblzma, libxml2, libiconv, dav1d e OpenSSL sob suas próprias licenças.",
             ["SOURCE"] = "FONTE",
             // ── Views/SettingsPage.xaml.cs ──
             ["FluxTV Player pour Xbox · version "] = "FluxTV Player para Xbox · versão ",

@@ -557,6 +557,36 @@ namespace FluxTV.Views
         }
 
         /// <summary>
+        /// Essai « play-mkv-focus » : un élément invisible, hors du lecteur et sans action propre, reprend le focus quatre
+        /// fois par seconde (focus parti ailleurs, comme sur la console) ; les touches doivent quand même commander le lecteur.
+        /// </summary>
+        void StealFocusForTest()
+        {
+            var thief = new ContentControl
+            {
+                IsTabStop = true,
+                Width = 2,
+                Height = 2,
+                Opacity = 0,
+                HorizontalAlignment = HorizontalAlignment.Left,
+                VerticalAlignment = VerticalAlignment.Top,
+            };
+            Root.Children.Add(thief);
+            var timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(250) };
+            timer.Tick += (s, e) =>
+            {
+                if (player == null)
+                {
+                    timer.Stop();
+                    Root.Children.Remove(thief);
+                    return;
+                }
+                thief.Focus(FocusState.Programmatic);
+            };
+            timer.Start();
+        }
+
+        /// <summary>
         /// Focus perdu (élément retiré de l'écran) : la manette ne commanderait plus rien. Il revient sur la page,
         /// le lecteur ou l'invitation ouverte.
         /// </summary>
@@ -566,6 +596,17 @@ namespace FluxTV.Views
             if (rateOpen) RateLaterButton.Focus(FocusState.Keyboard);
             else if (player != null) player.Focus(FocusState.Programmatic);
             else if (!Tv.FocusControl(lastContentFocus)) (ContentFrame.Content as TvPage)?.FocusDefault();
+        }
+
+        /// <summary>
+        /// Touche reçue par la fenêtre (App) pendant la lecture : confiée au lecteur, qui la traite si le focus n'est pas
+        /// chez lui (sinon seul Ⓑ répondrait). false : pas de lecteur ouvert, ou un écran passe avant lui.
+        /// </summary>
+        public bool RouteKeyToPlayer(Windows.System.VirtualKey key, bool repeat)
+        {
+            if (player == null || introBlocking || rateOpen || PinPad.IsOpen) return false;
+            player.OnWindowKey(key, repeat);
+            return true;
         }
 
         // ───────────────────────────── Lecteur ─────────────────────────────
@@ -821,6 +862,33 @@ namespace FluxTV.Views
                     app.Play(Demo.Movies[1], Demo.VodCategory.Name, true);
                     await Task.Delay(6000);
                     player?.ShowForTest(screen == "play-options" ? "options" : "controls");
+                    break;
+                case "play-file":
+                    // Film de la démo en fichier (pas en HLS) : lu par FFmpeg, comme les films et épisodes des fournisseurs
+                    app.Play(Demo.Movies[0], Demo.VodCategory.Name, true);
+                    await Task.Delay(8000);
+                    player?.ShowForTest("controls");
+                    break;
+                case "play-mkv":
+                case "play-mkv-options":
+                case "play-mkv-touches":
+                case "play-mkv-focus":
+                    // Film en MKV avec son Dolby Digital 5.1 (AC3) et 10 sous-titres (Sintel, Blender, licence CC-BY) : le
+                    // genre de fichier des fournisseurs que le lecteur de la Xbox refusait. Image confiée au décodeur du
+                    // système, comme sur la console ; son et sous-titres lus par FFmpeg (formats affichés par « options »)
+                    PlayerView.SystemDecoderForTest = true;
+                    var sintel = new Movie("test:sintel-mkv", null, "Sintel", null, null, null, "mkv", Demo.VodCategory.Id, 2010,
+                                           "https://download.blender.org/durian/movies/Sintel.2010.1080p.mkv");
+                    // Reprise à 2 min 30, comme depuis « Continuer à regarder » : la reprise est vérifiée aussi, et l'image
+                    // est claire à ce moment-là (le film commence dans le noir)
+                    app.Library.SavePosition(sintel.Ref(Demo.VodCategory.Name), 150, 888);
+                    app.Play(sintel, Demo.VodCategory.Name);
+                    // « touches » : la manette est simulée au clavier par le serveur de compilation (Entrée, puis M) ;
+                    // « focus » : pareil, le focus étant sans cesse repris hors du lecteur (focus perdu sur la console)
+                    if (screen == "play-mkv-focus") StealFocusForTest();
+                    if (screen == "play-mkv-touches" || screen == "play-mkv-focus") break;
+                    await Task.Delay(9000);
+                    player?.ShowForTest(screen == "play-mkv-options" ? "options" : "controls");
                     break;
                 case "row":
                     if (ContentFrame.Content is HomePage home) home.FocusFirstRow();
