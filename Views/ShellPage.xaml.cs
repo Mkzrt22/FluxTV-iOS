@@ -875,10 +875,12 @@ namespace FluxTV.Views
                 case "play-mkv-focus":
                     // Film en MKV avec son Dolby Digital 5.1 (AC3) et 10 sous-titres (Sintel, Blender, licence CC-BY) : le
                     // genre de fichier des fournisseurs que le lecteur de la Xbox refusait. Image confiée au décodeur du
-                    // système, comme sur la console ; son et sous-titres lus par FFmpeg (formats affichés par « options »)
+                    // système, comme sur la console ; son et sous-titres lus par FFmpeg (formats affichés par « options »).
+                    // Copie de l'Internet Archive identique à l'original (même empreinte MD5, 89b52d27…) : depuis décembre
+                    // 2026, download.blender.org ne propose plus ce fichier qu'en zip
                     PlayerView.SystemDecoderForTest = true;
                     var sintel = new Movie("test:sintel-mkv", null, "Sintel", null, null, null, "mkv", Demo.VodCategory.Id, 2010,
-                                           "https://download.blender.org/durian/movies/Sintel.2010.1080p.mkv");
+                                           "https://archive.org/download/satplus-sintel/Sintel.2010.1080p.mkv");
                     // Reprise à 2 min 30, comme depuis « Continuer à regarder » : la reprise est vérifiée aussi, et l'image
                     // est claire à ce moment-là (le film commence dans le noir)
                     app.Library.SavePosition(sintel.Ref(Demo.VodCategory.Name), 150, 888);

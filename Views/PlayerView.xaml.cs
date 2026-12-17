@@ -344,7 +344,11 @@ namespace FluxTV.Views
         /// Ouvre un élément. <paramref name="shift"/> : replay rouvert plus loin (flux où l'on ne peut pas se déplacer),
         /// secondes entre le début de son adresse d'origine et celui de la nouvelle (voir <see cref="replayShift"/>).
         /// </summary>
-        void Start(PlayItem pi, double shift = 0)
+        /// <param name="sameItem">
+        /// Même élément rouvert (reprise d'une pause sans flux) : le choix déjà fait entre FFmpeg et le lecteur de la
+        /// console est gardé (un fichier que FFmpeg ne lit pas n'est pas réessayé avec lui, 30 s d'image figée de plus).
+        /// </param>
+        void Start(PlayItem pi, double shift = 0, bool sameItem = false)
         {
             if (closed || pi == null) return;
             var gen = ++generation;
@@ -357,9 +361,12 @@ namespace FluxTV.Views
             failedShown = false;
             failures = 0;
             authRetried = false;
-            nativeFallback = false;
-            ffmpegOpenFailed = false;
-            ffmpegRetried = false;
+            if (!sameItem)
+            {
+                nativeFallback = false;
+                ffmpegOpenFailed = false;
+                ffmpegRetried = false;
+            }
             upNextSet = false;
             bufferingSince = default(DateTime);
             stallSince = default(DateTime);
@@ -430,8 +437,9 @@ namespace FluxTV.Views
             try
             {
                 player.Pause();
-                // Lecture par FFmpeg : l'élément reste dans le lecteur, en pause, jusqu'à ce que FFmpeg soit fermé
-                if (oldFFmpeg == null) player.Source = null;
+                // Lecture par FFmpeg (celle-ci, ou une précédente dont la fermeture n'est pas finie) : l'élément reste dans le
+                // lecteur, en pause, jusqu'à ce que FFmpeg soit fermé ; DetachAfterAsync le retire ensuite
+                if (oldFFmpeg == null && ffmpegClosing.IsCompleted) player.Source = null;
             }
             catch (Exception) { }
             Free(oldSource);
@@ -848,8 +856,10 @@ namespace FluxTV.Views
             var state = player.PlaybackSession.PlaybackState;
             // Changement de fréquence de la télé en cours : la pause est la nôtre, le chargement reste affiché
             // Pause sans flux (fermé pendant la pause) : rien ne charge
+            // Ouverture en cours (aucun élément, ou le nouveau) : chargement affiché, même si l'élément FFmpeg précédent est
+            // encore en pause dans le lecteur le temps de sa fermeture
             var busy = !failedShown && !pauseReleased && (pausedForRate || state == MediaPlaybackState.Opening || state == MediaPlaybackState.Buffering
-                                        || (!opened && state != MediaPlaybackState.Paused));
+                                        || (!opened && (item == null || state != MediaPlaybackState.Paused)));
             SetLoading(busy);
             PlayPauseGlyph.Text = IsPausedByUser() ? "" : "";
             KeepDisplayOn(pausedForRate || state == MediaPlaybackState.Playing || state == MediaPlaybackState.Buffering || state == MediaPlaybackState.Opening);
@@ -1469,7 +1479,16 @@ namespace FluxTV.Views
                 NoteFocusLoss("contrôle régulier", FocusManager.GetFocusedElement() as DependencyObject);
                 RestoreFocus();
             }
-            else KeepFocusVisible();
+            else
+            {
+                KeepFocusVisible();
+                // Commandes affichées, focus resté sur le lecteur lui-même (Ⓐ rattrapé par la fenêtre, relâchement jamais reçu) :
+                // il va sur Lecture/Pause, sinon ⬅➡ avanceraient et ⬆⬇ zapperaient au lieu de circuler entre les boutons
+                if (overlay == Overlay.Full && !AcceptHeld() && SidePanel.Visibility != Visibility.Visible
+                    && ErrorPanel.Visibility != Visibility.Visible && UpNext.Visibility != Visibility.Visible
+                    && ReferenceEquals(FocusManager.GetFocusedElement(), this))
+                    FocusDefaultButton();
+            }
             var now = DateTime.UtcNow;
             // Minuterie de mise en veille : prévient 1 min avant, puis ferme le lecteur
             if (CheckSleep()) return;
@@ -1665,11 +1684,14 @@ namespace FluxTV.Views
         }
 
         /// <summary>
-        /// En pause pour l'utilisateur : pause demandée, flux fermé pendant la pause, ou lecteur en pause (sauf pendant le
-        /// changement de fréquence de la télé : le chargement reste affiché, la lecture va reprendre).
+        /// En pause pour l'utilisateur : pause demandée, flux fermé pendant la pause, ou élément ouvert en pause (sauf pendant
+        /// le changement de fréquence de la télé : le chargement reste affiché, la lecture va reprendre). Pendant une
+        /// ouverture, non : l'élément FFmpeg précédent reste en pause dans le lecteur le temps de sa fermeture, et Ⓐ ou
+        /// Lecture ne doivent pas le relancer.
         /// </summary>
         bool IsPausedByUser() =>
-            userPaused || pauseReleased || (!pausedForRate && player.PlaybackSession.PlaybackState == MediaPlaybackState.Paused);
+            userPaused || pauseReleased
+            || (opened && !pausedForRate && player.PlaybackSession.PlaybackState == MediaPlaybackState.Paused);
 
         /// <summary>
         /// Pause demandée. Avant, elle ne se faisait que si le flux disait l'accepter, et une reconnexion pendant la pause
@@ -1798,11 +1820,11 @@ namespace FluxTV.Views
             var shown = heldPosition;
             if (current.IsReplay && ReplayAt(shown, shown, out var shift) is PlayItem again)
             {
-                Start(again, shift);
+                Start(again, shift, true);
                 return;
             }
             var at = shown - replayShift;
-            Start(current.With(at > 0 ? at : (double?)null), replayShift);
+            Start(current.With(at > 0 ? at : (double?)null), replayShift, true);
         }
 
         bool CanSeekNow()
