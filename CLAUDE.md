@@ -98,12 +98,14 @@ Audit de la 1.4 puis 5 lots, tous envoyés et validés par la CI :
 La 1.5 a été soumise au Store le 2 décembre 2026, puis la 1.5.1 (vue dans l'Espace partenaires par le propriétaire le
 16 décembre 2026).
 
-**1.6 (décembre 2026, branche `claude/dreamy-galileo-njn67n`, pas encore dans `xbox`)** : toute la 1.5.1, plus
+**1.6 (décembre 2026, dans `xbox` depuis le 17 décembre 2026, pas encore soumise au Store)** : toute la 1.5.1, plus
 toute l'app en portugais du Brésil (choix de la langue à 3 boutons, dates, noms des langues audio, page du
 téléphone, démo et ses images, captures Store `*-pt`), noms des listes brésiliennes nettoyés (préfixes
 BR/BRASIL/PT-BR, rubriques CANAIS/FILMES, étiquettes DUB/LEG/DUAL), correction de la pause des films (défaut
 signalé le 14 décembre : une pause tient jusqu'à Lecture, même si le serveur coupe la connexion ; Ⓐ ne relance
 plus la lecture au relâchement). Fiche du Store en portugais et nouveautés FR/EN/PT : `Store/Fiche-Store-Bresil.md`.
+Le film MKV d'essai de la CI (Sintel, écrans `play-mkv…`) vient de l'Internet Archive (copie identique) :
+download.blender.org ne le propose plus qu'en zip.
 
 Restes possibles (non faits) : plusieurs sources, User-Agent pour les flux non HLS, contraste élevé, son en
 arrière-plan, test sur une vraie console Retail du lien téléphone avant soumission au Store, captures 4K,
