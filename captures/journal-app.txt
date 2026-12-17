@@ -1,0 +1,6 @@
+﻿2026-12-17 01:07:18  Lecture par FFmpeg : vidéo h264 1280×534 (FFmpegSoftwareDecoder), son mp3 2 canaux, 0 sous-titre(s)
+2026-12-17 01:08:10  Lecture par FFmpeg : vidéo h264 1920×818 (SystemDecoder), son ac3 6 canaux, 10 sous-titre(s)
+2026-12-17 01:08:27  Lecture par FFmpeg : vidéo h264 1920×818 (SystemDecoder), son ac3 6 canaux, 10 sous-titre(s)
+2026-12-17 01:08:44  Lecture par FFmpeg : vidéo h264 1920×818 (SystemDecoder), son ac3 6 canaux, 10 sous-titre(s)
+2026-12-17 01:09:05  Lecteur : focus hors du lecteur (contrôle régulier, ContentControl dans Root) : rendu au lecteur
+2026-12-17 01:09:05  Lecture par FFmpeg : vidéo h264 1920×818 (SystemDecoder), son ac3 6 canaux, 10 sous-titre(s)
