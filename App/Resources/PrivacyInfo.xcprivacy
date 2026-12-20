@@ -27,6 +27,15 @@
 				<string>C617.1</string>
 			</array>
 		</dict>
+		<dict>
+			<!-- Moteur VLC (VLCKit) : horloge de lecture (mach_absolute_time) -->
+			<key>NSPrivacyAccessedAPIType</key>
+			<string>NSPrivacyAccessedAPICategorySystemBootTime</string>
+			<key>NSPrivacyAccessedAPITypeReasons</key>
+			<array>
+				<string>35F9.1</string>
+			</array>
+		</dict>
 	</array>
 </dict>
 </plist>

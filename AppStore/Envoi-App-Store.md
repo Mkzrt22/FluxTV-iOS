@@ -61,7 +61,8 @@ Avec `VERIFIER` au lieu de `ENVOYER`, seule l'étape 1 a lieu.
    avec ton abonnement avant de la soumettre (tu es testeur interne d'office).
 3. Page de la version **1.2** (iOS, puis tvOS) › section **Build** › « + » › choisir le build ›
    **Terminé** › **Enregistrer**.
-4. Tout est rempli (voir `Fiche-App-Store.md`) : **Ajouter pour vérification** › **Soumettre**.
+4. Tout est rempli (voir `Fiche-App-Store.md`) : **Ajouter pour vérification** › **Soumettre pour vérification**.
+   Apple ne met pas deux plateformes dans la même soumission : iOS d'abord, puis tvOS à part.
    Réponse d'Apple : en général 1 à 3 jours.
 
 ## En cas de refus

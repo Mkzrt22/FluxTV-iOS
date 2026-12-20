@@ -124,7 +124,6 @@ struct ChannelRow: View {
                 HStack(spacing: Theme.s(6)) {
                     Text(channel.name).font(Theme.label(15)).foregroundStyle(playing ? Theme.accentBright : Theme.text).lineLimit(1)
                     ForEach(channel.badges.prefix(2), id: \.self) { Badge(text: $0) }
-                    if channel.archiveDays > 0 { Badge(text: "Replay", style: .accent) }
                     if app.library.isFavorite(channel.id) {
                         Image(systemName: "star.fill").font(.system(size: Theme.s(10))).foregroundStyle(Theme.gold)
                     }

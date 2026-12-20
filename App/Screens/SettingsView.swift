@@ -99,6 +99,11 @@ struct SettingsView: View {
                 NavigationLink {
                     LegalView()
                 } label: { Label(T("Licences et confidentialité", "Licenses and privacy"), systemImage: "doc.text") }
+                #if os(iOS)
+                Link(destination: URL(string: T("https://getfluxtv.com/confidentialite/", "https://getfluxtv.com/en/privacy/"))!) {
+                    Label(T("Politique de confidentialité", "Privacy policy"), systemImage: "hand.raised")
+                }
+                #endif
             } header: { Text(T("À propos", "About")) } footer: {
                 Text(T("FluxTV est un lecteur : il ne fournit aucune chaîne ni aucun contenu. Utilise uniquement des sources auxquelles tu as légalement accès.",
                        "FluxTV is a player: it provides no channels or content. Only use sources you have legal access to."))
@@ -155,11 +160,13 @@ struct LegalView: View {
                 block(T("Confidentialité", "Privacy"), T("""
                 FluxTV ne collecte aucune donnée. Pas de compte FluxTV, pas de publicité, pas de mesure d'audience.
                 Ton abonnement (adresse du serveur, identifiants) est enregistré uniquement sur cet appareil, chiffré (trousseau sécurisé d'Apple ou, à défaut, fichier chiffré par le système), et n'est envoyé qu'au serveur de ton fournisseur.
-                Favoris, reprises et historique restent sur cet appareil.
+                Favoris, reprises et historique restent sur cet appareil. Pour les effacer : Réglages › Mes données. « Changer de source » retire ton compte de l'appareil.
+                Politique de confidentialité complète : getfluxtv.com/confidentialite
                 """, """
                 FluxTV collects no data. No FluxTV account, no ads, no analytics.
                 Your subscription (server address, login details) is stored only on this device, encrypted (Apple's secure keychain or, failing that, a file encrypted by the system), and is only sent to your provider's server.
-                Favorites, resume points and history stay on this device.
+                Favorites, resume points and history stay on this device. To erase them: Settings › My data. “Change source” removes your account from the device.
+                Full privacy policy: getfluxtv.com/en/privacy
                 """))
                 block(T("Contenus", "Content"), T("""
                 FluxTV est un lecteur multimédia. Il ne fournit, n'héberge et ne vend aucune chaîne, aucun film ni aucune série. Tu es responsable des sources que tu ajoutes : utilise uniquement des contenus auxquels tu as légalement accès.

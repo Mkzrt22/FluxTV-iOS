@@ -39,8 +39,8 @@ Même chose pour « tvOS 1.0 ».
 ## 4. Confidentialité de l'app
 
 - **URL de la politique de confidentialité** :
-  `https://mkzrt22.github.io/FluxTV-iOS/confidentialite/`
-  (en anglais : `https://mkzrt22.github.io/FluxTV-iOS/en/privacy/`)
+  `https://getfluxtv.com/confidentialite/`
+  (en anglais : `https://getfluxtv.com/en/privacy/`)
 - **Pratiques de confidentialité** › « Commencer » › « Collectez-vous des données à partir de
   cette app ? » › **Non, nous ne collectons pas de données** › Publier. La fiche affichera
   « Données non collectées ».
@@ -80,16 +80,15 @@ EN (137) :
 ### Mots-clés (100 max, séparés par des virgules, sans espaces)
 Pas besoin de répéter les mots du nom et du sous-titre (Apple les prend déjà en compte).
 
-FR (96) : `m3u,xtream,tv,direct,chaînes,guide,epg,xmltv,films,séries,playlist,player,stream,replay,live,vod`
+FR (94) : `m3u,m3u8,xtream,tv,direct,chaînes,guide,epg,xmltv,films,séries,playlist,player,stream,live,vod`
 
-EN (91) : `m3u,m3u8,xtream,live,tv,channels,guide,epg,xmltv,movies,series,stream,vod,catchup,lists,hls`
+EN (93) : `m3u,m3u8,xtream,live,tv,channels,guide,epg,xmltv,movies,series,stream,vod,lists,hls,subtitles`
 
 ### URL
-- **URL de l'assistance** (obligatoire) : `https://mkzrt22.github.io/FluxTV-iOS/assistance/`
-  (anglais : `https://mkzrt22.github.io/FluxTV-iOS/en/help/`). En ligne depuis le 4 novembre
+- **URL de l'assistance** (obligatoire) : `https://getfluxtv.com/assistance/`
+  (anglais : `https://getfluxtv.com/en/help/`). En ligne depuis le 4 novembre
   2026 : questions fréquentes et contact `fluxtv.support@gmail.com`.
-- **URL marketing** (facultative) : `https://mkzrt22.github.io/FluxTV-iOS/` (anglais :
-  `https://mkzrt22.github.io/FluxTV-iOS/en/`)
+- Laisser le champ **URL marketing** vide pour la version 1.2.
 
 ### Description (français)
 ```
@@ -125,9 +124,9 @@ EN FRANÇAIS ET EN ANGLAIS
 
 VOS DONNÉES RESTENT CHEZ VOUS
 • Aucune collecte de données, aucun pistage, aucune publicité
-• Vos identifiants restent chiffrés sur votre appareil (trousseau sécurisé)
+• Vos identifiants sont enregistrés sur votre appareil, dans le trousseau ou, à défaut, dans un fichier protégé par le système.
 
-IMPORTANT : FluxTV est un lecteur multimédia. Il ne fournit, n'héberge et ne vend aucun contenu, aucune chaîne ni aucun abonnement. Vous devez disposer de vos propres sources et des droits nécessaires pour les regarder.
+En dehors de la démo, FluxTV ne fournit ni chaînes, ni films, ni séries. Vous devez disposer de vos propres sources et des droits nécessaires pour les regarder. FluxTV ne vend aucun abonnement.
 ```
 
 ### Description (English)
@@ -164,9 +163,9 @@ IN ENGLISH AND FRENCH
 
 YOUR DATA STAYS WITH YOU
 • No data collection, no tracking, no ads
-• Your login details stay encrypted on your device (secure keychain)
+• Your login details are saved on your device in the Keychain or, if unavailable, in a file protected by the operating system.
 
-IMPORTANT: FluxTV is a media player. It does not provide, host or sell any content, channels or subscriptions. You must have your own sources and the rights needed to watch them.
+Apart from the demo, FluxTV supplies no channels, movies or series. You must have your own sources and the rights to watch them. FluxTV does not sell subscriptions.
 ```
 
 ### Nouveautés de cette version
@@ -193,11 +192,9 @@ choisir le jour de la sortie.
    `fluxtv.support@gmail.com` (réservée à FluxTV).
 2. **Prix** : conseil, **gratuit** (comme sur Android et Xbox). Une app payante demande en plus
    le contrat « Apps payantes » d'Apple, avec coordonnées bancaires et fiscales.
-3. **Classification par âge** : répondre honnêtement au questionnaire (aucune violence, aucun
-   contenu sexuel, etc., dans l'app elle-même ; contrôle parental : oui, « Masquer les contenus
-   pour adultes », activé par défaut). Apple se méfie des lecteurs IPTV, qui peuvent lire
-   n'importe quelle source : choisir ensuite une classification plus élevée (**18+**) évite le
-   plus souvent un refus. Contrepartie : l'app est masquée sur les appareils d'enfants.
+3. **Classification par âge**. Tenir compte de la démo dans les réponses. Le filtre « Masquer
+   les contenus pour adultes » est activé par défaut et se désactive sans code. La proposition
+   de relever la classification à **18+** reste à confirmer par le propriétaire.
 4. **Statut de commerçant (DSA, Union européenne)** : obligatoire pour être visible dans l'UE.
    « Commerçant » affiche ton adresse, ton téléphone et ton e-mail sur la fiche. Pour une app
    gratuite faite à titre personnel, sans vente ni publicité, « Non commerçant » est en général

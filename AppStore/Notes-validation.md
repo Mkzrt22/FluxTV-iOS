@@ -6,26 +6,31 @@ Notes (même texte pour iOS et tvOS). En anglais : l'équipe de validation trava
 
 ---
 
-FluxTV is a media player for the user's OWN playlists (M3U links or Xtream Codes accounts provided by their TV service). The app does not provide, host, sell or link to any channel or content. No account is needed to review it.
+FluxTV plays the user's own M3U playlist or Xtream Codes account. Apart from the built-in demo described below, FluxTV supplies no streams, playlists or provider directory. No account is needed for review.
 
 HOW TO TEST (DEMO MODE, NO LOGIN)
 1. At first launch, choose "English".
 2. On the "Welcome" screen, tap "Try the demo".
 The demo only uses public test streams and open movies:
-- 3 live channels: a live test pattern (Unified Streaming demo stream) and two open films streamed as channels (Mux test streams);
+- 3 live channels: a live test pattern (Unified Streaming public demo stream) and two open films streamed as channels (Mux public test streams);
 - 2 movies and 1 demo series made of the Blender Foundation's open films (Creative Commons Attribution): Big Buck Bunny and Tears of Steel.
 
 WHERE TO LOOK
-- "Live TV" tab: tap a channel. The up/down buttons (iPhone, iPad) or up/down on the Siri Remote (Apple TV) switch channels.
+- In "Live TV", select a channel. Use the up/down buttons on iPhone or iPad, or up/down on the Siri Remote, to change channels. Press and hold a channel and choose "Add to favorites".
 - "Movies" and "Series" tabs: open a title, then "Play".
-- Resume: stop a movie, it appears under "Continue watching" on the "Home" tab.
+- Watch a movie for at least 15 seconds, then stop playback. Find it under "Continue watching" on the "Home" tab.
 - Settings: gear button on the Home screen (iPhone, iPad) or "Settings" tab (Apple TV). The app language can be changed there.
+- Privacy policy: Settings > About > "Privacy policy" (iPhone, iPad). On Apple TV, Settings > "Licenses and privacy" shows the policy summary and its web address.
+- Apple TV remote: during live TV, Select shows the channel list and Play/Pause opens the options; during a movie, Select pauses. Back closes panels first.
 
 PRIVACY
-No data collection, no analytics, no advertising, no tracking. Login details entered by the user are stored in the Keychain on the device and are only sent to the server chosen by the user. Adult categories are hidden by default.
+FluxTV requires no FluxTV account and has no analytics, advertising or tracking. It stores source credentials locally in the Keychain or, if unavailable, in a file protected by the operating system. The app uses the credentials to connect to the user's chosen provider. Adult categories are hidden by default (Settings > Content).
 
 NETWORK
-Many TV services use plain HTTP servers, often on the user's local network: NSAllowsArbitraryLoads is enabled so that users can play their own streams.
+Some providers still use HTTP. NSAllowsArbitraryLoads enables playback of streams from those sources.
 
 THIRD-PARTY CODE
-Video playback uses VLCKit (VideoLAN, LGPL 2.1), as a dynamically linked framework.
+Video playback uses VLCKit (VideoLAN, LGPL 2.1), as a dynamically linked framework. Licenses are listed in Settings > "Licenses and privacy".
+
+ABOUT THE APP
+FluxTV is a native Swift and SwiftUI app with a dedicated Siri Remote interface on Apple TV. The same player is available on the Microsoft Store for Xbox and Windows as "FluxTV Player".
