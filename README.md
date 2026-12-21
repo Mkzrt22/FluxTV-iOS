@@ -5,8 +5,8 @@
 Une seule app pour iPhone, iPad et Apple TV, écrite en Swift (SwiftUI), avec le même design
 que FluxTV sur Android : nuit profonde, indigo et violet, polices Sora et Manrope.
 
-> FluxTV est un lecteur : il ne fournit aucune chaîne ni aucun contenu. Utilise uniquement
-> des sources auxquelles tu as légalement accès.
+> En dehors de la démo, FluxTV lit tes propres sources. Utilise uniquement les contenus
+> auxquels tu as légalement accès.
 
 ## Ce que fait l'app
 
@@ -18,8 +18,9 @@ que FluxTV sur Android : nuit profonde, indigo et violet, polices Sora et Manrop
 - **Sources** :
   - un compte Xtream (serveur, utilisateur, mot de passe) ;
   - un lien de playlist M3U, avec guide TV XMLTV facultatif ;
-  - le mode **Démonstration**, sans abonnement : flux de test publics et films libres de la
-    Blender Foundation. C'est aussi ce qui permet à Apple de tester l'app.
+  - le mode **Démonstration**, sans abonnement et hors ligne. Une mire créée pour FluxTV et
+    deux films intégrés à l’app simulent trois chaînes en direct. Les mêmes films apparaissent
+    dans Films et sous forme de deux épisodes dans Séries.
 
   Un lien « get.php?username=…&password=… » est reconnu tout seul comme un compte Xtream.
 - **Accueil** :
@@ -99,11 +100,9 @@ ensuite de recliquer sur ▶︎.
 6. Si Xcode demande une équipe : clique le projet **FluxTV** à gauche, puis pour chaque cible
    (**FluxTV** et **FluxTV TV**) : onglet **Signing & Capabilities** › **Team** › ton nom.
 
-✔ L'app est compilée par un Mac de GitHub (Xcode 26.6) et essayée sur des simulateurs
-d'iPhone, d'iPad et d'Apple TV : démarrage, démonstration, lecture d'un film et d'une chaîne.
-Le « cerveau » de l'app (comptes Xtream, playlists, guide, favoris, reprises) est testé à part :
-`cd Core && swift test`, 28 tests. Si Xcode affiche une erreur rouge, envoie-moi une capture et
-je corrige.
+Sur iPhone, iPad et Apple TV, essaie la démo sans connexion. Vérifie la lecture de la mire,
+des deux films et des épisodes, puis le changement de chaîne et la reprise de lecture.
+La commande `cd Core && swift test` lance les tests du cœur de l’app.
 
 ## Installer le .ipa sans Mac (Sideloadly)
 
@@ -198,7 +197,7 @@ ios/
   Config/              Info.plist iOS et tvOS, signature (Signing.xcconfig)
   Core/                cœur sans interface (Swift Package testable partout : swift test)
     Sources/FluxCore   comptes Xtream, M3U, XMLTV, nettoyage des noms, bibliothèque, démo
-    Tests/             28 tests
+    Tests/             tests du cœur de l’app
   App/
     FluxTVApp.swift    démarrage, onglets
     Model/             état de l'app, trousseau, favoris / reprises, réglages
@@ -215,4 +214,12 @@ ios/
 - VLCKit © VideoLAN, GNU LGPL 2.1. Téléchargé depuis download.videolan.org, non modifié à
   part la suppression des architectures 32 bits.
 - Polices Sora et Manrope : SIL Open Font License 1.1.
-- Films de la démonstration : © Blender Foundation, Creative Commons BY.
+- [Big Buck Bunny](https://peach.blender.org/about/), réalisé par Sacha Goedegebure,
+  © 2008 Blender Foundation / www.bigbuckbunny.org. Les images du lecteur sur les captures
+  App Store proviennent de ce film.
+- [Tears of Steel](https://mango.blender.org/about/), réalisé par Ian Hubert,
+  © 2012 Blender Foundation.
+
+Les deux films sont sous licence [Creative Commons Attribution 3.0](https://creativecommons.org/licenses/by/3.0/).
+Ils ont été réencodés pour la lecture hors ligne, avec leurs génériques. Les crédits figurent
+dans Réglages › Licences et confidentialité › Films de la démo.

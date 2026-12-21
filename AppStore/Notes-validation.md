@@ -11,9 +11,12 @@ FluxTV plays the user's own M3U playlist or Xtream Codes account. Apart from the
 HOW TO TEST (DEMO MODE, NO LOGIN)
 1. At first launch, choose "English".
 2. On the "Welcome" screen, tap "Try the demo".
-The demo only uses public test streams and open movies:
-- 3 live channels: a live test pattern (Unified Streaming public demo stream) and two open films streamed as channels (Mux public test streams);
-- 2 movies and 1 demo series made of the Blender Foundation's open films (Creative Commons Attribution): Big Buck Bunny and Tears of Steel.
+All demo videos are bundled in the app and play offline. "Live TV" simulates three channels using an original FluxTV test pattern and two short films. "Movies" lists the two films individually. "Series" presents the same films as two episodes of "Open Movies".
+
+DEMO FILM CREDITS
+- Big Buck Bunny, directed by Sacha Goedegebure, © 2008 Blender Foundation / www.bigbuckbunny.org (https://peach.blender.org/about/). The playback screenshots show stills from this film.
+- Tears of Steel, directed by Ian Hubert, © 2012 Blender Foundation / https://mango.blender.org/about/
+Both films were re-encoded for offline playback with their credits. Both are distributed under Creative Commons Attribution 3.0 (https://creativecommons.org/licenses/by/3.0/). See Settings > "Licenses and privacy" > "Demo films".
 
 WHERE TO LOOK
 - In "Live TV", select a channel. Use the up/down buttons on iPhone or iPad, or up/down on the Siri Remote, to change channels. Press and hold a channel and choose "Add to favorites".

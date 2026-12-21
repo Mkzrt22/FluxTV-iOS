@@ -160,7 +160,8 @@ struct PlayerView: View {
 
     @ViewBuilder private var statusLayer: some View {
         if showsError {
-            ErrorCard(message: engine.status == .ended ? T("Le direct s'est interrompu.", "The live stream stopped.") :
+            ErrorCard(message: item.url.isFileURL ? T("Impossible de lire la vidéo de démonstration.", "Unable to play the demo video.") :
+                        engine.status == .ended ? T("Le direct s'est interrompu.", "The live stream stopped.") :
                         (item.isLive ? T("Cette chaîne ne répond pas pour le moment.", "This channel isn't responding right now.")
                          : T("Lecture impossible : le serveur ne renvoie pas cette vidéo.", "Can't play: the server doesn't send this video.")),
                       onRetry: { retries = 0; retry() }, onClose: { close() })
@@ -467,7 +468,7 @@ struct PlayerView: View {
             }
         case .ended:
             if item.isLive {
-                // Flux coupé : on le rouvre (trois fois au plus, puis message)
+                // La démo locale repart au début. Le compteur est remis à zéro à la lecture.
                 if retries < 3 {
                     retries += 1
                     retry()
@@ -482,7 +483,7 @@ struct PlayerView: View {
         case .failed:
             // Le direct décroche parfois : deux nouvelles tentatives avant d'afficher l'erreur.
             // La seconde se fait dans l'autre format (MPEG-TS ↔ HLS) : certains serveurs n'en servent qu'un.
-            if item.isLive && retries < 2 {
+            if item.isLive && !item.url.isFileURL && retries < 2 {
                 retries += 1
                 retryPending = true
                 if retries == 2, let other = PlaybackResolver.alternateLive(item.url) {

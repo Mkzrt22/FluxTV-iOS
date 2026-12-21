@@ -99,14 +99,17 @@ struct SettingsView: View {
                 NavigationLink {
                     LegalView()
                 } label: { Label(T("Licences et confidentialité", "Licenses and privacy"), systemImage: "doc.text") }
+                NavigationLink {
+                    LicenseNoticesView()
+                } label: { Label(T("Textes des licences", "License texts"), systemImage: "doc.plaintext") }
                 #if os(iOS)
                 Link(destination: URL(string: T("https://getfluxtv.com/confidentialite/", "https://getfluxtv.com/en/privacy/"))!) {
                     Label(T("Politique de confidentialité", "Privacy policy"), systemImage: "hand.raised")
                 }
                 #endif
             } header: { Text(T("À propos", "About")) } footer: {
-                Text(T("FluxTV est un lecteur : il ne fournit aucune chaîne ni aucun contenu. Utilise uniquement des sources auxquelles tu as légalement accès.",
-                       "FluxTV is a player: it provides no channels or content. Only use sources you have legal access to."))
+                Text(T("En dehors de la démo, FluxTV lit tes propres sources. Utilise uniquement les contenus auxquels tu as légalement accès.",
+                       "Outside the demo, FluxTV plays your own sources. Only use content you have legal access to."))
             }
         }
         #if os(iOS)
@@ -137,7 +140,7 @@ struct SettingsView: View {
         case .playlist(let url, _)?:
             row("Playlist", URLComponents(string: url)?.host ?? url)
         case .demo?:
-            row("Source", T("Démonstration", "Demo"))
+            row("Source", T("Démo hors ligne", "Offline demo"))
         case nil:
             row("Source", T("Aucune", "None"))
         }
@@ -149,6 +152,31 @@ struct SettingsView: View {
             Spacer()
             Text(value).foregroundStyle(Theme.textDim).lineLimit(1)
         }
+    }
+}
+
+private struct LicenseNoticesView: View {
+    private static let paragraphs: [String] = {
+        guard let file = Bundle.main.url(forResource: "Licences", withExtension: "txt"),
+              let text = try? String(contentsOf: file, encoding: .utf8) else { return [] }
+        return text.components(separatedBy: "\n\n").filter { !$0.isEmpty }
+    }()
+
+    var body: some View {
+        ScrollView {
+            LazyVStack(alignment: .leading, spacing: Theme.s(14)) {
+                ForEach(Self.paragraphs.indices, id: \.self) { i in
+                    Text(verbatim: Self.paragraphs[i])
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+            .font(Theme.bodyRegular(14))
+            .foregroundStyle(Theme.text)
+            .padding(Theme.pagePadding)
+            .frame(maxWidth: Theme.s(820), alignment: .leading)
+        }
+        .fluxScreen()
+        .navigationTitle(T("Textes des licences", "License texts"))
     }
 }
 
@@ -169,11 +197,32 @@ struct LegalView: View {
                 Full privacy policy: getfluxtv.com/en/privacy
                 """))
                 block(T("Contenus", "Content"), T("""
-                FluxTV est un lecteur multimédia. Il ne fournit, n'héberge et ne vend aucune chaîne, aucun film ni aucune série. Tu es responsable des sources que tu ajoutes : utilise uniquement des contenus auxquels tu as légalement accès.
-                La démonstration utilise une mire de test publique (Unified Streaming), des flux de test hébergés par Mux et des films libres de droits de la Blender Foundation : Big Buck Bunny (2008) et Tears of Steel (2012), © Blender Foundation, blender.org, licence Creative Commons Attribution 3.0.
+                En dehors de la démo, FluxTV lit les sources que tu ajoutes. Utilise uniquement les contenus auxquels tu as légalement accès.
+                La démo fonctionne hors ligne. Une mire créée pour FluxTV et deux films intégrés à l’app simulent trois chaînes en direct. Tu retrouves ces mêmes films dans Films et Séries.
                 """, """
-                FluxTV is a media player. It does not provide, host or sell any channels, movies or series. You are responsible for the sources you add: only use content you have legal access to.
-                The demo uses a public test pattern (Unified Streaming), test streams hosted by Mux and free-licensed films from the Blender Foundation: Big Buck Bunny (2008) and Tears of Steel (2012), © Blender Foundation, blender.org, Creative Commons Attribution 3.0 license.
+                Outside the demo, FluxTV plays the sources you add. Only use content you have legal access to.
+                The demo works offline. A test pattern created for FluxTV and two films included in the app simulate three live channels. You can also play both films in Movies and Series.
+                """))
+                block(T("Films de la démo", "Demo films"), T("""
+                Big Buck Bunny, réalisé par Sacha Goedegebure
+                © 2008 Blender Foundation / www.bigbuckbunny.org
+
+                Tears of Steel, réalisé par Ian Hubert
+                © 2012 Blender Foundation / https://mango.blender.org/
+
+                Les deux films ont été réencodés pour la lecture hors ligne, avec leurs génériques.
+                Licence Creative Commons Attribution 3.0
+                https://creativecommons.org/licenses/by/3.0/
+                """, """
+                Big Buck Bunny, directed by Sacha Goedegebure
+                © 2008 Blender Foundation / www.bigbuckbunny.org
+
+                Tears of Steel, directed by Ian Hubert
+                © 2012 Blender Foundation / https://mango.blender.org/
+
+                Both films were re-encoded for offline playback with their credits.
+                Creative Commons Attribution 3.0 license
+                https://creativecommons.org/licenses/by/3.0/
                 """))
                 block(T("Lecture vidéo : VLCKit", "Video playback: VLCKit"), T("""
                 Lecture assurée par VLCKit (MobileVLCKit / TVVLCKit), © VideoLAN et les auteurs de VLC, distribué sous licence GNU LGPL 2.1. Code source : https://code.videolan.org/videolan/VLCKit

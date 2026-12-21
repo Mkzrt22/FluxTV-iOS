@@ -19,14 +19,15 @@ Même chose pour « tvOS 1.0 ».
 
 | Champ | Français | English (U.S.) |
 |---|---|---|
-| Nom | `FluxTV` | `FluxTV` |
+| Nom | `FluxTV` | `FluxTV+` |
 | Sous-titre (30 max) | `Lecteur IPTV pour vos listes` (28) | `IPTV player for your playlists` (30) |
 
 - **Catégorie principale** : Divertissement · **secondaire** : Photo et vidéo
-- **Droits sur le contenu** : « Oui, l'app contient, affiche ou donne accès à du contenu tiers » ›
-  « J'ai les droits nécessaires » (la démonstration n'utilise que des films libres de la Blender
-  Foundation, licence Creative Commons BY, et des flux de test publics ; le reste est apporté par
-  l'utilisateur).
+- **Droits sur le contenu**. La démo intègre une mire originale et deux films de la Blender
+  Foundation sous licence [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/). Le direct
+  est simulé hors ligne. Les autres sources sont ajoutées par l’utilisateur. Avant toute attestation,
+  vérifier les génériques, les crédits des captures et les conditions des deux projets
+  [Big Buck Bunny](https://peach.blender.org/about/) et [Tears of Steel](https://mango.blender.org/about/).
 - **Classification par âge** : voir « À décider », point 3.
 - **Statut de commerçant (Union européenne)** : voir « À décider », point 4.
 
@@ -127,6 +128,11 @@ VOS DONNÉES RESTENT CHEZ VOUS
 • Vos identifiants sont enregistrés sur votre appareil, dans le trousseau ou, à défaut, dans un fichier protégé par le système.
 
 En dehors de la démo, FluxTV ne fournit ni chaînes, ni films, ni séries. Vous devez disposer de vos propres sources et des droits nécessaires pour les regarder. FluxTV ne vend aucun abonnement.
+
+CRÉDITS DE LA DÉMO
+Big Buck Bunny (film et images des captures d’écran) © 2008 Blender Foundation / www.bigbuckbunny.org
+Tears of Steel © 2012 Blender Foundation / mango.blender.org
+Licence Creative Commons Attribution 3.0 (creativecommons.org/licenses/by/3.0/)
 ```
 
 ### Description (English)
@@ -166,6 +172,11 @@ YOUR DATA STAYS WITH YOU
 • Your login details are saved on your device in the Keychain or, if unavailable, in a file protected by the operating system.
 
 Apart from the demo, FluxTV supplies no channels, movies or series. You must have your own sources and the rights to watch them. FluxTV does not sell subscriptions.
+
+DEMO CREDITS
+Big Buck Bunny (film and stills in screenshots) © 2008 Blender Foundation / www.bigbuckbunny.org
+Tears of Steel © 2012 Blender Foundation / mango.blender.org
+Creative Commons Attribution 3.0 license (creativecommons.org/licenses/by/3.0/)
 ```
 
 ### Nouveautés de cette version
@@ -193,8 +204,8 @@ choisir le jour de la sortie.
 2. **Prix** : conseil, **gratuit** (comme sur Android et Xbox). Une app payante demande en plus
    le contrat « Apps payantes » d'Apple, avec coordonnées bancaires et fiscales.
 3. **Classification par âge**. Tenir compte de la démo dans les réponses. Le filtre « Masquer
-   les contenus pour adultes » est activé par défaut et se désactive sans code. La proposition
-   de relever la classification à **18+** reste à confirmer par le propriétaire.
+   les contenus pour adultes » est activé par défaut et se désactive sans code. Le titulaire a choisi
+   le classement **18+**, sous réserve des classifications régionales gérées par Apple.
 4. **Statut de commerçant (DSA, Union européenne)** : obligatoire pour être visible dans l'UE.
    « Commerçant » affiche ton adresse, ton téléphone et ton e-mail sur la fiche. Pour une app
    gratuite faite à titre personnel, sans vente ni publicité, « Non commerçant » est en général
@@ -202,6 +213,6 @@ choisir le jour de la sortie.
 
 ## Captures : comment elles sont faites
 Sur des Mac de GitHub (workflow « App Store - préparation », branche `appstore`), avec la
-démonstration : aucune chaîne protégée à l'écran, uniquement des films libres de la Blender
-Foundation. Captures brutes : branche `ci-appstore`. Titre ajouté au-dessus des captures iPhone
+démonstration. Les images du lecteur proviennent de *Big Buck Bunny*, crédité dans les deux
+descriptions. Captures brutes : branche `ci-appstore`. Titre ajouté au-dessus des captures iPhone
 et iPad par `AppStore/Captures/montage.py` (polices et couleurs de l'app).

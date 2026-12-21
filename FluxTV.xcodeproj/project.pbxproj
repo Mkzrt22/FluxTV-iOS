@@ -87,6 +87,14 @@
 		FB16346A719173373FB8A7F8 /* Stores.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3BA47E6BDF6E4D8240B2812F /* Stores.swift */; };
 		FB77924C05F2C5B70CA966D4 /* MovieDetailView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A4E518EDB295D689FB57BD89 /* MovieDetailView.swift */; };
 		FCC98C6C2CEB16824BDC4360 /* Library.swift in Sources */ = {isa = PBXBuildFile; fileRef = D5A7FE516014C2D7F5C7A141 /* Library.swift */; };
+		B4C3B69F02E04338B2FE2FDF /* bbb-demo.mp4 in Resources */ = {isa = PBXBuildFile; fileRef = 75EC7A04456A4ED7A88F1475 /* bbb-demo.mp4 */; };
+		456EF102D1274B1BACDCF437 /* bbb-demo.mp4 in Resources */ = {isa = PBXBuildFile; fileRef = 75EC7A04456A4ED7A88F1475 /* bbb-demo.mp4 */; };
+		76B4DD9F73C6412A890C94C7 /* tos-demo.mp4 in Resources */ = {isa = PBXBuildFile; fileRef = 28DC3C4C3C0C42DAB38CB7D0 /* tos-demo.mp4 */; };
+		8205EE1EE7D8450BB43EEF99 /* tos-demo.mp4 in Resources */ = {isa = PBXBuildFile; fileRef = 28DC3C4C3C0C42DAB38CB7D0 /* tos-demo.mp4 */; };
+		CE40C062E85E43DD963A0EEF /* mire-demo.mp4 in Resources */ = {isa = PBXBuildFile; fileRef = 282E8717029241D89B425437 /* mire-demo.mp4 */; };
+		F8980C34916040C9A22FEF30 /* mire-demo.mp4 in Resources */ = {isa = PBXBuildFile; fileRef = 282E8717029241D89B425437 /* mire-demo.mp4 */; };
+		EC90C7FD76E240BF8E76A994 /* Licences.txt in Resources */ = {isa = PBXBuildFile; fileRef = F8BEBFBBED90406088851FFA /* Licences.txt */; };
+		CBCBE15E104B480698B9174A /* Licences.txt in Resources */ = {isa = PBXBuildFile; fileRef = F8BEBFBBED90406088851FFA /* Licences.txt */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXCopyFilesBuildPhase section */
@@ -159,6 +167,10 @@
 		F14C9DB31AD62D7CA507D97E /* Sora-Bold.ttf */ = {isa = PBXFileReference; lastKnownFileType = file; path = "Sora-Bold.ttf"; sourceTree = "<group>"; };
 		F4850181F8663E34A7257501 /* VideoEngine.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VideoEngine.swift; sourceTree = "<group>"; };
 		FD8F6A6C6A9D45CC2292B373 /* M3U.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = M3U.swift; sourceTree = "<group>"; };
+		75EC7A04456A4ED7A88F1475 /* bbb-demo.mp4 */ = {isa = PBXFileReference; lastKnownFileType = video.mp4; path = "bbb-demo.mp4"; sourceTree = "<group>"; };
+		28DC3C4C3C0C42DAB38CB7D0 /* tos-demo.mp4 */ = {isa = PBXFileReference; lastKnownFileType = video.mp4; path = "tos-demo.mp4"; sourceTree = "<group>"; };
+		282E8717029241D89B425437 /* mire-demo.mp4 */ = {isa = PBXFileReference; lastKnownFileType = video.mp4; path = "mire-demo.mp4"; sourceTree = "<group>"; };
+		F8BEBFBBED90406088851FFA /* Licences.txt */ = {isa = PBXFileReference; lastKnownFileType = text; path = "Licences.txt"; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -268,6 +280,10 @@
 				54D911F49BDC8770B1C63177 /* PrivacyInfo.xcprivacy */,
 				B2931CF5B231A02490EEF7CB /* Shared.xcassets */,
 				E57D70FAB8BCB5E1D08C2B2F /* tvOS.xcassets */,
+				75EC7A04456A4ED7A88F1475 /* bbb-demo.mp4 */,
+				28DC3C4C3C0C42DAB38CB7D0 /* tos-demo.mp4 */,
+				282E8717029241D89B425437 /* mire-demo.mp4 */,
+				F8BEBFBBED90406088851FFA /* Licences.txt */,
 				9D0CE6D627124AF384683F65 /* Fonts */,
 			);
 			path = Resources;
@@ -430,6 +446,10 @@
 				D3993EA7CF4BD5993D14F414 /* Shared.xcassets in Resources */,
 				E6D5A9E4F9D0F7E8C0A994D1 /* Sora-Bold.ttf in Resources */,
 				B4B158CEEC1C1E8948D35AFF /* Sora-SemiBold.ttf in Resources */,
+				B4C3B69F02E04338B2FE2FDF /* bbb-demo.mp4 in Resources */,
+				76B4DD9F73C6412A890C94C7 /* tos-demo.mp4 in Resources */,
+				CE40C062E85E43DD963A0EEF /* mire-demo.mp4 in Resources */,
+				EC90C7FD76E240BF8E76A994 /* Licences.txt in Resources */,
 				EADD4A0417B89ACE3118553B /* iOS.xcassets in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
@@ -446,6 +466,10 @@
 				A52ADD408AD42D3FA9FE465E /* Shared.xcassets in Resources */,
 				49DA496936A1046F8CA6E4F7 /* Sora-Bold.ttf in Resources */,
 				A7D52FB632D55AF3AEFDA3EF /* Sora-SemiBold.ttf in Resources */,
+				456EF102D1274B1BACDCF437 /* bbb-demo.mp4 in Resources */,
+				8205EE1EE7D8450BB43EEF99 /* tos-demo.mp4 in Resources */,
+				F8980C34916040C9A22FEF30 /* mire-demo.mp4 in Resources */,
+				CBCBE15E104B480698B9174A /* Licences.txt in Resources */,
 				C9C68DEF6048607584E726E1 /* tvOS.xcassets in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;

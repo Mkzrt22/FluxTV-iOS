@@ -91,6 +91,14 @@ controler() {
   local plist="$app/Info.plist" bin="$app/FluxTV" v fw n b archs
   [ -d "$app" ] || { erreur "$1 : app absente de l'archive"; return; }
   log "── Contrôles $1"
+  local resource
+  for resource in bbb-demo.mp4 tos-demo.mp4 mire-demo.mp4 Licences.txt; do
+    if [ -s "$app/$resource" ] && cmp -s "App/Resources/$resource" "$app/$resource"; then
+      log "  ✔ $resource présent et vérifié"
+    else
+      erreur "$1 : ressource absente ou altérée ($resource)"
+    fi
+  done
   v="$(valeur "$plist" CFBundleIdentifier)"; [ "$v" = bzh.fluxtv.player ] || erreur "identifiant : $v"
   v="$(valeur "$plist" CFBundleShortVersionString)"; [ "$v" = "$VERSION" ] || erreur "version : $v"
   v="$(valeur "$plist" CFBundleVersion)"; [ "$v" = "$BUILD" ] || erreur "build : $v"

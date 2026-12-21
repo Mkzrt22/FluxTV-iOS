@@ -1,9 +1,8 @@
 import Foundation
 
 /**
- Contenu de démonstration : mire de test publique (Unified Streaming) et films libres de droits
- (Blender Foundation, licence Creative Commons BY). Même contenu que sur Xbox et Android. Il permet d'essayer FluxTV sans abonnement — et à
- l'équipe de validation d'Apple de tester l'app.
+ Démonstration hors ligne avec une mire et deux films de la Blender Foundation sous
+ licence Creative Commons Attribution 3.0. Les trois chaînes simulent le direct.
 
  Les visuels « asset:… » sont des images fournies avec l'app. Noms, résumés et vignettes suivent
  la langue de l'app (voir `Tr`) : tout est recalculé à chaque lecture.
@@ -19,25 +18,33 @@ enum Demo {
     /// Affiches dont le sous-titre est écrit dans la langue de l'app (« SÉRIE DE DÉMONSTRATION »…).
     private static func poster(_ name: String) -> String { "asset:DemoPoster\(name)" + (Tr.english ? "En" : "") }
 
+    /// Résoudre à chaque lecture, car le chemin de l'app change lors des mises à jour.
+    /// Seuls ces identifiants peuvent désigner une vidéo intégrée à l'app.
+    static func mediaURL(for ref: ContentRef, in bundle: Bundle) -> URL? {
+        let name: String
+        switch (ref.kind, ref.id) {
+        case (.live, "demo:live1"): name = "mire-demo"
+        case (.live, "demo:live2"), (.movie, "demo:tos"), (.episode, "demo:ep2"): name = "tos-demo"
+        case (.live, "demo:live3"), (.movie, "demo:bbb"), (.episode, "demo:ep1"): name = "bbb-demo"
+        default: return nil
+        }
+        return bundle.url(forResource: name, withExtension: "mp4")
+    }
+
     static var channels: [LiveChannel] { [
         LiveChannel(id: "demo:live1", streamId: nil, rawName: T("Mire en direct", "Live test pattern"), logo: logo(1),
-                    categoryId: liveCategory.id, tvgId: "demo.live1", num: 1,
-                    url: "https://demo.unified-streaming.com/k8s/live/stable/live.isml/.m3u8"),
+                    categoryId: liveCategory.id, tvgId: "demo.live1", num: 1),
         LiveChannel(id: "demo:live2", streamId: nil, rawName: T("Ciné libre", "Open Cinema"), logo: logo(2),
-                    categoryId: liveCategory.id, tvgId: "demo.live2", num: 2,
-                    url: "https://test-streams.mux.dev/tos_ismc/main.m3u8"),
+                    categoryId: liveCategory.id, tvgId: "demo.live2", num: 2),
         LiveChannel(id: "demo:live3", streamId: nil, rawName: T("Animation libre", "Open Animation"), logo: logo(3),
-                    categoryId: liveCategory.id, tvgId: "demo.live3", num: 3,
-                    url: "https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8"),
+                    categoryId: liveCategory.id, tvgId: "demo.live3", num: 3),
     ] }
 
     static var movies: [Movie] { [
         Movie(id: "demo:tos", streamId: nil, rawName: "Tears of Steel", poster: poster("Tos"), rating: 6.9,
-              added: Date(timeIntervalSince1970: 1_700_000_000), ext: "mov", categoryId: vodCategory.id, year: 2012,
-              url: "https://download.blender.org/demo/movies/ToS/tears_of_steel_720p.mov"),
+              added: Date(timeIntervalSince1970: 1_700_000_000), ext: "mp4", categoryId: vodCategory.id, year: 2012),
         Movie(id: "demo:bbb", streamId: nil, rawName: "Big Buck Bunny", poster: "asset:DemoPosterBbb", rating: 7.2,
-              added: Date(timeIntervalSince1970: 1_690_000_000), ext: "m3u8", categoryId: vodCategory.id, year: 2008,
-              url: "https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8"),
+              added: Date(timeIntervalSince1970: 1_690_000_000), ext: "mp4", categoryId: vodCategory.id, year: 2008),
     ] }
 
     static var movieInfo: [String: MovieInfo] { [
@@ -61,12 +68,12 @@ enum Demo {
                        "The Blender Foundation's open animated and science fiction films, gathered into a demo series."),
                genre: "Animation", rating: 7.0, categoryId: seriesCategory.id, lastModified: nil, year: 2008,
                episodes: [
-                Episode(id: "demo:ep1", episodeId: "ep1", title: "Big Buck Bunny", season: 1, number: 1, ext: "m3u8",
+                Episode(id: "demo:ep1", episodeId: "ep1", title: "Big Buck Bunny", season: 1, number: 1, ext: "mp4",
                         plot: T("Un lapin géant face à trois rongeurs farceurs.", "A giant rabbit faces three prankster rodents."), image: "asset:DemoBackdropBbb",
-                        durationSecs: 596, url: "https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8"),
-                Episode(id: "demo:ep2", episodeId: "ep2", title: "Tears of Steel", season: 1, number: 2, ext: "m3u8",
+                        durationSecs: 596, url: nil),
+                Episode(id: "demo:ep2", episodeId: "ep2", title: "Tears of Steel", season: 1, number: 2, ext: "mp4",
                         plot: T("Amsterdam, des robots et une histoire d'amour à réparer.", "Amsterdam, robots and a love story to mend."), image: "asset:DemoBackdropTos",
-                        durationSecs: 734, url: "https://test-streams.mux.dev/tos_ismc/main.m3u8"),
+                        durationSecs: 734, url: nil),
                ]),
     ] }
 
@@ -84,7 +91,7 @@ enum Demo {
     /// Guide des chaînes de démonstration (créneaux d'une heure autour de maintenant).
     static func programmes(for channelId: String, now: Date = Date()) -> [Programme] {
         let titles: [String: [String]] = [
-            "demo:live1": [T("Mire de test", "Test pattern"), T("Horloge en direct", "Live clock"), T("Signal de référence", "Reference signal")],
+            "demo:live1": [T("Mire de test", "Test pattern"), T("Simulation du direct", "Simulated live TV"), T("Signal de référence", "Reference signal")],
             "demo:live2": ["Tears of Steel", T("Court métrage libre", "Open short film"), T("Science-fiction", "Science fiction")],
             "demo:live3": ["Big Buck Bunny", T("Court métrage libre", "Open short film"), "Animation"],
         ]

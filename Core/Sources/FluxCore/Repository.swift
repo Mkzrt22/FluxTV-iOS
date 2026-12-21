@@ -59,8 +59,16 @@ struct PlayItem: Identifiable, Sendable {
 
 enum PlaybackResolver {
     /// Adresse de lecture d'un contenu enregistré, reconstruite avec le compte courant.
-    static func url(for ref: ContentRef, source: Source, liveExtension: String = "ts") -> URL? {
-        if let u = ref.url { return URL(string: u) }
+    static func url(for ref: ContentRef, source: Source, liveExtension: String = "ts",
+                    demoBundle: Bundle = .main) -> URL? {
+        // Les anciens favoris et reprises peuvent encore contenir les URL de la démo en ligne.
+        // La bibliothèque est commune aux sources. Ne jamais réutiliser ces URL, même hors démo.
+        if case .demo = source { return Demo.mediaURL(for: ref, in: demoBundle) }
+        guard !ref.id.hasPrefix("demo:") else { return nil }
+        if let u = ref.url {
+            guard let url = URL(string: u), url.scheme != nil, !url.isFileURL else { return nil }
+            return url
+        }
         guard let account = source.xtream, let num = ref.numericId else { return nil }
         switch ref.kind {
         case .live: return account.liveURL(num, ext: liveExtension)

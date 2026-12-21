@@ -325,7 +325,9 @@ final class ResolverTests: XCTestCase {
         let live = ContentRef(id: "live:101", kind: .live, name: "TF1")
         XCTAssertEqual(PlaybackResolver.url(for: live, source: source, liveExtension: "m3u8")?.absoluteString, "http://h:8080/live/u/p/101.m3u8")
         let m3u = ContentRef(id: "u:1", kind: .live, name: "x", url: "http://cdn/x.m3u8")
-        XCTAssertEqual(PlaybackResolver.url(for: m3u, source: .demo)?.absoluteString, "http://cdn/x.m3u8")
+        let playlist = Source.playlist(url: "https://cdn/list.m3u", epg: nil)
+        XCTAssertEqual(PlaybackResolver.url(for: m3u, source: playlist)?.absoluteString, "http://cdn/x.m3u8")
+        XCTAssertNil(PlaybackResolver.url(for: m3u, source: .demo))
         XCTAssertNotEqual(Source.demo.cacheKey, source.cacheKey)
         XCTAssertFalse(source.cacheKey.contains("u"), "aucun identifiant dans le nom du cache")
     }
@@ -337,6 +339,50 @@ final class ResolverTests: XCTestCase {
         XCTAssertEqual(M3U.details(of: c.series[0]).allEpisodes.count, 2)
         let p = Demo.programmes(for: "demo:live1", now: Date(timeIntervalSince1970: 1_760_001_000))
         XCTAssertNotNil(Programme.nowNext(p, at: Date(timeIntervalSince1970: 1_760_001_000)).now)
+    }
+
+    func testDemoPlaybackUsesBundledFilesForNewAndSavedItems() throws {
+        // SwiftPM ne contient pas les films. Simuler les trois ressources des deux apps.
+        let fm = FileManager.default
+        let dir = fm.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".bundle", isDirectory: true)
+        try fm.createDirectory(at: dir, withIntermediateDirectories: true)
+        defer { try? fm.removeItem(at: dir) }
+        let expected = ["demo:live1": "mire-demo.mp4", "demo:live2": "tos-demo.mp4", "demo:live3": "bbb-demo.mp4",
+                        "demo:tos": "tos-demo.mp4", "demo:bbb": "bbb-demo.mp4",
+                        "demo:ep1": "bbb-demo.mp4", "demo:ep2": "tos-demo.mp4"]
+        for file in Set(expected.values) { try Data([0]).write(to: dir.appendingPathComponent(file)) }
+        let bundle = try XCTUnwrap(Bundle(url: dir))
+        let catalog = Demo.catalog
+        let series = try XCTUnwrap(catalog.series.first)
+        var refs = catalog.live.map { $0.ref(group: nil) }
+        refs += catalog.movies.map { $0.ref(group: nil) }
+        refs += M3U.details(of: series).allEpisodes.map {
+            $0.ref(series: series.seriesId, seriesName: series.name, image: series.cover)
+        }
+        XCTAssertEqual(Set(refs.map(\.id)), Set(expected.keys))
+        for var ref in refs {
+            XCTAssertNil(ref.url, "La démo ne doit pas sauvegarder les chemins d'installation")
+            let file = try XCTUnwrap(expected[ref.id])
+            let url = try XCTUnwrap(PlaybackResolver.url(for: ref, source: .demo, demoBundle: bundle))
+            XCTAssertTrue(url.isFileURL)
+            XCTAssertEqual(url.lastPathComponent, file)
+            XCTAssertTrue(fm.fileExists(atPath: url.path))
+            ref.url = "https://old.example/demo.m3u8"
+            XCTAssertEqual(PlaybackResolver.url(for: ref, source: .demo, demoBundle: bundle), url)
+            XCTAssertNil(PlaybackResolver.url(for: ref, source: .demo, demoBundle: .module))
+            XCTAssertNil(PlaybackResolver.url(for: ref, source: .playlist(url: "https://cdn/list.m3u", epg: nil)))
+        }
+    }
+
+    func testLocalFilesAreReservedForKnownDemoItems() {
+        let playlist = Source.playlist(url: "https://cdn/list.m3u", epg: nil)
+        for path in ["file:///tmp/other.mp4", "/tmp/other.mp4", "../bbb-demo.mp4"] {
+            let ref = ContentRef(id: "u:1", kind: .movie, name: "x", url: path)
+            XCTAssertNil(PlaybackResolver.url(for: ref, source: playlist))
+            XCTAssertNil(PlaybackResolver.url(for: ref, source: .demo))
+        }
+        let unknown = ContentRef(id: "demo:other", kind: .movie, name: "x", url: "https://old.example/x")
+        XCTAssertNil(PlaybackResolver.url(for: unknown, source: .demo))
     }
 
     func testRepositoryDemo() async throws {

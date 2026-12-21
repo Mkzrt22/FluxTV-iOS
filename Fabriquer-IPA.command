@@ -27,6 +27,14 @@ fabriquer() {
       -destination "generic/platform=$platform" -derivedDataPath build/DerivedData \
       CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
       build >"$log" 2>&1; then
+    local resource
+    for resource in bbb-demo.mp4 tos-demo.mp4 mire-demo.mp4 Licences.txt; do
+      if ! cmp -s "App/Resources/$resource" "build/DerivedData/Build/Products/Release-$products/FluxTV.app/$resource"; then
+        echo "error: $name : ressource absente ou altérée ($resource)" | tee -a "$log"
+        status=1
+        return 1
+      fi
+    done
     local tmp
     tmp="$(mktemp -d)"
     mkdir "$tmp/Payload"

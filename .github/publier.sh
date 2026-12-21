@@ -1,6 +1,6 @@
 #!/bin/bash
 # GitHub : publie le résultat de la compilation.
-#  - branche « ci » : résumé, erreurs, journaux et l'app iPhone (lisible avec un simple git fetch) ;
+#  - branche « ci » : résumé, erreurs et journaux. Les gros fichiers restent dans Releases.
 #  - page « Releases » : « Version de test » avec les .ipa iPhone et Apple TV.
 # $1 résultat de la fabrication des .ipa, $2 résultat des tests du cœur.
 set -uo pipefail
@@ -27,7 +27,9 @@ for f in build/*.log; do
   echo "== $(basename "$f")"
   grep -E ": warning:" "$f" | sort -u | head -200
 done > "$out/avertissements.txt"
-[ -f ipa/FluxTV-iPhone.ipa ] && cp ipa/FluxTV-iPhone.ipa "$out/"
+if [ -f ipa/FluxTV-iPhone.ipa ] && [ "$(wc -c < ipa/FluxTV-iPhone.ipa)" -lt 104857600 ]; then
+  cp ipa/FluxTV-iPhone.ipa "$out/"
+fi
 
 (
   cd "$out"

@@ -78,11 +78,13 @@ final class VideoEngine: NSObject, ObservableObject, VLCMediaPlayerDelegate {
     /// Ouvre un contenu. `caching` : mémoire tampon réseau (ms).
     func open(_ item: PlayItem, caching: Int) {
         let media = VLCMedia(url: item.url)
-        let buffer = item.isLive ? caching : max(caching, 3000)
-        media.addOption(":network-caching=\(buffer)")
-        media.addOption(":live-caching=\(buffer)")
-        media.addOption(":http-reconnect")
-        if let ua = item.userAgent, !ua.isEmpty { media.addOption(":http-user-agent=\(ua)") }
+        if !item.url.isFileURL {
+            let buffer = item.isLive ? caching : max(caching, 3000)
+            media.addOption(":network-caching=\(buffer)")
+            media.addOption(":live-caching=\(buffer)")
+            media.addOption(":http-reconnect")
+            if let ua = item.userAgent, !ua.isEmpty { media.addOption(":http-user-agent=\(ua)") }
+        }
         if let start = item.startAt, start > 5 { media.addOption(":start-time=\(Int(start))") }
         onMain {
             self.status = .opening
