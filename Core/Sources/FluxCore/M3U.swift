@@ -195,12 +195,13 @@ enum M3U {
                 if vodSeen.insert(e.group).inserted { vodGroups.append(e.group) }
                 let ext = (e.url.split(separator: "?").first.map(String.init) ?? e.url).split(separator: ".").last.map(String.init) ?? "mp4"
                 cat.movies.append(Movie(id: id, streamId: Ids.numericPart(id), rawName: e.name, poster: e.logo, rating: nil,
-                                        added: nil, ext: ext.count <= 4 ? ext : "mp4", categoryId: e.group, url: e.url))
+                                        added: nil, ext: ext.count <= 4 ? ext : "mp4", categoryId: e.group, url: e.url,
+                                        userAgent: e.userAgent))
             case .episode:
                 guard seenIds.insert(id).inserted else { continue }
                 let marker = episodeMarker(in: e.name)
                 let showName = marker?.show ?? e.group
-                let key = e.group + "\u{1F}" + TextTools.fold(showName)
+                let key = e.group + "\u{1F}" + TextTools.foldKey(showName)
                 if shows[key] == nil {
                     showOrder.append(key)
                     shows[key] = (e.group, showName, e.logo, [])
@@ -213,7 +214,7 @@ enum M3U {
                     id: id, episodeId: Ids.numericPart(id) ?? id,
                     title: marker?.title ?? T("Épisode \(number)", "Episode \(number)"),
                     season: season, number: number, ext: ext.count <= 4 ? ext : "mkv",
-                    plot: nil, image: e.logo, durationSecs: nil, url: e.url))
+                    plot: nil, image: e.logo, durationSecs: nil, url: e.url, userAgent: e.userAgent))
             }
         }
         for key in showOrder {

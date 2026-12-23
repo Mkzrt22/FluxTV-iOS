@@ -180,7 +180,8 @@ enum XtreamParse {
                 categoryId: o.str("category_id") ?? "",
                 tvgId: o.str("epg_channel_id"),
                 num: o.int("num") ?? 0,
-                archiveDays: archive ? max(1, o.int("tv_archive_duration") ?? 1) : 0
+                archiveDays: archive ? max(1, o.int("tv_archive_duration") ?? 1) : 0,
+                isAdult: o.flag("is_adult")
             ))
         }
         return out
@@ -198,7 +199,8 @@ enum XtreamParse {
                 added: o.unixDate("added"),
                 ext: o.str("container_extension") ?? "mp4",
                 categoryId: o.str("category_id") ?? "",
-                year: o.int("year").flatMap { (1900...2100).contains($0) ? $0 : nil }
+                year: o.int("year").flatMap { (1900...2100).contains($0) ? $0 : nil },
+                isAdult: o.flag("is_adult")
             ))
         }
         return out
@@ -218,7 +220,8 @@ enum XtreamParse {
                 rating: o.rating("rating"),
                 categoryId: o.str("category_id") ?? "",
                 lastModified: o.unixDate("last_modified"),
-                year: release.flatMap { Int($0.prefix(4)) }.flatMap { (1900...2100).contains($0) ? $0 : nil }
+                year: release.flatMap { Int($0.prefix(4)) }.flatMap { (1900...2100).contains($0) ? $0 : nil },
+                isAdult: o.flag("is_adult")
             ))
         }
         return out

@@ -4,6 +4,11 @@ import Foundation
 
 enum ContentKind: String, Codable, Hashable, Sendable {
     case live, movie, episode, series, other
+
+    /// Un genre inconnu (fichier écrit par une version plus récente) ne rend pas le contenu illisible.
+    init(from decoder: Decoder) throws {
+        self = ContentKind(rawValue: try decoder.singleValueContainer().decode(String.self)) ?? .other
+    }
 }
 
 /**
@@ -31,13 +36,32 @@ struct ContentRef: Codable, Hashable, Identifiable, Sendable {
     var userAgent: String?
     var tvgId: String?
     var num: Int?
+    /// Catégorie du fournisseur : un favori d'une catégorie masquée est masqué lui aussi.
+    var category: String?
+    /// Contenu pour adultes (d'après le fournisseur ou la catégorie), nil si on ne sait pas.
+    var adult: Bool?
 
     init(id: String, kind: ContentKind, name: String, image: String? = nil, group: String? = nil,
          ext: String? = nil, seriesId: String? = nil, seriesName: String? = nil, season: Int? = nil,
-         episode: Int? = nil, url: String? = nil, userAgent: String? = nil, tvgId: String? = nil, num: Int? = nil) {
+         episode: Int? = nil, url: String? = nil, userAgent: String? = nil, tvgId: String? = nil, num: Int? = nil,
+         category: String? = nil, adult: Bool? = nil) {
         self.id = id; self.kind = kind; self.name = name; self.image = image; self.group = group
         self.ext = ext; self.seriesId = seriesId; self.seriesName = seriesName; self.season = season
         self.episode = episode; self.url = url; self.userAgent = userAgent; self.tvgId = tvgId; self.num = num
+        self.category = category; self.adult = adult
+    }
+
+    /// Lecture tolérante : seul l'identifiant est indispensable. Une rubrique absente ou abîmée est ignorée.
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        func text(_ k: CodingKeys) -> String? { (try? c.decodeIfPresent(String.self, forKey: k)) ?? nil }
+        func number(_ k: CodingKeys) -> Int? { (try? c.decodeIfPresent(Int.self, forKey: k)) ?? nil }
+        self.init(id: try c.decode(String.self, forKey: .id),
+                  kind: ((try? c.decodeIfPresent(ContentKind.self, forKey: .kind)) ?? nil) ?? .other,
+                  name: text(.name) ?? "", image: text(.image), group: text(.group), ext: text(.ext),
+                  seriesId: text(.seriesId), seriesName: text(.seriesName), season: number(.season), episode: number(.episode),
+                  url: text(.url), userAgent: text(.userAgent), tvgId: text(.tvgId), num: number(.num),
+                  category: text(.category), adult: (try? c.decodeIfPresent(Bool.self, forKey: .adult)) ?? nil)
     }
 
     /// Partie numérique d'un identifiant Xtream ("vod:456" → "456").
@@ -78,9 +102,11 @@ struct LiveChannel: Identifiable, Hashable, Sendable {
     /// Playlist M3U : adresse complète.
     let url: String?
     let userAgent: String?
+    /// Contenu pour adultes d'après le fournisseur (« is_adult ») ; la catégorie compte aussi, à part.
+    let isAdult: Bool
 
     init(id: String, streamId: String?, rawName: String, logo: String?, categoryId: String,
-         tvgId: String?, num: Int, archiveDays: Int = 0, url: String? = nil, userAgent: String? = nil) {
+         tvgId: String?, num: Int, archiveDays: Int = 0, url: String? = nil, userAgent: String? = nil, isAdult: Bool = false) {
         self.id = id
         self.streamId = streamId
         self.rawName = rawName
@@ -94,11 +120,12 @@ struct LiveChannel: Identifiable, Hashable, Sendable {
         self.archiveDays = archiveDays
         self.url = url
         self.userAgent = userAgent
+        self.isAdult = isAdult
     }
 
     func ref(group: String?) -> ContentRef {
         ContentRef(id: id, kind: .live, name: name, image: logo, group: group, url: url,
-                   userAgent: userAgent, tvgId: tvgId, num: num)
+                   userAgent: userAgent, tvgId: tvgId, num: num, category: categoryId, adult: isAdult ? true : nil)
     }
 }
 
@@ -116,9 +143,12 @@ struct Movie: Identifiable, Hashable, Sendable {
     let ext: String
     let categoryId: String
     let url: String?
+    /// Playlist M3U : agent utilisateur demandé pour ce film.
+    let userAgent: String?
+    let isAdult: Bool
 
     init(id: String, streamId: String?, rawName: String, poster: String?, rating: Double?, added: Date?,
-         ext: String, categoryId: String, year: Int? = nil, url: String? = nil) {
+         ext: String, categoryId: String, year: Int? = nil, url: String? = nil, userAgent: String? = nil, isAdult: Bool = false) {
         self.id = id
         self.streamId = streamId
         self.rawName = rawName
@@ -132,10 +162,13 @@ struct Movie: Identifiable, Hashable, Sendable {
         self.ext = ext
         self.categoryId = categoryId
         self.url = url
+        self.userAgent = userAgent
+        self.isAdult = isAdult
     }
 
     func ref(group: String?) -> ContentRef {
-        ContentRef(id: id, kind: .movie, name: name, image: poster, group: group, ext: ext, url: url)
+        ContentRef(id: id, kind: .movie, name: name, image: poster, group: group, ext: ext, url: url, userAgent: userAgent,
+                   category: categoryId, adult: isAdult ? true : nil)
     }
 }
 
@@ -154,10 +187,12 @@ struct Series: Identifiable, Hashable, Sendable {
     let lastModified: Date?
     /// Playlist M3U : épisodes déjà connus (regroupés d'après leur nom « S01 E02 »).
     let episodes: [Episode]?
+    let isAdult: Bool
 
     /// `id` : identifiant déjà connu (série reconstruite depuis un favori), sinon déduit de la source.
     init(seriesId: String, rawName: String, cover: String?, plot: String?, genre: String?, rating: Double?,
-         categoryId: String, lastModified: Date?, year: Int? = nil, episodes: [Episode]? = nil, id: String? = nil) {
+         categoryId: String, lastModified: Date?, year: Int? = nil, episodes: [Episode]? = nil, id: String? = nil,
+         isAdult: Bool = false) {
         self.id = id ?? ((episodes == nil ? "ser:" : "m3us:") + seriesId)
         self.seriesId = seriesId
         self.rawName = rawName
@@ -171,12 +206,14 @@ struct Series: Identifiable, Hashable, Sendable {
         self.categoryId = categoryId
         self.lastModified = lastModified
         self.episodes = episodes
+        self.isAdult = isAdult
     }
 }
 
 extension Series {
     func ref(group: String?) -> ContentRef {
-        ContentRef(id: id, kind: .series, name: name, image: cover, group: group, seriesId: seriesId, seriesName: name)
+        ContentRef(id: id, kind: .series, name: name, image: cover, group: group, seriesId: seriesId, seriesName: name,
+                   category: categoryId, adult: isAdult ? true : nil)
     }
 
     /**
@@ -186,7 +223,7 @@ extension Series {
      */
     init(ref: ContentRef) {
         self.init(seriesId: ref.seriesId ?? Ids.numericPart(ref.id) ?? ref.id, rawName: ref.name, cover: ref.image, plot: nil,
-                  genre: nil, rating: nil, categoryId: ref.group ?? "", lastModified: nil, id: ref.id)
+                  genre: nil, rating: nil, categoryId: ref.category ?? "", lastModified: nil, id: ref.id, isAdult: ref.adult ?? false)
     }
 }
 
@@ -194,7 +231,8 @@ extension Movie {
     /// Film reconstruit depuis un favori ou l'historique.
     init(ref: ContentRef) {
         self.init(id: ref.id, streamId: ref.numericId, rawName: ref.name, poster: ref.image, rating: nil, added: nil,
-                  ext: ref.ext ?? "mp4", categoryId: ref.group ?? "", url: ref.url)
+                  ext: ref.ext ?? "mp4", categoryId: ref.category ?? "", url: ref.url, userAgent: ref.userAgent,
+                  isAdult: ref.adult ?? false)
     }
 }
 
@@ -210,12 +248,21 @@ struct Episode: Identifiable, Hashable, Sendable {
     let image: String?
     let durationSecs: Int?
     let url: String?
+    /// Playlist M3U : agent utilisateur demandé pour cet épisode.
+    var userAgent: String?
 
     var label: String { String(format: "S%02dE%02d", season, number) }
 
-    func ref(series: String, seriesName: String, image fallback: String?) -> ContentRef {
+    /// `category`, `adult` : ceux de la série (un épisode n'en a pas).
+    func ref(series: String, seriesName: String, image fallback: String?, category: String? = nil, adult: Bool? = nil) -> ContentRef {
         ContentRef(id: id, kind: .episode, name: "\(label) · \(title)", image: image ?? fallback, group: seriesName,
-                   ext: ext, seriesId: series, seriesName: seriesName, season: season, episode: number, url: url)
+                   ext: ext, seriesId: series, seriesName: seriesName, season: season, episode: number, url: url, userAgent: userAgent,
+                   category: category, adult: adult)
+    }
+
+    func ref(in series: Series, image: String?) -> ContentRef {
+        ref(series: series.seriesId, seriesName: series.name, image: image ?? series.cover,
+            category: series.categoryId.isEmpty ? nil : series.categoryId, adult: series.isAdult ? true : nil)
     }
 }
 
@@ -295,6 +342,13 @@ enum Ids {
     static func vod(_ streamId: String) -> String { "vod:\(streamId)" }
     static func episode(_ episodeId: String) -> String { "ep:\(episodeId)" }
 
+    /**
+     Replay d'un programme : « replay:101:1760000000 » (chaîne, début en secondes Unix). Distinct de « live:101 » :
+     jamais pris pour la chaîne (l'historique et les favoris le refusent, pas de reprise).
+     */
+    static func replay(_ streamId: String, start: Date) -> String { "replay:\(streamId):\(Int(start.timeIntervalSince1970))" }
+    static func isReplay(_ id: String) -> Bool { id.hasPrefix("replay:") }
+
     /// Partie numérique d'un identifiant typé ("vod:456" → "456"), sinon nil.
     static func numericPart(_ id: String) -> String? {
         guard let colon = id.firstIndex(of: ":") else { return nil }
@@ -304,31 +358,64 @@ enum Ids {
 
     /**
      Identifiant déduit d'une adresse (playlists M3U) : les adresses de type Xtream
-     (…/live/user/pass/123.ts) donnent "live:123" — les mêmes favoris qu'avec le compte Xtream.
+     (…/live/user/pass/123.ts) donnent "live:123" — les mêmes favoris qu'avec le compte Xtream. Les autres
+     donnent une empreinte de l'adresse SANS ses parties volatiles (jeton, signature, échéance…) : avant, un
+     « ?token=… » renouvelé à chaque actualisation changeait l'identifiant, et favoris, reprises et « vus »
+     étaient perdus.
      */
-    static func fromURL(_ url: String) -> String {
+    static func fromURL(_ url: String) -> String { typed(url) ?? "u:" + Hash.fnv1a64Hex(stableURL(url)) }
+
+    /// Identifiant tel que calculé jusqu'à la version 1.2 (adresse entière, jetons compris).
+    static func legacyFromURL(_ url: String) -> String { typed(url) ?? "u:" + Hash.fnv1a64Hex(url) }
+
+    private static func typed(_ url: String) -> String? {
         let path = url.split(separator: "?", maxSplits: 1).first.map(String.init) ?? url
         let parts = path.split(separator: "/", omittingEmptySubsequences: false).map(String.init)
         // …/(live|movie|series)/user/pass/123(.ext)
-        if parts.count >= 4 {
-            let kind = parts[parts.count - 4]
-            let last = parts[parts.count - 1]
-            let num = last.split(separator: ".", maxSplits: 1).first.map(String.init) ?? last
-            if !num.isEmpty, num.allSatisfy(\.isASCIIDigit) {
-                switch kind {
-                case "live": return live(num)
-                case "movie": return vod(num)
-                case "series": return episode(num)
-                default:
-                    // Forme courte des playlists Xtream : http://hote:port/user/pass/123
-                    if parts.count == 6, parts[0].hasPrefix("http"), parts[1].isEmpty,
-                       last.hasSuffix(".ts") || last.hasSuffix(".m3u8") || !last.contains(".") {
-                        return live(num)
-                    }
-                }
+        guard parts.count >= 4 else { return nil }
+        let kind = parts[parts.count - 4]
+        let last = parts[parts.count - 1]
+        let num = last.split(separator: ".", maxSplits: 1).first.map(String.init) ?? last
+        guard !num.isEmpty, num.allSatisfy(\.isASCIIDigit) else { return nil }
+        switch kind {
+        case "live": return live(num)
+        case "movie": return vod(num)
+        case "series": return episode(num)
+        default:
+            // Forme courte des playlists Xtream : http://hote:port/user/pass/123
+            let short = parts.count == 6 && parts[0].hasPrefix("http") && parts[1].isEmpty
+                && (last.hasSuffix(".ts") || last.hasSuffix(".m3u8") || !last.contains("."))
+            return short ? live(num) : nil
+        }
+    }
+
+    /// Paramètres d'adresse qui changent sans que le contenu change (jamais un identifiant de flux).
+    private static let volatileParameters: Set<String> = [
+        "token", "auth", "auth_key", "authkey", "auth_token", "authtoken", "access_token", "play_token", "sign", "signature",
+        "wmsauthsign", "hdnts", "hdnea", "expires", "expiry", "username", "password", "user", "pass",
+    ]
+
+    /**
+     Adresse sans ses parties volatiles : paramètres ci-dessus et identifiants « http://moi:secret@hote/… ».
+     Rendue telle quelle (même texte) s'il n'y a rien à retirer.
+     */
+    static func stableURL(_ url: String) -> String {
+        var s = url
+        if let scheme = s.range(of: "://"), scheme.lowerBound != s.startIndex {
+            let end = s[scheme.upperBound...].firstIndex { $0 == "/" || $0 == "?" || $0 == "#" } ?? s.endIndex
+            if let at = s[scheme.upperBound..<end].lastIndex(of: "@") {
+                s = String(s[..<scheme.upperBound]) + String(s[s.index(after: at)...])
             }
         }
-        return "u:" + Hash.fnv1a64Hex(url)
+        guard let q = s.firstIndex(of: "?") else { return s }
+        let hash = s[q...].firstIndex(of: "#") ?? s.endIndex
+        let parts = s[s.index(after: q)..<hash].split(separator: "&", omittingEmptySubsequences: false)
+        let kept = parts.filter { p in
+            let raw = String(p.prefix { $0 != "=" })
+            return !volatileParameters.contains((raw.removingPercentEncoding ?? raw).trimmingCharacters(in: .whitespaces).lowercased())
+        }
+        if kept.count == parts.count { return s }
+        return String(s[..<q]) + (kept.isEmpty ? "" : "?" + kept.joined(separator: "&")) + String(s[hash...])
     }
 }
 

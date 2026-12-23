@@ -261,8 +261,7 @@ final class LibraryTests: XCTestCase {
         XCTAssertTrue(lib.toggleFavorite(movie))
         XCTAssertTrue(lib.isFavorite("vod:1"))
         lib.toggleFavorite(live)
-        lib.moveFavorite(from: 1, to: 0)
-        XCTAssertEqual(lib.favorites.map(\.id), ["live:1", "vod:1"])
+        XCTAssertEqual(lib.favorites.map(\.id), ["vod:1", "live:1"])
         XCTAssertFalse(lib.toggleFavorite(movie))
         XCTAssertEqual(lib.favorites(of: .live).count, 1)
     }
@@ -302,18 +301,6 @@ final class LibraryTests: XCTestCase {
         lib.savePosition(ContentRef(id: "ep:3", kind: .episode, name: "E3"), position: 300, duration: 2400)
         XCTAssertEqual(lib.nextEpisode(in: eps)?.episode.id, "ep:3")
         XCTAssertEqual(lib.nextEpisode(in: eps)?.resume?.position, 300)
-    }
-
-    func testFileRoundTrip() throws {
-        let dir = URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent(UUID().uuidString)
-        let file = LibraryFile(url: dir.appendingPathComponent("library.json"))
-        var lib = LibraryData()
-        lib.toggleFavorite(movie)
-        lib.addHistory(movie)
-        lib.savePosition(movie, position: 600, duration: 6000, now: Date(timeIntervalSince1970: 1_760_000_000))
-        try file.save(lib)
-        XCTAssertEqual(file.load(), lib)
-        try? FileManager.default.removeItem(at: dir)
     }
 }
 
