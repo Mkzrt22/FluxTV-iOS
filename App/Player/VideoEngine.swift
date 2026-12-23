@@ -21,7 +21,7 @@ enum AspectMode: String, CaseIterable {
     var label: String {
         switch self {
         case .fit: return T("Adapté", "Fit")
-        case .fill: return T("Remplir l'écran", "Fill screen")
+        case .fill: return T("Remplir l’écran", "Fill screen")
         case .stretch: return T("Étiré", "Stretched")
         }
     }
@@ -218,7 +218,7 @@ final class VideoEngine: NSObject, ObservableObject, VLCMediaPlayerDelegate {
         zip(names, indexes).compactMap { name, index in
             let id: Int32
             if let n = index as? NSNumber { id = n.int32Value } else if let i = index as? Int { id = Int32(i) } else { return nil }
-            let label = (name as? String).map(Self.trackLabel) ?? T("Piste \(id)", "Track \(id)")
+            let label = (name as? String).map(Self.trackLabel) ?? T("Piste \(id)", "Track \(id)", "Faixa \(id)")
             return MediaTrack(id: id, name: id < 0 ? T("Désactivés", "Off") : label)
         }
     }

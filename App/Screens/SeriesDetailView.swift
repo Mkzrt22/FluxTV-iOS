@@ -69,7 +69,7 @@ struct SeriesDetailView: View {
                             Badge(text: String(g).trimmingCharacters(in: .whitespaces))
                         }
                         if let d = details, !d.seasons.isEmpty {
-                            Badge(text: Format.count(d.seasons.count, "saison", "saisons", "season", "seasons"))
+                            Badge(text: Format.count(d.seasons.count, "saison", "saisons", "season", "seasons", "temporada", "temporadas"))
                         }
                         if let r = details?.rating ?? series.rating { Badge(text: "★ " + String(format: "%.1f", r), style: .gold) }
                     }
@@ -108,7 +108,7 @@ struct SeriesDetailView: View {
                     ForEach(d.seasonNumbers, id: \.self) { n in
                         let selected = n == season
                         Button { withAnimation(.easeOut(duration: 0.2)) { season = n } } label: {
-                            Text(T("Saison \(n)", "Season \(n)"))
+                            Text(T("Saison \(n)", "Season \(n)", "Temporada \(n)"))
                                 .font(Theme.label(13))
                                 .padding(.horizontal, Theme.s(14)).padding(.vertical, Theme.s(8))
                                 .foregroundStyle(selected ? Color.white : Theme.textDim)

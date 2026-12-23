@@ -47,7 +47,7 @@ struct LiveView: View {
             if app.live == nil && app.liveLoading {
                 LoadingView(text: T("Chargement des chaînes…", "Loading channels…"))
             } else if app.live == nil, let err = app.liveError {
-                StateMessage(systemImage: "wifi.exclamationmark", title: T("Impossible de charger les chaînes", "Couldn't load channels"), message: err,
+                StateMessage(systemImage: "wifi.exclamationmark", title: T("Impossible de charger les chaînes", "Couldn’t load channels"), message: err,
                              actionTitle: T("Réessayer", "Retry")) { Task { await app.loadLive(force: true) } }
             } else if app.live?.channels.isEmpty ?? true {
                 StateMessage(systemImage: "tv", title: T("Aucune chaîne", "No channels"),
@@ -124,13 +124,13 @@ struct LiveView: View {
                 HStack(alignment: .firstTextBaseline) {
                     Text(title).font(Theme.title(20)).foregroundStyle(Theme.text)
                     Spacer()
-                    Text(Format.count(list.count, "chaîne", "chaînes", "channel", "channels"))
+                    Text(Format.count(list.count, "chaîne", "chaînes", "channel", "channels", "canal", "canais"))
                         .font(Theme.label(12)).foregroundStyle(Theme.textFaint)
                 }
                 .padding(.bottom, Theme.s(4))
                 if list.isEmpty {
                     Text(selection == Self.favoritesId
-                         ? T("Appui long sur une chaîne pour l'ajouter à tes favoris.", "Press and hold a channel to add it to your favorites.")
+                         ? T("Appui long sur une chaîne pour l’ajouter à tes favoris.", "Press and hold a channel to add it to your favorites.")
                          : T("Aucune chaîne dans cette catégorie.", "No channels in this category."))
                         .font(Theme.body(14)).foregroundStyle(Theme.textDim)
                         .padding(.vertical, Theme.s(30))

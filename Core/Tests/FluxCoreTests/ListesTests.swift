@@ -233,8 +233,8 @@ final class ListesTests: XCTestCase {
         XCTAssertEqual(odd, "Ton compte n’est pas actif chez le fournisseur (état\u{A0}: «\u{A0}Paused\u{A0}»).")
         let wrong = await message(#"{"user_info":{"auth":0}}"#)
         XCTAssertEqual(wrong, "Identifiants refusés par le serveur.")
-        Tr.english = true
-        defer { Tr.english = false }
+        Tr.language = .en
+        defer { Tr.language = .fr }
         let english = await message(#"{"user_info":{"auth":1,"status":"Expired","exp_date":"1772539200"}}"#)
         XCTAssertEqual(english, "Your subscription expired on March 3, 2026.")
     }

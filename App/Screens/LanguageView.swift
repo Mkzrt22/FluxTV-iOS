@@ -1,11 +1,11 @@
 import SwiftUI
 
-/// Premier lancement : choix de la langue (français ou anglais), celle de l'appareil proposée
-/// d'office. Textes dans les deux langues, quelle que soit celle de l'appareil.
+/// Premier lancement : choix de la langue (français, anglais ou portugais du Brésil), celle de l'appareil proposée
+/// d'office. Textes dans les trois langues, quelle que soit celle de l'appareil.
 struct LanguageView: View {
-    let onChoose: (String) -> Void
+    let onChoose: (Tr.Language) -> Void
 
-    @FocusState private var focused: String?
+    @FocusState private var focused: Tr.Language?
 
     var body: some View {
         ScrollView {
@@ -14,13 +14,14 @@ struct LanguageView: View {
                     .padding(.bottom, Theme.s(4))
                 VStack(alignment: .leading, spacing: Theme.s(6)) {
                     Text(verbatim: "Choisis ta langue").font(Theme.display(30)).foregroundStyle(Theme.text)
-                    Text(verbatim: "Choose your language").font(Theme.title(19)).foregroundStyle(Theme.textDim)
+                    Text(verbatim: "Choose your language\nEscolha seu idioma").font(Theme.title(19)).foregroundStyle(Theme.textDim)
                 }
                 VStack(spacing: Theme.s(12)) {
-                    option(Lang.fr, "Français", "Interface en français")
-                    option(Lang.en, "English", "English interface")
+                    option(.fr, "Interface en français")
+                    option(.en, "English interface")
+                    option(.pt, "Interface em português")
                 }
-                Text(verbatim: "Modifiable à tout moment dans les réglages · You can change it anytime in Settings")
+                Text(verbatim: "Modifiable à tout moment dans les réglages\nYou can change it anytime in Settings\nVocê pode mudar a qualquer momento nas Configurações")
                     .font(Theme.bodyRegular(12))
                     .foregroundStyle(Theme.textFaint)
                     .fixedSize(horizontal: false, vertical: true)
@@ -42,12 +43,12 @@ struct LanguageView: View {
     }
 
     /// Langue proposée d'office : liseré de couleur.
-    private func option(_ code: String, _ title: String, _ detail: String) -> some View {
+    private func option(_ language: Tr.Language, _ detail: String) -> some View {
         let shape = RoundedRectangle(cornerRadius: Theme.s(16), style: .continuous)
-        return Button { onChoose(code) } label: {
+        return Button { onChoose(language) } label: {
             HStack(spacing: Theme.s(14)) {
                 VStack(alignment: .leading, spacing: Theme.s(3)) {
-                    Text(verbatim: title).font(Theme.title(18)).foregroundStyle(Theme.text)
+                    Text(verbatim: Lang.name(language)).font(Theme.title(18)).foregroundStyle(Theme.text)
                     Text(verbatim: detail).font(Theme.bodyRegular(13)).foregroundStyle(Theme.textDim)
                 }
                 Spacer(minLength: 0)
@@ -58,10 +59,10 @@ struct LanguageView: View {
             .padding(.horizontal, Theme.s(20))
             .padding(.vertical, Theme.s(16))
             .background(shape.fill(Theme.glassStrong))
-            .overlay(shape.strokeBorder(code == Lang.device ? Theme.accentBright.opacity(0.6) : Theme.stroke, lineWidth: 1))
+            .overlay(shape.strokeBorder(language == Lang.device ? Theme.accentBright.opacity(0.6) : Theme.stroke, lineWidth: 1))
             .contentShape(shape)
         }
         .buttonStyle(FluxButtonStyle(focusScale: 1.04, cornerRadius: 16))
-        .focused($focused, equals: code)
+        .focused($focused, equals: language)
     }
 }

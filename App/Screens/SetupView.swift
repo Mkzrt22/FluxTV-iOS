@@ -67,7 +67,7 @@ struct SetupView: View {
                     }
                 }
 
-                Text(T("FluxTV est un lecteur : il ne fournit aucune chaîne ni aucun contenu. Utilise uniquement des sources auxquelles tu as légalement accès. Tes identifiants restent chiffrés sur cet appareil.",
+                Text(T("FluxTV est un lecteur\u{A0}: il ne fournit aucune chaîne ni aucun contenu. Utilise uniquement des sources auxquelles tu as légalement accès. Tes identifiants restent chiffrés sur cet appareil.",
                        "FluxTV is a player: it provides no channels or content. Only use sources you have legal access to. Your login details stay encrypted on this device."))
                     .font(Theme.bodyRegular(12))
                     .foregroundStyle(Theme.textFaint)
@@ -111,7 +111,7 @@ struct SetupView: View {
             #else
             FluxField(label: T("Serveur", "Server"), text: $server, placeholder: T("http://mon-serveur.com:8080", "http://my-server.com:8080"))
             #endif
-            FluxField(label: T("Nom d'utilisateur", "Username"), text: $username, placeholder: T("Nom d'utilisateur", "Username"))
+            FluxField(label: T("Nom d’utilisateur", "Username"), text: $username, placeholder: T("Nom d’utilisateur", "Username"))
             FluxField(label: T("Mot de passe", "Password"), text: $password, placeholder: T("Mot de passe", "Password"), secure: true)
         }
     }
@@ -125,7 +125,7 @@ struct SetupView: View {
             FluxField(label: T("Adresse de la playlist", "Playlist URL"), text: $playlistURL, placeholder: "http://…/playlist.m3u")
             FluxField(label: T("Guide TV (facultatif)", "TV guide (optional)"), text: $epgURL, placeholder: "http://…/guide.xml")
             #endif
-            Text(T("Un lien « get.php?username=…&password=… » est reconnu automatiquement comme un compte Xtream (affiches, résumés et guide TV en plus).",
+            Text(T("Un lien «\u{A0}get.php?username=…&password=…\u{A0}» est reconnu automatiquement comme un compte Xtream (affiches, résumés et guide TV en plus).",
                    "A “get.php?username=…&password=…” link is recognized automatically as an Xtream account (with posters, summaries and TV guide)."))
                 .font(Theme.bodyRegular(12)).foregroundStyle(Theme.textFaint)
                 .fixedSize(horizontal: false, vertical: true)
@@ -157,7 +157,7 @@ struct SetupView: View {
             } else {
                 let a = XtreamAccount(server: server, username: username, password: password)
                 guard a.isComplete else {
-                    error = T("Remplis le serveur, le nom d'utilisateur et le mot de passe.", "Fill in the server, username and password.")
+                    error = T("Remplis le serveur, le nom d’utilisateur et le mot de passe.", "Fill in the server, username and password.")
                     return
                 }
                 source = .xtream(a)
@@ -165,7 +165,7 @@ struct SetupView: View {
         case .playlist:
             let url = playlistURL.trimmingCharacters(in: .whitespacesAndNewlines)
             guard url.lowercased().hasPrefix("http") else {
-                error = T("Colle l'adresse complète de ta playlist (elle commence par http).", "Paste the full address of your playlist (it starts with http).")
+                error = T("Colle l’adresse complète de ta playlist (elle commence par http).", "Paste the full address of your playlist (it starts with http).")
                 return
             }
             if let a = XtreamAccount.fromPlaylistURL(url) {

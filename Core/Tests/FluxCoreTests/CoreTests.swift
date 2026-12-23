@@ -670,12 +670,12 @@ final class RobustnessTests: XCTestCase {
 
 final class EnglishTests: XCTestCase {
     override func tearDown() {
-        Tr.english = false
+        Tr.language = .fr
         super.tearDown()
     }
 
     func testEnglishTexts() throws {
-        Tr.english = true
+        Tr.language = .en
         XCTAssertEqual(Demo.channels[0].name, "Live test pattern")
         XCTAssertEqual(Demo.channels[0].logo, "asset:DemoLive1En")
         XCTAssertEqual(Demo.channels[2].logo, "asset:DemoLive3")
@@ -688,7 +688,7 @@ final class EnglishTests: XCTestCase {
         XCTAssertEqual(M3U.parse("#EXTM3U\n#EXTINF:-1,Chaîne\nhttp://h/1.ts\n").entries.first?.group, "Other")
         XCTAssertEqual(Source.demo.displayName, "Demo")
 
-        Tr.english = false
+        Tr.language = .fr
         XCTAssertEqual(Demo.channels[0].name, "Mire en direct")
         XCTAssertEqual(Demo.channels[0].logo, "asset:DemoLive1")
         XCTAssertEqual(FluxError.offline.errorDescription, "Pas de connexion internet.")

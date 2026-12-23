@@ -105,6 +105,10 @@
 		F6F7DD33ABA2AC82F4D71021 /* SourceKey.swift in Sources */ = {isa = PBXBuildFile; fileRef = 93F4C07334169D23B8ACE0E1 /* SourceKey.swift */; };
 		A1CE4A45D44EBF30D9594915 /* PlayerSession.swift in Sources */ = {isa = PBXBuildFile; fileRef = CBF6C4BE92C019FD0A706DFA /* PlayerSession.swift */; };
 		2F4FA6E6A3FE44D6F2015BD7 /* PlayerSession.swift in Sources */ = {isa = PBXBuildFile; fileRef = CBF6C4BE92C019FD0A706DFA /* PlayerSession.swift */; };
+		2B39B4AAAC5B17B706C6407D /* Format.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6A1B7327E69708E947A0F006 /* Format.swift */; };
+		18B084DDE90C09B791A252D8 /* Format.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6A1B7327E69708E947A0F006 /* Format.swift */; };
+		95EDFE8B3D8FC29CD661ACF6 /* Portugues.swift in Sources */ = {isa = PBXBuildFile; fileRef = DDEA5C3429774C297A942802 /* Portugues.swift */; };
+		2D18BA0BCFB84D0487473F17 /* Portugues.swift in Sources */ = {isa = PBXBuildFile; fileRef = DDEA5C3429774C297A942802 /* Portugues.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXCopyFilesBuildPhase section */
@@ -186,6 +190,8 @@
 		C6A074032AAE5154B167750C /* Search.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Search.swift; sourceTree = "<group>"; };
 		93F4C07334169D23B8ACE0E1 /* SourceKey.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SourceKey.swift; sourceTree = "<group>"; };
 		CBF6C4BE92C019FD0A706DFA /* PlayerSession.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlayerSession.swift; sourceTree = "<group>"; };
+		6A1B7327E69708E947A0F006 /* Format.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Format.swift; sourceTree = "<group>"; };
+		DDEA5C3429774C297A942802 /* Portugues.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Portugues.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -240,6 +246,7 @@
 			isa = PBXGroup;
 			children = (
 				24C50492DA0E04145A3E0BEC /* Demo.swift */,
+				6A1B7327E69708E947A0F006 /* Format.swift */,
 				87BB34138D8BBF039F578973 /* HTTP.swift */,
 				7D8C48269C8A606513440D86 /* JSON.swift */,
 				D5A7FE516014C2D7F5C7A141 /* Library.swift */,
@@ -247,6 +254,7 @@
 				FD8F6A6C6A9D45CC2292B373 /* M3U.swift */,
 				714F6D78EC53776D2FE1567B /* Models.swift */,
 				59118EA0087FB7C89889AD34 /* PlaybackSupervisor.swift */,
+				DDEA5C3429774C297A942802 /* Portugues.swift */,
 				4029867501A5FFDB99CE988C /* Repository.swift */,
 				C6A074032AAE5154B167750C /* Search.swift */,
 				93F4C07334169D23B8ACE0E1 /* SourceKey.swift */,
@@ -505,6 +513,7 @@
 				23243535BEB18D367E70C5C3 /* Components.swift in Sources */,
 				678CEAE560743B08AB54E51D /* Demo.swift in Sources */,
 				7D73F4F35DF88F0F2A49F20B /* FluxTVApp.swift in Sources */,
+				2B39B4AAAC5B17B706C6407D /* Format.swift in Sources */,
 				9D85D11C4AAB7EFFF3D66163 /* HTTP.swift in Sources */,
 				6308783F96E776C781BE4469 /* HomeView.swift in Sources */,
 				A101FD053C41187C4183C4FC /* JSON.swift in Sources */,
@@ -520,6 +529,7 @@
 				2672806E0BF9EBD4CD3E82CA /* PlaybackSupervisor.swift in Sources */,
 				A1CE4A45D44EBF30D9594915 /* PlayerSession.swift in Sources */,
 				B5EA60C439A7B741CDAEFDBD /* PlayerView.swift in Sources */,
+				95EDFE8B3D8FC29CD661ACF6 /* Portugues.swift in Sources */,
 				CC513A6C70F5ED507F2B4574 /* RemoteImage.swift in Sources */,
 				6530E739624F0CC394B34B75 /* Repository.swift in Sources */,
 				3AB0B16B4781608D606F6505 /* Search.swift in Sources */,
@@ -546,6 +556,7 @@
 				E9BDF8F24AD760CBB92B1065 /* Components.swift in Sources */,
 				47640799B4238379E062001F /* Demo.swift in Sources */,
 				949450C879944C19C536C43C /* FluxTVApp.swift in Sources */,
+				18B084DDE90C09B791A252D8 /* Format.swift in Sources */,
 				8BAA1E04B4FE55FDBBDB85B9 /* HTTP.swift in Sources */,
 				37C9D999F5A8D178C3A3ACB0 /* HomeView.swift in Sources */,
 				6457AE986D81A64EB58A93B4 /* JSON.swift in Sources */,
@@ -561,6 +572,7 @@
 				E418E5D9421DE69165340269 /* PlaybackSupervisor.swift in Sources */,
 				2F4FA6E6A3FE44D6F2015BD7 /* PlayerSession.swift in Sources */,
 				1CD13E8A6E1BF1D8222F585D /* PlayerView.swift in Sources */,
+				2D18BA0BCFB84D0487473F17 /* Portugues.swift in Sources */,
 				D24838E057DACA5C08F92D3D /* RemoteImage.swift in Sources */,
 				8EEC38CB41461AD43A1ADCBD /* Repository.swift in Sources */,
 				61CFEB263A03206CA7D054FA /* Search.swift in Sources */,

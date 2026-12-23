@@ -66,9 +66,9 @@ final class PlayerSession: ObservableObject {
         guard case .stopped(let failure) = phase else { return nil }
         if item.url.isFileURL { return T("Impossible de lire la vidéo de démonstration.", "Unable to play the demo video.") }
         switch (item.isLive, failure) {
-        case (true, .noAnswer): return T("Cette chaîne ne répond pas pour le moment.", "This channel isn't responding right now.")
-        case (true, .interrupted): return T("Le direct s'est interrompu.", "The live stream stopped.")
-        case (false, .noAnswer): return T("Lecture impossible\u{A0}: le serveur ne renvoie pas cette vidéo.", "Can't play: the server doesn't send this video.")
+        case (true, .noAnswer): return T("Cette chaîne ne répond pas pour le moment.", "This channel isn’t responding right now.")
+        case (true, .interrupted): return T("Le direct s’est interrompu.", "The live stream stopped.")
+        case (false, .noAnswer): return T("Lecture impossible\u{A0}: le serveur ne renvoie pas cette vidéo.", "Can’t play: the server doesn’t send this video.")
         case (false, .interrupted): return T("Le serveur n’envoie plus la vidéo. Ta position est gardée\u{A0}: tu pourras reprendre ici.",
                                              "The server stopped sending the video. Your position is saved: you can resume from here.")
         }

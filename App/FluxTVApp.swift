@@ -53,9 +53,9 @@ struct RootView: View {
         ZStack {
             AppBackground()
             if askLanguage {
-                LanguageView { code in
+                LanguageView { language in
                     askLanguage = false
-                    app.chooseLanguage(code)
+                    app.chooseLanguage(language)
                 }
                 .transition(.opacity)
             } else {
@@ -128,7 +128,7 @@ struct MainTabs: View {
             NavigationStack { SeriesListView() }
                 .tabItem { Label(T("Séries", "Series"), systemImage: "rectangle.stack.fill") }
                 .tag("series")
-            NavigationStack { SearchView() }
+            SearchView()
                 .tabItem { Label(T("Recherche", "Search"), systemImage: "magnifyingglass") }
                 .tag("search")
             #if os(tvOS)

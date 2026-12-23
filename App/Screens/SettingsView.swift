@@ -12,7 +12,7 @@ struct SettingsView: View {
     private var liveFormat: Binding<String> { Binding(get: { app.settings.liveFormat }, set: { app.settings.liveFormat = $0 }) }
     private var caching: Binding<Int> { Binding(get: { app.settings.networkCaching }, set: { app.settings.networkCaching = $0 }) }
     private var hideAdult: Binding<Bool> { Binding(get: { app.settings.hideAdult }, set: { app.settings.hideAdult = $0 }) }
-    private var language: Binding<String> { Binding(get: { app.language }, set: { app.changeLanguage($0) }) }
+    private var language: Binding<Tr.Language> { Binding(get: { app.language }, set: { app.changeLanguage($0) }) }
 
     private var version: String {
         let v = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "1.0"
@@ -32,9 +32,9 @@ struct SettingsView: View {
                 }
                 if let info = app.account {
                     if let exp = info.expiry {
-                        row(T("Fin de l'abonnement", "Subscription ends"), Format.day.string(from: exp).capitalizedFirst)
+                        row(T("Fin de l’abonnement", "Subscription ends"), Tr.date(exp))
                     } else {
-                        row(T("Fin de l'abonnement", "Subscription ends"), T("Illimité", "Never"))
+                        row(T("Fin de l’abonnement", "Subscription ends"), T("Illimité", "Never"))
                     }
                     if let max = info.maxConnections {
                         row(T("Connexions simultanées", "Simultaneous connections"), "\(info.activeConnections ?? 0) / \(max)")
@@ -61,16 +61,15 @@ struct SettingsView: View {
                 Button(role: .destructive) { confirmRemoval = true } label: {
                     Label(T("Retirer cette source", "Remove this source"), systemImage: "rectangle.portrait.and.arrow.right")
                 }
-            } header: { Text(verbatim: "Source") }
+            } header: { Text(T("Source", "Source")) }
 
-            // Titre dans les deux langues, pour s'y retrouver même dans l'autre
+            // Titre dans les trois langues, pour s'y retrouver même dans une autre
             Section {
                 Picker(selection: language) {
-                    Text(verbatim: "Français").tag(Lang.fr)
-                    Text(verbatim: "English").tag(Lang.en)
-                } label: { Label(T("Langue de l'app", "App language"), systemImage: "globe") }
+                    ForEach(Tr.Language.allCases, id: \.self) { Text(verbatim: Lang.name($0)).tag($0) }
+                } label: { Label(T("Langue de l’app", "App language"), systemImage: "globe") }
                 .tvPickerStyle()
-            } header: { Text(verbatim: "Langue · Language") }
+            } header: { Text(verbatim: "Langue · Language · Idioma") }
 
             Section {
                 Toggle(isOn: autoplay) { Label(T("Enchaîner les épisodes", "Autoplay next episode"), systemImage: "forward.end") }
@@ -97,14 +96,14 @@ struct SettingsView: View {
 
             Section {
                 Button(role: .destructive) { confirmClear = true } label: {
-                    Label(T("Effacer l'historique, les reprises et les favoris", "Clear history, resume points and favorites"), systemImage: "trash")
+                    Label(T("Effacer l’historique, les reprises et les favoris", "Clear history, resume points and favorites"), systemImage: "trash")
                 }
             } header: { Text(T("Mes données", "My data")) } footer: {
                 Text(T("Favoris, reprises et historique restent uniquement sur cet appareil.", "Favorites, resume points and history stay on this device only."))
             }
 
             Section {
-                row("Version", version)
+                row(T("Version", "Version"), version)
                 NavigationLink {
                     LegalView()
                 } label: { Label(T("Licences et confidentialité", "Licenses and privacy"), systemImage: "doc.text") }
@@ -112,7 +111,7 @@ struct SettingsView: View {
                     LicenseNoticesView()
                 } label: { Label(T("Textes des licences", "License texts"), systemImage: "doc.plaintext") }
                 #if os(iOS)
-                Link(destination: URL(string: T("https://getfluxtv.com/confidentialite/", "https://getfluxtv.com/en/privacy/"))!) {
+                Link(destination: URL(string: T("https://getfluxtv.com/confidentialite/", "https://getfluxtv.com/en/privacy/", "https://getfluxtv.com/en/privacy/"))!) {
                     Label(T("Politique de confidentialité", "Privacy policy"), systemImage: "hand.raised")
                 }
                 #endif
@@ -154,9 +153,9 @@ struct SettingsView: View {
         case .playlist(let url, _)?:
             row("Playlist", URLComponents(string: url)?.host ?? url)
         case .demo?:
-            row("Source", T("Démo hors ligne", "Offline demo"))
+            row(T("Source", "Source"), T("Démo hors ligne", "Offline demo"))
         case nil:
-            row("Source", T("Aucune", "None"))
+            row(T("Source", "Source"), T("Aucune", "None"))
         }
     }
 
@@ -200,15 +199,20 @@ struct LegalView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: Theme.s(18)) {
                 block(T("Confidentialité", "Privacy"), T("""
-                FluxTV ne collecte aucune donnée. Pas de compte FluxTV, pas de publicité, pas de mesure d'audience.
-                Ton abonnement (adresse du serveur, identifiants) est enregistré uniquement sur cet appareil, chiffré (trousseau sécurisé d'Apple ou, à défaut, fichier chiffré par le système), et n'est envoyé qu'au serveur de ton fournisseur.
+                FluxTV ne collecte aucune donnée. Pas de compte FluxTV, pas de publicité, pas de mesure d’audience.
+                Ton abonnement (adresse du serveur, identifiants) est enregistré uniquement sur cet appareil, chiffré (trousseau sécurisé d’Apple ou, à défaut, fichier chiffré par le système), et n’est envoyé qu’au serveur de ton fournisseur.
                 Favoris, reprises et historique restent sur cet appareil. Pour les effacer\u{A0}: Réglages › Mes données. «\u{A0}Retirer cette source\u{A0}» efface ton compte et ses listes de l’appareil.
-                Politique de confidentialité complète : getfluxtv.com/confidentialite
+                Politique de confidentialité complète\u{A0}: getfluxtv.com/confidentialite
                 """, """
                 FluxTV collects no data. No FluxTV account, no ads, no analytics.
-                Your subscription (server address, login details) is stored only on this device, encrypted (Apple's secure keychain or, failing that, a file encrypted by the system), and is only sent to your provider's server.
+                Your subscription (server address, login details) is stored only on this device, encrypted (Apple’s secure keychain or, failing that, a file encrypted by the system), and is only sent to your provider’s server.
                 Favorites, resume points and history stay on this device. To erase them: Settings › My data. “Remove this source” erases your account and its lists from the device.
                 Full privacy policy: getfluxtv.com/en/privacy
+                """, """
+                O FluxTV não coleta nenhum dado. Sem conta FluxTV, sem anúncios, sem medição de audiência.
+                Sua assinatura (endereço do servidor, dados de acesso) fica salva somente neste dispositivo, criptografada (nas Chaves da Apple ou, se não for possível, em um arquivo criptografado pelo sistema), e só é enviada ao servidor do seu provedor.
+                Favoritos, progresso e histórico ficam neste dispositivo. Para apagá-los: Configurações › Meus dados. “Remover esta fonte” apaga sua conta e as listas dela do dispositivo.
+                Política de privacidade completa (em inglês): getfluxtv.com/en/privacy
                 """))
                 block(T("Contenus", "Content"), T("""
                 En dehors de la démo, FluxTV lit les sources que tu ajoutes. Utilise uniquement les contenus auxquels tu as légalement accès.
@@ -216,6 +220,9 @@ struct LegalView: View {
                 """, """
                 Outside the demo, FluxTV plays the sources you add. Only use content you have legal access to.
                 The demo works offline. A test pattern created for FluxTV and two films included in the app simulate three live channels. You can also play both films in Movies and Series.
+                """, """
+                Fora da demonstração, o FluxTV reproduz as fontes que você adiciona. Use somente conteúdo ao qual você tem acesso legal.
+                A demonstração funciona offline. Uma tela de teste criada para o FluxTV e dois filmes incluídos no app simulam três canais ao vivo. Você também encontra esses filmes em Filmes e Séries.
                 """))
                 block(T("Films de la démo", "Demo films"), T("""
                 Big Buck Bunny, réalisé par Sacha Goedegebure
@@ -237,16 +244,30 @@ struct LegalView: View {
                 Both films were re-encoded for offline playback with their credits.
                 Creative Commons Attribution 3.0 license
                 https://creativecommons.org/licenses/by/3.0/
+                """, """
+                Big Buck Bunny, dirigido por Sacha Goedegebure
+                © 2008 Blender Foundation / www.bigbuckbunny.org
+
+                Tears of Steel, dirigido por Ian Hubert
+                © 2012 Blender Foundation / https://mango.blender.org/
+
+                Os dois filmes foram recodificados para a reprodução offline, com seus créditos.
+                Licença Creative Commons Atribuição 3.0
+                https://creativecommons.org/licenses/by/3.0/
                 """))
-                block(T("Lecture vidéo : VLCKit", "Video playback: VLCKit"), T("""
-                Lecture assurée par VLCKit (MobileVLCKit / TVVLCKit), © VideoLAN et les auteurs de VLC, distribué sous licence GNU LGPL 2.1. Code source : https://code.videolan.org/videolan/VLCKit
+                block(T("Lecture vidéo\u{A0}: VLCKit", "Video playback: VLCKit"), T("""
+                Lecture assurée par VLCKit (MobileVLCKit / TVVLCKit), © VideoLAN et les auteurs de VLC, distribué sous licence GNU LGPL 2.1. Code source\u{A0}: https://code.videolan.org/videolan/VLCKit
                 """, """
                 Playback by VLCKit (MobileVLCKit / TVVLCKit), © VideoLAN and the VLC authors, distributed under the GNU LGPL 2.1 license. Source code: https://code.videolan.org/videolan/VLCKit
+                """, """
+                Reprodução feita pelo VLCKit (MobileVLCKit / TVVLCKit), © VideoLAN e os autores do VLC, distribuído sob a licença GNU LGPL 2.1. Código-fonte: https://code.videolan.org/videolan/VLCKit
                 """))
                 block(T("Polices Sora et Manrope", "Sora and Manrope fonts"), T("""
                 Sora © The Sora Project Authors, Manrope © The Manrope Project Authors. Licence SIL Open Font License 1.1.
                 """, """
                 Sora © The Sora Project Authors, Manrope © The Manrope Project Authors. SIL Open Font License 1.1.
+                """, """
+                Sora © The Sora Project Authors, Manrope © The Manrope Project Authors. Licença SIL Open Font License 1.1.
                 """))
             }
             .padding(Theme.pagePadding)
@@ -273,9 +294,4 @@ extension View {
         self
         #endif
     }
-}
-
-extension String {
-    /// « jeudi 2 octobre » → « Jeudi 2 octobre » (l'anglais a déjà sa majuscule).
-    var capitalizedFirst: String { prefix(1).uppercased() + dropFirst() }
 }

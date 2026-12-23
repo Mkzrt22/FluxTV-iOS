@@ -124,7 +124,7 @@ struct CatalogView: View {
                         .frame(height: Theme.s(260))
                 } else if let error, list.isEmpty {
                     StateMessage(systemImage: "wifi.exclamationmark",
-                                 title: isMovies ? T("Impossible de charger les films", "Couldn't load movies") : T("Impossible de charger les séries", "Couldn't load series"),
+                                 title: isMovies ? T("Impossible de charger les films", "Couldn’t load movies") : T("Impossible de charger les séries", "Couldn’t load series"),
                                  message: error, actionTitle: T("Réessayer", "Retry")) { Task { await retry() } }
                 } else if list.isEmpty {
                     emptyMessage.frame(height: Theme.s(300))

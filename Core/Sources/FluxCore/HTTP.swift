@@ -19,26 +19,29 @@ enum FluxError: LocalizedError, Equatable {
 
     var errorDescription: String? {
         switch self {
-        case .badAddress: return T("Adresse invalide. Vérifie le serveur (exemple : http://mon-serveur.com:8080).",
+        case .badAddress: return T("Adresse invalide. Vérifie le serveur (exemple\u{A0}: http://mon-serveur.com:8080).",
                                    "Invalid address. Check the server (example: http://my-server.com:8080).")
         case .http(let code):
             switch code {
             case 401, 403: return T("Accès refusé par le serveur (code \(code)). Vérifie tes identifiants.",
-                                    "Access denied by the server (code \(code)). Check your login details.")
+                                    "Access denied by the server (code \(code)). Check your login details.",
+                                    "Acesso negado pelo servidor (código \(code)). Verifique seus dados de acesso.")
             case 404: return T("Adresse introuvable sur le serveur (code 404).", "Address not found on the server (code 404).")
             case 500...599: return T("Le serveur du fournisseur ne répond pas correctement (code \(code)). Réessaie plus tard.",
-                                     "The provider's server isn't responding properly (code \(code)). Try again later.")
-            default: return T("Le serveur a répondu avec le code \(code).", "The server responded with code \(code).")
+                                     "The provider’s server isn’t responding properly (code \(code)). Try again later.",
+                                     "O servidor do provedor não está respondendo direito (código \(code)). Tente de novo mais tarde.")
+            default: return T("Le serveur a répondu avec le code \(code).", "The server responded with code \(code).",
+                             "O servidor respondeu com o código \(code).")
             }
         case .offline: return T("Pas de connexion internet.", "No internet connection.")
         case .timeout: return T("Le serveur met trop de temps à répondre.", "The server is taking too long to respond.")
-        case .network(let m): return T("Connexion impossible : \(m)", "Couldn't connect: \(m)")
+        case .network(let m): return T("Connexion impossible\u{A0}: \(m)", "Couldn’t connect: \(m)", "Falha na conexão: \(m)")
         case .authRefused: return T("Identifiants refusés par le serveur.", "The server rejected the login details.")
         case .accountInactive(let status, let expiry): return FluxError.accountMessage(status, expiry)
-        case .unexpectedResponse: return T("Réponse inattendue du serveur. Vérifie l'adresse du serveur.",
+        case .unexpectedResponse: return T("Réponse inattendue du serveur. Vérifie l’adresse du serveur.",
                                            "Unexpected response from the server. Check the server address.")
         case .emptyPlaylist: return T("Cette playlist ne contient aucune chaîne ni aucun film.", "This playlist contains no channels and no movies.")
-        case .gone: return T("Ce contenu n'est plus disponible.", "This content is no longer available.")
+        case .gone: return T("Ce contenu n’est plus disponible.", "This content is no longer available.")
         }
     }
 
@@ -49,16 +52,17 @@ enum FluxError: LocalizedError, Equatable {
         case "expired":
             guard let expiry else { return T("Ton abonnement a expiré.", "Your subscription has expired.") }
             let day = Tr.date(expiry)
-            return T("Ton abonnement a expiré le \(day).", "Your subscription expired on \(day).")
+            return T("Ton abonnement a expiré le \(day).", "Your subscription expired on \(day).", "Sua assinatura expirou em \(day).")
         case "banned":
             return T("Ton compte a été banni par le fournisseur.", "Your account has been banned by the provider.")
         case "disabled":
             return T("Ton compte a été désactivé par le fournisseur.", "Your account has been disabled by the provider.")
         case "", "inactive":
-            return T("Ton compte n’est pas actif chez le fournisseur.", "Your account isn't active with the provider.")
+            return T("Ton compte n’est pas actif chez le fournisseur.", "Your account isn’t active with the provider.")
         default:
             return T("Ton compte n’est pas actif chez le fournisseur (état\u{A0}: «\u{A0}\(raw)\u{A0}»).",
-                     "Your account isn't active with the provider (status: “\(raw)”).")
+                     "Your account isn’t active with the provider (status: “\(raw)”).",
+                     "Sua conta não está ativa no provedor (status: “\(raw)”).")
         }
     }
 
@@ -122,7 +126,7 @@ final class HTTPClient: @unchecked Sendable {
         case NSURLErrorSecureConnectionFailed, NSURLErrorServerCertificateUntrusted, NSURLErrorServerCertificateHasBadDate:
             return .network(T("connexion sécurisée impossible (essaie avec http://)", "secure connection impossible (try with http://)"))
         case -1022: // NSURLErrorAppTransportSecurityRequiresSecureConnection
-            return .network(T("le système refuse les connexions http de l'app", "the system blocks the app's http connections"))
+            return .network(T("le système refuse les connexions http de l’app", "the system blocks the app’s http connections"))
         default: return .network(ns.localizedDescription)
         }
     }

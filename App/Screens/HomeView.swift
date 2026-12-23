@@ -95,7 +95,7 @@ struct HomeView: View {
         if app.liveLoading && app.live == nil {
             LoadingView(text: T("Chargement des chaînes…", "Loading channels…")).frame(height: Theme.s(160))
         } else if let err = app.liveError, app.live == nil {
-            StateMessage(systemImage: "wifi.exclamationmark", title: T("Impossible de charger tes chaînes", "Couldn't load your channels"), message: err,
+            StateMessage(systemImage: "wifi.exclamationmark", title: T("Impossible de charger tes chaînes", "Couldn’t load your channels"), message: err,
                          actionTitle: T("Réessayer", "Retry")) { Task { await app.loadLive(force: true) } }
         }
     }
@@ -131,7 +131,8 @@ struct HomeView: View {
             Spacer()
             if app.accountProblem == nil, let days = app.account?.daysLeft(), days <= 30 {
                 Text(days == 0 ? T("Abonnement expiré", "Subscription expired")
-                     : T("Abonnement : \(days) j", "Subscription: \(days) " + (days == 1 ? "day" : "days")))
+                     : T("Abonnement\u{A0}: \(days) j", "Subscription: \(days) " + (days == 1 ? "day" : "days"),
+                         "Assinatura: \(days) " + (days == 1 ? "dia" : "dias")))
                     .font(Theme.label(12))
                     .foregroundStyle(days <= 7 ? Theme.gold : Theme.textDim)
                     .padding(.horizontal, Theme.s(10)).padding(.vertical, Theme.s(5))

@@ -148,7 +148,7 @@ struct PlayerView: View {
 
     private var waitingText: String? {
         switch session.phase {
-        case .opening: return item.isLive ? T("Ouverture de \(item.title)…", "Opening \(item.title)…") : T("Chargement…", "Loading…")
+        case .opening: return item.isLive ? T("Ouverture de \(item.title)…", "Opening \(item.title)…", "Abrindo \(item.title)…") : T("Chargement…", "Loading…")
         case .reconnecting: return T("Reconnexion…", "Reconnecting…")
         default: return nil
         }
@@ -272,7 +272,7 @@ struct PlayerView: View {
                     .frame(width: 46, height: 46)
                     .background(Circle().fill(Theme.glassStrong))
             }
-            .accessibilityLabel(T("Options : audio, sous-titres, image", "Options: audio, subtitles, picture"))
+            .accessibilityLabel(T("Options\u{A0}: audio, sous-titres, image", "Options: audio, subtitles, picture"))
             if session.hasNextEpisode {
                 RoundIconButton(systemImage: "forward.end.fill", label: T("Épisode suivant", "Next episode")) { playNext() }
             }
@@ -555,7 +555,7 @@ private struct UpNextCard: View {
                 VStack(alignment: .leading, spacing: Theme.s(8)) {
                     Eyebrow(text: T("Épisode suivant", "Next episode"))
                     Text("\(episode.label) · \(episode.title)").font(Theme.title(18)).foregroundStyle(.white).lineLimit(2)
-                    Text(T("Lecture dans \(countdown) s", "Playing in \(countdown) s")).font(Theme.body(13)).foregroundStyle(Theme.textDim)
+                    Text(T("Lecture dans \(countdown) s", "Playing in \(countdown) s", "Começa em \(countdown) s")).font(Theme.body(13)).foregroundStyle(Theme.textDim)
                     HStack(spacing: Theme.s(10)) {
                         PillButton(title: T("Lire", "Play"), systemImage: "play.fill", action: onPlay)
                         PillButton(title: T("Annuler", "Cancel"), primary: false, action: onCancel)
@@ -662,7 +662,7 @@ private struct OptionsPanel: View {
             Spacer(minLength: 0)
             ScrollView {
                 VStack(alignment: .leading, spacing: Theme.s(14)) {
-                    Text("Options").font(Theme.title(22)).foregroundStyle(.white)
+                    Text(T("Options", "Options")).font(Theme.title(22)).foregroundStyle(.white)
                     if !engine.audioTracks.isEmpty {
                         section("Audio")
                         ForEach(engine.audioTracks) { t in

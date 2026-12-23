@@ -20,11 +20,12 @@
 	<string>$(MARKETING_VERSION)</string>
 	<key>CFBundleVersion</key>
 	<string>$(CURRENT_PROJECT_VERSION)</string>
-	<!-- Anglais et français (textes dans le code : T("…", "…")) ; langue choisie au premier lancement -->
+	<!-- Anglais, français et portugais du Brésil (textes dans le code : T("…", "…")) ; langue choisie au premier lancement -->
 	<key>CFBundleLocalizations</key>
 	<array>
 		<string>en</string>
 		<string>fr</string>
+		<string>pt-BR</string>
 	</array>
 	<key>ITSAppUsesNonExemptEncryption</key>
 	<false/>

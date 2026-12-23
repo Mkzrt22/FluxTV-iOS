@@ -80,7 +80,7 @@ final class AppModel: ObservableObject {
     /// Écran « Changer de source » ouvert.
     @Published var changingSource = false
     /// Langue de l'interface : quand elle change, toute l'interface est refaite (voir `RootView`).
-    @Published private(set) var language = Lang.current
+    @Published private(set) var language = Tr.language
 
     let library = LibraryStore()
     let settings = SettingsStore()
@@ -160,17 +160,17 @@ final class AppModel: ObservableObject {
     // ───────────────────────────── Langue ─────────────────────────────
 
     /// Premier lancement : langue choisie, l'app démarre.
-    func chooseLanguage(_ code: String) {
-        Lang.save(code)
-        language = code
+    func chooseLanguage(_ language: Tr.Language) {
+        Lang.save(language)
+        self.language = language
         start()
     }
 
     /// Changement dans les réglages : les listes sont relues (noms fabriqués par l'app : démo,
     /// « Autres »…), puis toute l'interface est refaite dans la nouvelle langue.
-    func changeLanguage(_ code: String) {
-        guard code != Lang.current else { return }
-        Lang.save(code)
+    func changeLanguage(_ language: Tr.Language) {
+        guard language != Tr.language else { return }
+        Lang.save(language)
         if let s = source {
             let (info, problem, old) = (account, accountProblem, repo)
             use(s)
@@ -180,7 +180,7 @@ final class AppModel: ObservableObject {
             Task { await loadLive() }
         }
         reopenSettings = true
-        language = code
+        self.language = language
     }
 
     /// Interface refaite après un changement de langue : faut-il rouvrir les réglages ?

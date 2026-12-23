@@ -212,7 +212,7 @@ enum M3U {
                 let ext = (e.url.split(separator: "?").first.map(String.init) ?? e.url).split(separator: ".").last.map(String.init) ?? "mkv"
                 shows[key]!.episodes.append(Episode(
                     id: id, episodeId: Ids.numericPart(id) ?? id,
-                    title: marker?.title ?? T("Épisode \(number)", "Episode \(number)"),
+                    title: marker?.title ?? T("Épisode \(number)", "Episode \(number)", "Episódio \(number)"),
                     season: season, number: number, ext: ext.count <= 4 ? ext : "mkv",
                     plot: nil, image: e.logo, durationSecs: nil, url: e.url, userAgent: e.userAgent))
             }

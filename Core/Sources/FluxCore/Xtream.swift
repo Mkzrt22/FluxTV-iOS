@@ -244,7 +244,7 @@ enum XtreamParse {
             let season = o.int("season") ?? fallbackSeason
             let ep = Episode(
                 id: Ids.episode(epId), episodeId: epId,
-                title: cleanEpisodeTitle(o.str("title") ?? T("Épisode \(index + 1)", "Episode \(index + 1)")),
+                title: cleanEpisodeTitle(o.str("title") ?? T("Épisode \(index + 1)", "Episode \(index + 1)", "Episódio \(index + 1)")),
                 season: season,
                 number: o.int("episode_num") ?? (index + 1),
                 ext: o.str("container_extension") ?? "mkv",
