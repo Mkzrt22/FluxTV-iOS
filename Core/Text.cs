@@ -105,25 +105,120 @@ namespace FluxTV.Core
 
         // ───────────────────────────── Contenu adulte ─────────────────────────────
 
-        static readonly Regex AdultRegex = new Regex(
-            @"(\badult|\bxxx\b|\bporn|\bsex\b|\bx-rated|18\+|\bnsfw\b|hentai|\bxx\b|\+18\b)",
-            RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+        /// <summary>Expressions permises : elles contiennent un mot guetté, sans rien annoncer de tel (retirées avant l'examen).</summary>
+        static readonly Regex AllowedWords = new Regex(
+            @"(?<!\w)(?:adult swim|adult contemporary|adulte contemporain|young adults?|jeunes adultes|jeune adulte|jovens adultos|jovem adulto|sex education|sex and the city)(?!\w)",
+            RegexOptions.CultureInvariant);
 
-        public static bool IsAdult(string label) => !string.IsNullOrEmpty(label) && AdultRegex.IsMatch(label);
+        /// <summary>« 18+ », « +18 », « VOD -18 », « FSK 18 », « x-rated » ; pas « 2018+ », « +180 chaînes », « 2017-18 ».</summary>
+        static readonly Regex AdultMarks = new Regex(
+            @"(?<![\w+])x[- ]rated(?!\w)|(?<![0-9])18\s?\+|\+18(?![0-9])|\+ 18\s*$|(?:^|\s)-18(?![0-9])|(?<!\w)(?:fsk|ab|moins de|under)[ -]?18(?!\w)",
+            RegexOptions.CultureInvariant);
+
+        /// <summary>Débuts de mots guettés (« adultos », « erotique », « porno »…).</summary>
+        static readonly string[] AdultStarts =
+        {
+            "adult", "porn", "eroti", "hentai", "hustler", "playboy", "brazzer", "dorcel", "penthouse", "onlyfans", "redlight",
+            "xvideo", "xnxx", "milf",
+        };
+
+        /// <summary>Mots guettés en entier seulement (« sex » n'est ni « Essex » ni « Sexta-Feira »).</summary>
+        static readonly HashSet<string> AdultWords = new HashSet<string>(StringComparer.Ordinal)
+        {
+            "xxx", "sex", "sexe", "sexo", "sexy", "nsfw", "xrated", "libertin", "libertine", "yetiskin", "erwachsene",
+            "volwassenen", "doroslych", "взрослых", "эротика", "ενηλικων", "للكبار",
+        };
+
+        /// <summary>Mots trop courants pour compter seuls : seulement si tout le reste du nom est neutre (« Canais Hot », pas « Hot Wheels »).</summary>
+        static readonly HashSet<string> LoneAdultWords = new HashSet<string>(StringComparer.Ordinal) { "hot", "xx", "x" };
+
+        static readonly HashSet<string> NeutralWords = new HashSet<string>(StringComparer.Ordinal)
+        {
+            "canais", "canal", "filmes", "filme", "films", "film", "cinema", "cine", "peliculas", "movies", "movie", "channels",
+            "channel", "chaines", "chaine", "tv", "vod", "series", "serie", "videos", "video", "vip", "hd", "fhd", "uhd", "4k", "sd",
+            "24", "7", "24h", "live", "zone", "club", "the", "of", "de", "des", "les",
+        };
+
+        /// <summary>
+        /// Nom d'une catégorie ou d'un groupe qui annonce des contenus pour adultes (jamais le titre d'un film). Règles
+        /// communes à toutes les apps FluxTV : voir « Tests/Fixtures/vecteurs-communs.json ».
+        /// </summary>
+        public static bool IsAdult(string label)
+        {
+            if (string.IsNullOrWhiteSpace(label)) return false;
+            var text = AllowedWords.Replace(Fold(label), " ");
+            if (AdultMarks.IsMatch(text)) return true;
+            if (Words(text).Any(w => AdultWords.Contains(w) || AdultStarts.Any(a => w.StartsWith(a, StringComparison.Ordinal)))) return true;
+            // « Canais Hot », « FR | FILMS X » : le mot seul, préfixe de pays retiré ; « X » tout court ne dit rien
+            var words = Words(Fold(StripPrefixes(label)));
+            if (!words.All(w => LoneAdultWords.Contains(w) || NeutralWords.Contains(w))) return false;
+            return words.Any(w => LoneAdultWords.Contains(w) && (w != "x" || words.Count > 1));
+        }
+
+        /// <summary>Mots d'un texte plié : suites de lettres et de chiffres.</summary>
+        static List<string> Words(string folded)
+        {
+            var words = new List<string>();
+            int start = -1;
+            for (int i = 0; i <= folded.Length; i++)
+            {
+                if (i < folded.Length && char.IsLetterOrDigit(folded[i]))
+                {
+                    if (start < 0) start = i;
+                }
+                else if (start >= 0)
+                {
+                    words.Add(folded.Substring(start, i - start));
+                    start = -1;
+                }
+            }
+            return words;
+        }
 
         // ───────────────────────────── Nettoyage des noms ─────────────────────────────
 
         /// <summary>
-        /// Préfixes de pays / de langue / de bouquet placés devant les noms par les fournisseurs. Brésil : « BR: GLOBO »,
-        /// « BRASIL | ESPORTES », « PT-BR | … », et les rubriques « CANAIS | … », « FILMES | AÇÃO ».
+        /// Préfixes de pays, de langue ou de bouquet placés devant les noms par les fournisseurs. Valeur : le pays (code ISO en
+        /// capitales), sinon la langue (« en », « ar ») ou la région (« AFR ») ; "" : préfixe retiré qui ne dit rien du pays
+        /// (« VIP », « VOD »). Brésil : « BR: GLOBO », « BRASIL | ESPORTES », « PT-BR | … », et les rubriques « CANAIS | … »,
+        /// « FILMES | AÇÃO ».
         /// </summary>
-        static readonly HashSet<string> PrefixCodes = new HashSet<string>(StringComparer.Ordinal)
+        static readonly Dictionary<string, string> Prefixes = new Dictionary<string, string>(StringComparer.Ordinal)
         {
-            "FR", "FRA", "FRANCE", "BE", "BEL", "CH", "SUI", "CA", "QC", "LU", "MC", "UK", "GB", "US", "USA", "EN", "ENG",
-            "DE", "GER", "ES", "ESP", "IT", "ITA", "PT", "NL", "AR", "ARA", "TR", "AF", "AFR", "MA", "DZ", "TN", "PL",
-            "RO", "RU", "IN", "VIP", "VOD", "TV", "LIVE", "FILM", "FILMS", "SERIE", "SERIES", "SÉRIES", "MULTI", "NF", "AMZ", "DSNP",
-            "BR", "BRA", "BRASIL", "BRAZIL", "PT-BR", "PTBR", "CANAIS", "FILMES",
+            ["FR"] = "FR", ["FRA"] = "FR", ["FRANCE"] = "FR", ["BE"] = "BE", ["BEL"] = "BE", ["CH"] = "CH", ["SUI"] = "CH",
+            ["CA"] = "CA", ["QC"] = "CA", ["LU"] = "LU", ["MC"] = "MC", ["UK"] = "GB", ["GB"] = "GB", ["US"] = "US", ["USA"] = "US",
+            ["EN"] = "en", ["ENG"] = "en", ["DE"] = "DE", ["GER"] = "DE", ["ES"] = "ES", ["ESP"] = "ES", ["IT"] = "IT", ["ITA"] = "IT",
+            ["PT"] = "PT", ["NL"] = "NL", ["AR"] = "ar", ["ARA"] = "ar", ["ARAB"] = "ar", ["ARABIC"] = "ar", ["TR"] = "TR",
+            ["AF"] = "AFR", ["AFR"] = "AFR", ["AFRICA"] = "AFR", ["MA"] = "MA", ["DZ"] = "DZ", ["TN"] = "TN", ["PL"] = "PL",
+            ["RO"] = "RO", ["RU"] = "RU", ["IN"] = "IN",
+            ["VIP"] = "", ["VOD"] = "", ["TV"] = "", ["LIVE"] = "", ["FILM"] = "", ["FILMS"] = "", ["SERIE"] = "", ["SERIES"] = "",
+            ["SÉRIES"] = "", ["MULTI"] = "", ["NF"] = "", ["AMZ"] = "", ["DSNP"] = "",
+            ["BR"] = "BR", ["BRA"] = "BR", ["BRASIL"] = "BR", ["BRAZIL"] = "BR", [BrazilianPortuguese] = "BR", ["PTBR"] = "BR",
+            ["CANAIS"] = "", ["FILMES"] = "",
         };
+
+        /// <summary>Seul préfixe qui contient lui-même un séparateur.</summary>
+        const string BrazilianPortuguese = "PT-BR";
+
+        /// <summary>Autres pays (codes ISO à deux lettres) : « SE| SVT1 », « GR: ERT1 ».</summary>
+        static readonly HashSet<string> Countries = new HashSet<string>((
+            "AD AE AF AG AI AL AM AO AQ AR AS AT AU AW AX AZ BA BB BD BE BF BG BH BI BJ BL BM BN BO BQ BR BS BT BV BW BY BZ " +
+            "CA CC CD CF CG CH CI CK CL CM CN CO CR CU CV CW CX CY CZ DE DJ DK DM DO DZ EC EE EG EH ER ES ET FI FJ FK FM FO FR " +
+            "GA GB GD GE GF GG GH GI GL GM GN GP GQ GR GS GT GU GW GY HK HM HN HR HT HU ID IE IL IM IN IO IQ IR IS IT JE JM JO JP " +
+            "KE KG KH KI KM KN KP KR KW KY KZ LA LB LC LI LK LR LS LT LU LV LY MA MC MD ME MF MG MH MK ML MM MN MO MP MQ MR MS MT " +
+            "MU MV MW MX MY MZ NA NC NE NF NG NI NL NO NP NR NU NZ OM PA PE PF PG PH PK PL PM PN PR PS PT PW PY QA RE RO RS RU RW " +
+            "SA SB SC SD SE SG SH SI SJ SK SL SM SN SO SR SS ST SV SX SY SZ TC TD TF TG TH TJ TK TL TM TN TO TR TT TV TW TZ " +
+            "UA UG UM US UY UZ VA VC VE VG VI VN VU WF WS YE YT ZA ZM ZW").Split(' '), StringComparer.Ordinal);
+
+        /// <summary>« IT: » suivi d'un de ces débuts est le film « It », pas l'Italie (texte plié).</summary>
+        static readonly string[] ItSequels =
+        {
+            "chapter", "chapitre", "capitulo", "capitolo", "kapitel", "welcome to derry", "bienvenue a derry", "bem-vindos a derry",
+            "bienvenidos a derry",
+        };
+
+        /// <summary>Barres : devant elles, un code de deux lettres est toujours un préfixe (« fr| tf1 »).</summary>
+        const string Bars = "|┃│▎⎮︱｜";
 
         const string Separators = "|:-–—▎┃⎮│»•✦★⭐︱｜/";
 
@@ -170,14 +265,20 @@ namespace FluxTV.Core
             // Étiquettes de qualité et de version en fin de nom (« TF1 FHD », « M6 HD 50FPS », « TNT FHD [LEG] »)
             while (words.Count > 0)
             {
-                var key = words[words.Count - 1].ToUpperInvariant().Trim('(', ')', '[', ']', '|');
-                if (QualityTags.TryGetValue(key, out var tag)) { if (tag.Length > 0) badges.Add(tag); }
-                else if (LanguageTags.TryGetValue(key, out tag) && ChannelVersions.Contains(tag)) badges.Add(tag);
-                else break;
+                var last = words[words.Count - 1];
+                var key = last.ToUpperInvariant().Trim('(', ')', '[', ']', '|');
+                // Décoration ou tiret laissés au bout (« TF1 - HD ★ ») : retirés pour trouver l'étiquette qui les précède
+                if (!last.All(IsSeparator))
+                {
+                    if (QualityTags.TryGetValue(key, out var tag)) { if (tag.Length > 0) badges.Add(tag); }
+                    else if (LanguageTags.TryGetValue(key, out tag) && ChannelVersions.Contains(tag)) badges.Add(tag);
+                    else break;
+                }
                 words.RemoveAt(words.Count - 1);
             }
             var name = TrimSeparators(string.Join(" ", words));
-            return (name.Length == 0 ? raw.Trim() : name, NormalizeBadges(badges));
+            // Jamais de nom vide (« FHD » tout seul) : le nom d'origine, sans étiquette qui le répète
+            return name.Length == 0 ? (raw.Trim(), new List<string>()) : (name, NormalizeBadges(badges));
         }
 
         /// <summary>Titre de film ou de série nettoyé : année et étiquettes à part.</summary>
@@ -185,7 +286,7 @@ namespace FluxTV.Core
         {
             raw ??= "";
             var badges = new List<string>();
-            var s = StripPrefixes(ExpandSuperscripts(raw, badges));
+            var s = StripPrefixes(ExpandSuperscripts(raw, badges), title: true);
             int? year = null;
 
             // Étiquettes entre crochets ou parenthèses : [MULTI], (VOSTFR), (2021), [4K]
@@ -227,7 +328,7 @@ namespace FluxTV.Core
                 break;
             }
             var name = TrimSeparators(string.Join(" ", words));
-            return (name.Length == 0 ? raw.Trim() : name, year, NormalizeBadges(badges));
+            return name.Length == 0 ? (raw.Trim(), null, new List<string>()) : (name, year, NormalizeBadges(badges));
         }
 
         /// <summary>Nom de catégorie : « FR | SPORTS » → « Sports », « |FR| CINÉMA 4K » → « Cinéma 4K », « FILMES | AÇÃO » → « Ação ».</summary>
@@ -265,15 +366,32 @@ namespace FluxTV.Core
 
         /// <summary>
         /// Retire « FR| », « |FR| », « [FR] », « (FR) », « FR: », « FR - », « FR ▎ » en tête (plusieurs fois), même après
-        /// une décoration (« ⭐ BR: GLOBO »).
+        /// une décoration (« ⭐ BR: GLOBO »). <paramref name="title"/> : titre d'un film ou d'une série, où un code de deux
+        /// lettres est plus souvent le début du titre (« PS: I Love You »). Jamais vide.
         /// </summary>
-        public static string StripPrefixes(string input)
+        public static string StripPrefixes(string input, bool title = false) => StripPrefixes(input, title, out _);
+
+        /// <summary>
+        /// Pays annoncé par le préfixe d'un nom : « FR| TF1 » → « FR », « |BR| FILMES | AÇÃO » → « BR », « VIP | UK: BBC » →
+        /// « GB ». À défaut de pays, la langue en minuscules (« EN| … » → « en », « AR| … » → « ar ») ou la région (« AF| … » →
+        /// « AFR »). null : aucun (« TF1 », « VOD - ACTION », « It: Chapter Two » si <paramref name="title"/>).
+        /// </summary>
+        public static string Country(string raw, bool title = false)
         {
+            StripPrefixes(ExpandSuperscripts(raw ?? "", new List<string>()), title, out var country);
+            return country;
+        }
+
+        static string StripPrefixes(string input, bool title, out string country)
+        {
+            country = null;
             input ??= "";
             var s = input.Trim();
             for (int pass = 0; pass < 3; pass++)
             {
                 var before = s;
+                // Décoration en tête (« ⭐ ») : retirée pour trouver le préfixe qui la suit
+                s = DropLead(s, false);
                 // Formes encadrées : |FR|  [FR]  (FR)  ┃FR┃
                 if (s.Length > 0 && "|[(┃│".IndexOf(s[0]) >= 0)
                 {
@@ -283,28 +401,79 @@ namespace FluxTV.Core
                     if (end > 0)
                     {
                         var code = s.Substring(1, end - 1).Trim().ToUpperInvariant();
-                        if (PrefixCodes.Contains(code) || (code.Length == 2 && code.All(char.IsLetter)))
+                        if (Prefixes.ContainsKey(code) || (code.Length == 2 && code.All(char.IsLetter)))
+                        {
+                            country ??= CountryOf(code);
                             s = TrimSeparators(s.Substring(end + 1));
+                        }
                     }
                 }
-                // Décoration en tête (« ⭐ », « | ») : retirée pour trouver le préfixe qui la suit
-                int lead = 0;
-                while (lead < s.Length && (IsSeparator(s[lead]) || char.IsWhiteSpace(s[lead]))) lead++;
-                if (lead > 0 && lead < s.Length) s = s.Substring(lead);
+                s = DropLead(s, true);
                 // Forme libre : FR| …  FR: …  FR - …  FR ▎…
-                int sep = -1;
-                for (int k = 0; k < s.Length; k++)
-                    if (IsSeparator(s[k])) { sep = k; break; }
-                if (sep > 0)
+                if (SplitHead(s, out var head, out var rest) && IsPrefix(head, rest, title))
                 {
-                    var head = s.Substring(0, sep).Trim();
-                    if (head.Length > 0 && head.Length <= 8 && PrefixCodes.Contains(head.ToUpperInvariant()))
-                        s = TrimSeparators(s.Substring(sep));
+                    country ??= CountryOf(head.ToUpperInvariant());
+                    s = TrimSeparators(rest);
                 }
                 if (s == before) break;
             }
             return s.Length == 0 ? input.Trim() : s;
         }
+
+        /// <summary>
+        /// Séparateurs en tête retirés (barres comprises si <paramref name="bars"/> : sinon elles ouvrent peut-être un
+        /// « |FR| ») ; un texte fait seulement de séparateurs est rendu tel quel.
+        /// </summary>
+        static string DropLead(string s, bool bars)
+        {
+            int lead = 0;
+            while (lead < s.Length && (char.IsWhiteSpace(s[lead]) || (IsSeparator(s[lead]) && (bars || "|┃│".IndexOf(s[lead]) < 0)))) lead++;
+            return lead < s.Length ? s.Substring(lead) : s;
+        }
+
+        /// <summary>« FR| TF1 » → « FR » et « | TF1 » (le séparateur ouvre la suite).</summary>
+        static bool SplitHead(string s, out string head, out string rest)
+        {
+            if (s.StartsWith(BrazilianPortuguese, StringComparison.OrdinalIgnoreCase))
+            {
+                head = BrazilianPortuguese;
+                rest = s.Substring(head.Length).TrimStart();
+                if (rest.Length > 0 && IsSeparator(rest[0])) return true;
+            }
+            int sep = 0;
+            while (sep < s.Length && !IsSeparator(s[sep])) sep++;
+            head = s.Substring(0, sep).Trim();
+            rest = s.Substring(sep);
+            return head.Length > 0 && rest.Length > 0;
+        }
+
+        /// <summary>
+        /// Préfixe de fournisseur, ou début du nom ? Un code de deux lettres devant « : » ou « - » ne compte qu'en capitales
+        /// (« It: Chapter Two » reste entier) ; devant une barre, toujours. Les autres pays ISO sont reconnus devant une
+        /// barre, et devant « : » sauf dans un titre (« SE: SVT1 », mais « PS: I Love You »).
+        /// </summary>
+        static bool IsPrefix(string head, string rest, bool title)
+        {
+            if (head.Length > 8) return false;
+            var code = head.ToUpperInvariant();
+            if (head.Length != 2 || !head.All(char.IsLetter)) return Prefixes.ContainsKey(code);
+            var bar = Bars.IndexOf(rest[0]) >= 0;
+            if (!bar)
+            {
+                if (head != code) return false;
+                if (title && code == "IT")
+                {
+                    var next = Fold(TrimSeparators(rest));
+                    if (ItSequels.Any(w => next.StartsWith(w, StringComparison.Ordinal))) return false;
+                }
+            }
+            return Prefixes.ContainsKey(code) || (Countries.Contains(code) && (bar || (rest[0] == ':' && !title)));
+        }
+
+        /// <summary>Pays d'un code de préfixe (en capitales), ou null (« VIP », « [SD] » : une qualité, pas le Soudan).</summary>
+        static string CountryOf(string code) =>
+            Prefixes.TryGetValue(code, out var country) ? (country.Length > 0 ? country : null)
+            : Countries.Contains(code) && !QualityTags.ContainsKey(code) ? code : null;
 
         static List<string> SplitWords(string s) =>
             s.Split(new[] { ' ', '\t', ' ' }, StringSplitOptions.RemoveEmptyEntries).ToList();
