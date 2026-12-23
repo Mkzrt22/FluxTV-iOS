@@ -2301,7 +2301,7 @@ namespace FluxTV.Views
         ContentRef EpisodeRef(Episode e)
         {
             var s = request?.Series;
-            return s == null || e == null ? null : e.Ref(s.SeriesId, s.Name, request.Cover ?? s.Cover);
+            return s == null || e == null ? null : app.RefOf(e, s, request.Cover);
         }
 
         /// <summary>Passage à l'épisode suivant (bouton, fin du compte à rebours, touche « suivant »).</summary>

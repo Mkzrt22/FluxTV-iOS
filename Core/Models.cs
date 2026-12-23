@@ -31,6 +31,13 @@ namespace FluxTV.Core
         public string UserAgent;
         public string TvgId;
         public int? Num;
+        /// <summary>
+        /// Contenu pour adultes (marqué par le fournisseur, ou d'après sa catégorie) : enregistré avec le favori, la reprise et
+        /// l'historique, il reste masqué partout même quand les listes ne sont pas là.
+        /// </summary>
+        public bool Adult;
+        /// <summary>Catégorie d'origine (celle de la série pour un épisode) : masquée, elle emporte aussi ce qui a été enregistré.</summary>
+        public string CategoryId;
 
         public string NumericId => Ids.NumericPart(Id);
 
@@ -99,7 +106,7 @@ namespace FluxTV.Core
         public ContentRef Ref(string group) => new ContentRef
         {
             Id = Id, Kind = ContentKind.Live, Name = Name, Image = Logo, Group = group, Url = Url,
-            UserAgent = UserAgent, TvgId = TvgId, Num = Num,
+            UserAgent = UserAgent, TvgId = TvgId, Num = Num, Adult = IsAdult, CategoryId = CategoryId,
         };
     }
 
@@ -142,11 +149,12 @@ namespace FluxTV.Core
 
         /// <summary>Film reconstruit depuis un favori ou l'historique.</summary>
         public static Movie FromRef(ContentRef r) =>
-            new Movie(r.Id, r.NumericId, r.Name, r.Image, null, null, r.Ext ?? "mp4", r.Group ?? "", url: r.Url);
+            new Movie(r.Id, r.NumericId, r.Name, r.Image, null, null, r.Ext ?? "mp4", r.CategoryId ?? r.Group ?? "", url: r.Url, isAdult: r.Adult);
 
         public ContentRef Ref(string group) => new ContentRef
         {
             Id = Id, Kind = ContentKind.Movie, Name = Name, Image = Poster, Group = group, Ext = Ext, Url = Url,
+            Adult = IsAdult, CategoryId = CategoryId,
         };
     }
 
@@ -192,6 +200,7 @@ namespace FluxTV.Core
         public ContentRef Ref(string group) => new ContentRef
         {
             Id = Id, Kind = ContentKind.Series, Name = Name, Image = Cover, Group = group, SeriesId = SeriesId, SeriesName = Name,
+            Adult = IsAdult, CategoryId = CategoryId,
         };
 
         /// <summary>
@@ -199,7 +208,8 @@ namespace FluxTV.Core
         /// l'identifiant du favori : « m3us:… » pour une playlist, « ser:… » pour un compte Xtream.
         /// </summary>
         public static Series FromRef(ContentRef r) =>
-            new Series(r.SeriesId ?? Ids.NumericPart(r.Id) ?? r.Id, r.Name, r.Image, null, null, null, r.Group ?? "", null, id: r.Id);
+            new Series(r.SeriesId ?? Ids.NumericPart(r.Id) ?? r.Id, r.Name, r.Image, null, null, null, r.CategoryId ?? r.Group ?? "", null,
+                       id: r.Id, isAdult: r.Adult);
     }
 
     /// <summary>Épisode d'une série.</summary>
@@ -233,10 +243,13 @@ namespace FluxTV.Core
 
         public string Label => string.Format(CultureInfo.InvariantCulture, "S{0:00}E{1:00}", Season, Number);
 
-        public ContentRef Ref(string seriesId, string seriesName, string fallbackImage) => new ContentRef
+        /// <param name="adult">Série pour adultes : ses épisodes le sont aussi.</param>
+        /// <param name="categoryId">Catégorie de la série.</param>
+        public ContentRef Ref(string seriesId, string seriesName, string fallbackImage, bool adult = false, string categoryId = null) => new ContentRef
         {
             Id = Id, Kind = ContentKind.Episode, Name = Label + " · " + Title, Image = Image ?? fallbackImage, Group = seriesName,
             Ext = Ext, SeriesId = seriesId, SeriesName = seriesName, Season = Season, Episode = Number, Url = Url,
+            Adult = adult, CategoryId = categoryId,
         };
     }
 
@@ -501,6 +514,13 @@ namespace FluxTV.Core
                 unchecked { h *= 0x100000001b3; }
             }
             return h.ToString("x16", CultureInfo.InvariantCulture);
+        }
+
+        /// <summary>SHA-256 d'un texte (UTF-8), en hexadécimal minuscule : empreinte des sources, la même dans toutes les apps FluxTV.</summary>
+        public static string Sha256Hex(string s)
+        {
+            using (var sha = System.Security.Cryptography.SHA256.Create())
+                return string.Concat(sha.ComputeHash(System.Text.Encoding.UTF8.GetBytes(s ?? "")).Select(b => b.ToString("x2", CultureInfo.InvariantCulture)));
         }
     }
 }

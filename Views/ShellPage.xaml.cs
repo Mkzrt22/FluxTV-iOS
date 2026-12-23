@@ -243,7 +243,8 @@ namespace FluxTV.Views
             {
                 var added = addingFrom != null;
                 ShowApp("home");
-                if (added) ShowToast(Tr.T("Nouvelle source en place", "New source in use"));
+                if (app.SourceNotice != null) ShowToast(app.SourceNotice);
+                else if (added) ShowToast(Tr.T("Nouvelle source en place", "New source in use"));
             }
         }
 
@@ -283,11 +284,14 @@ namespace FluxTV.Views
 
         /// <summary>
         /// Ajout d'une source depuis l'app (réglages, bandeau de l'accueil) : la source en place reste tant que la
-        /// nouvelle n'est pas acceptée, et Ⓑ revient sur la page d'où l'on vient.
+        /// nouvelle n'est pas acceptée, et Ⓑ revient sur la page d'où l'on vient. Code parental demandé s'il existe.
         /// </summary>
-        public void ShowAddSource()
+        public async void ShowAddSource()
         {
             if (setupMode || player != null) return;
+            var moves = navigations;
+            if (!await PinPad.AskAsync(Tr.T("Pour changer de source.", "To change the source."))) return;
+            if (Current != this || setupMode || player != null || moves != navigations) return;
             addingFrom = currentKey;
             setupMode = true;
             setupRepo = app.Repo;

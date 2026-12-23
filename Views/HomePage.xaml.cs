@@ -689,7 +689,7 @@ namespace FluxTV.Views
             if (r.Kind != ContentKind.Episode || r.SeriesId == null) return r.Copy();
             // Même identifiant que la série dans le catalogue (« ser:… » pour Xtream, « m3us:… » pour une playlist)
             var episodes = app.Source?.Kind == SourceKind.Xtream ? null : new List<Episode>();
-            var s = new Series(r.SeriesId, r.SeriesName ?? r.Group ?? r.Name, r.Image, null, null, null, null, null, episodes: episodes);
+            var s = new Series(r.SeriesId, r.SeriesName ?? r.Group ?? r.Name, r.Image, null, null, null, r.CategoryId, null, episodes: episodes, isAdult: r.Adult);
             return s.Ref(null);
         }
 
@@ -729,7 +729,7 @@ namespace FluxTV.Views
             rowsLoadedFor = key;
             try
             {
-                var cats = app.Visible(await repo.VodCategoriesAsync());
+                var cats = app.Visible(await repo.VodCategoriesAsync(), ContentKind.Movie);
                 // Catégorie « nouveautés » si le fournisseur en a une, sinon la première
                 var pick = cats.FirstOrDefault(c =>
                 {
@@ -752,7 +752,7 @@ namespace FluxTV.Views
             }
             try
             {
-                var cats = app.Visible(await repo.SeriesCategoriesAsync());
+                var cats = app.Visible(await repo.SeriesCategoriesAsync(), ContentKind.Series);
                 var first = cats.FirstOrDefault();
                 if (first != null)
                 {

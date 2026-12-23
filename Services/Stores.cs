@@ -108,7 +108,7 @@ namespace FluxTV.Services
         public long ParentalLockedUntil { get => Get("parentalLockUntil", 0L); set => Put("parentalLockUntil", value); }
 
         /// <summary>
-        /// Catégories masquées d'une source (<see cref="Source.CacheKey"/>) : leurs identifiants
+        /// Catégories masquées d'une source (<see cref="Source.Fingerprint"/>) : leurs identifiants
         /// (<see cref="HiddenCategories.Format"/>) et les noms à afficher dans les réglages, écrits ensemble.
         /// </summary>
         public (string Ids, string Names) HiddenCategoriesOf(string source)
@@ -252,6 +252,34 @@ namespace FluxTV.Services
         {
             file = new LibraryFile(Path.Combine(ApplicationData.Current.LocalFolder.Path, "library.json"));
             Data = file.Load();
+        }
+
+        /// <summary>
+        /// Met en place les données de cette source (<see cref="LibraryData.UseSource"/>) ; false si elles l'étaient déjà. Les
+        /// écrans sont refaits par l'arrivée de la source.
+        /// </summary>
+        public bool UseSource(string fingerprint)
+        {
+            if (!Data.UseSource(fingerprint)) return false;
+            Commit(false);
+            return true;
+        }
+
+        /// <summary>Même abonnement à une nouvelle adresse : ses données la suivent.</summary>
+        public void Relabel(Source from, Source to)
+        {
+            Data.Relabel(from, to);
+            Commit(false);
+        }
+
+        /// <summary>La source en place a des favoris ou un historique.</summary>
+        public bool HasData => Data.Favorites.Count > 0 || Data.History.Count > 0;
+
+        /// <summary>Contenus enregistrés avant la 1.6.1 vérifiés : plus rien à refaire au prochain lancement.</summary>
+        public void AdultMarksDone()
+        {
+            Data.AdultMarked = true;
+            Commit(true);
         }
 
         public bool IsFavorite(string id) => Data.IsFavorite(id);

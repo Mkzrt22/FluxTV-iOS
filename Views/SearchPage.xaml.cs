@@ -308,7 +308,7 @@ namespace FluxTV.Views
                 {
                     SetState(true, Tr.T("Recherche dans les films…", "Searching movies…"));
                     var cats = await repo.VodCategoriesAsync();
-                    var hidden = HiddenIds(cats);
+                    var hidden = HiddenIds(cats, ContentKind.Movie);
                     var all = await repo.AllMoviesAsync();
                     if (mine != token) return;
                     movieGroups = GroupNames(cats);
@@ -323,7 +323,7 @@ namespace FluxTV.Views
                 {
                     SetState(true, Tr.T("Recherche dans les séries…", "Searching series…"));
                     var cats = await repo.SeriesCategoriesAsync();
-                    var hidden = HiddenIds(cats);
+                    var hidden = HiddenIds(cats, ContentKind.Series);
                     var all = await repo.AllSeriesAsync();
                     if (mine != token) return;
                     seriesGroups = GroupNames(cats);
@@ -383,10 +383,10 @@ namespace FluxTV.Views
             });
         }
 
-        /// <summary>Catégories masquées (pour adultes, si demandé).</summary>
-        HashSet<string> HiddenIds(List<Category> cats)
+        /// <summary>Catégories masquées (contrôle parental ; pour adultes, si demandé).</summary>
+        HashSet<string> HiddenIds(List<Category> cats, ContentKind kind)
         {
-            var visible = new HashSet<string>(app.Visible(cats).Select(c => c.Id));
+            var visible = new HashSet<string>(app.Visible(cats, kind).Select(c => c.Id));
             return new HashSet<string>(cats.Where(c => !visible.Contains(c.Id)).Select(c => c.Id));
         }
 

@@ -108,7 +108,7 @@
                     </StackPanel>
                     <TextBlock x:Name="ConfirmText" Style="{StaticResource SettingText}" Foreground="{StaticResource GoldBrush}" Visibility="Collapsed"
                                Margin="0,10,0,0"
-                               Text="{ui:T Fr='Appuie encore sur «&#160;Supprimer la source&#160;» pour confirmer&#160;: la source et ses listes seront effacées de cette console, tu reviendras à l’écran de bienvenue. Tes favoris et tes reprises sont gardés.', En='Press “Remove source” again to confirm: the source and its lists will be erased from this console and you’ll go back to the welcome screen. Your favorites and progress are kept.'}" />
+                               Text="{ui:T Fr='Appuie encore sur «&#160;Supprimer la source&#160;» pour confirmer&#160;: la source et ses listes seront effacées de cette console, tu reviendras à l’écran de bienvenue. Tes favoris et tes reprises sont gardés et reviendront avec elle.', En='Press “Remove source” again to confirm: the source and its lists will be erased from this console and you’ll go back to the welcome screen. Your favorites and progress are kept and will come back with it.'}" />
                 </StackPanel>
             </Border>
 

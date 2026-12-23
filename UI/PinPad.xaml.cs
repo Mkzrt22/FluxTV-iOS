@@ -174,8 +174,8 @@ namespace FluxTV.UI
                     TitleText.Text = mode == Mode.Change ? Tr.T("Nouveau code", "New PIN") : Tr.T("Crée ton code parental", "Create your parental PIN");
                     ReasonText.Text = mode == Mode.Change
                         ? Tr.T("Choisis 4 nouveaux chiffres.", "Choose 4 new digits.")
-                        : Tr.T("4 chiffres, à garder pour toi : ils protègent les contenus pour adultes et les catégories masquées.",
-                               "4 digits to keep to yourself: they protect adult content and hidden categories.");
+                        : Tr.T("4 chiffres, à garder pour toi\u00A0: ils protègent la source, les contenus pour adultes et les catégories masquées.",
+                               "4 digits to keep to yourself: they protect the source, adult content and hidden categories.");
                     break;
                 default:
                     TitleText.Text = Tr.T("Confirme ton code", "Confirm your PIN");

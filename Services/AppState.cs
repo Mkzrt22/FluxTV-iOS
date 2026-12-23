@@ -62,6 +62,8 @@ namespace FluxTV.Services
         public string LiveError { get; private set; }
         /// <summary>Compte intégré à une copie personnelle de l'app (null sinon).</summary>
         public Source Embedded { get; private set; }
+        /// <summary>À l'arrivée d'une source : ce que deviennent favoris, reprises et catégories masquées (null : rien à dire).</summary>
+        public string SourceNotice { get; private set; }
         /// <summary>Essais automatiques (captures d'écran) : rien n'est enregistré.</summary>
         public bool TestMode { get; set; }
         /// <summary>
@@ -90,8 +92,19 @@ namespace FluxTV.Services
         readonly List<LiveChannel> epgQueue = new List<LiveChannel>();
         int epgRunning;
         Dictionary<string, LiveChannel> channelIndex;
-        /// <summary>Noms des catégories pour adultes déjà vues : les favoris et reprises n'ont que ce nom.</summary>
+        /// <summary>
+        /// Catégories pour adultes déjà vues : leurs identifiants (<see cref="HiddenCategories.Key"/>), et leurs noms, seuls
+        /// enregistrés avec les favoris et reprises d'avant la 1.6.1.
+        /// </summary>
+        readonly HashSet<string> adultCategoryKeys = new HashSet<string>(StringComparer.Ordinal);
         readonly HashSet<string> adultCategoryNames = new HashSet<string>(StringComparer.Ordinal);
+        /// <summary>
+        /// Dernière vraie source utilisée (la démonstration ne compte pas), même supprimée depuis : le même abonnement remis à
+        /// une autre adresse retrouve ses favoris et ses reprises. Jamais enregistrée ici.
+        /// </summary>
+        Source lastSource;
+        /// <summary>Vérification des contenus enregistrés avant la 1.6.1 en cours (<see cref="MarkSavedAsync"/>).</summary>
+        bool marking;
         /// <summary>Anti double appui sur une reprise de l'accueil.</summary>
         string lastPlayId;
         DateTime lastPlayAt;
@@ -148,6 +161,8 @@ namespace FluxTV.Services
         void Use(Source s)
         {
             Source = s;
+            SourceNotice = null;
+            if (s != null) TakeData(s);
             Repo = s == null ? null : new Repository(s, CacheBase);
             Watch(Repo);
             Account = null;
@@ -155,10 +170,43 @@ namespace FluxTV.Services
             Live = null;
             LiveError = null;
             channelIndex = null;
-            adultCategoryNames.Clear();
-            ForgetCategoryKinds();
+            ForgetCategories();
             ResetProgrammes();
             SourceChanged?.Invoke();
+        }
+
+        /// <summary>
+        /// Favoris, reprises, historique et « vus » de la source qui arrive : ceux de la précédente sont gardés à part et
+        /// reviendront avec elle. Même abonnement à une nouvelle adresse : tout suit, catégories masquées comprises. Même
+        /// fournisseur seulement (autre mot de passe, nouveau lien) : ce que le parent avait masqué le reste.
+        /// </summary>
+        void TakeData(Source s)
+        {
+            var before = lastSource;
+            if (s.Kind != SourceKind.Demo) lastSource = s;
+            var followed = false;
+            var hiddenKept = false;
+            if (before != null && !ReferenceEquals(before, s) && before.SameProvider(s))
+            {
+                followed = before.SameSubscription(s);
+                if (followed) Library.Relabel(before, s);
+                // Même empreinte (« http » devenu « https », autre port) : les catégories masquées sont déjà les bonnes
+                if (before.Fingerprint != s.Fingerprint) hiddenKept = CarryHidden(before, s, followed);
+                else followed = false;
+            }
+            // Au premier lancement de la 1.6.1, les données d'avant sont rattachées à cette source : rien à dire
+            var leaves = before != null && Library.HasData && Library.Data.SourceId != Source.DemoFingerprint;
+            leaves &= Library.UseSource(s.Fingerprint);
+            SourceNotice = followed
+                ? (hiddenKept
+                    ? Tr.T("Nouvelle adresse en place\u00A0: tes favoris, tes reprises et tes catégories masquées sont gardés.",
+                           "New address in use: your favorites, your progress and your hidden categories are kept.")
+                    : Tr.T("Nouvelle adresse en place\u00A0: tes favoris et tes reprises sont gardés.",
+                           "New address in use: your favorites and your progress are kept."))
+                : hiddenKept ? Tr.T("Nouvelle source en place. Les catégories masquées le restent.", "New source in use. Hidden categories stay hidden.")
+                : leaves ? Tr.T("Nouvelle source en place. Les favoris et les reprises de l’ancienne reviendront avec elle.",
+                                 "New source in use. Favorites and progress from the old one will come back with it.")
+                : null;
         }
 
         void ResetProgrammes()
@@ -196,6 +244,7 @@ namespace FluxTV.Services
             accepted?.Invoke();
             var old = Repo;
             Source = s;
+            TakeData(s);
             Repo = candidate;
             Watch(candidate);
             Account = info;
@@ -203,8 +252,7 @@ namespace FluxTV.Services
             Live = null;
             LiveError = null;
             channelIndex = null;
-            adultCategoryNames.Clear();
-            ForgetCategoryKinds();
+            ForgetCategories();
             ResetProgrammes();
             SourceChanged?.Invoke();
             AccountChanged?.Invoke();
@@ -369,7 +417,7 @@ namespace FluxTV.Services
                             Live = l;
                             LiveError = null;
                             channelIndex = null;
-                            NoteAdult(l.Categories);
+                            NoteAdult(l.Categories, ContentKind.Live);
                             LiveChanged?.Invoke();
                         }
                     }
@@ -432,9 +480,11 @@ namespace FluxTV.Services
                     Live = l;
                     LiveError = null;
                     channelIndex = null;
-                    NoteAdult(l.Categories);
+                    NoteAdult(l.Categories, ContentKind.Live);
+                    FollowHidden(l.Categories, ContentKind.Live);
                     // Films et séries des catégories masquées relevés une fois le direct là (sans le retarder)
                     _ = IndexHiddenAsync();
+                    _ = MarkSavedAsync();
                 }
             }
             catch (OperationCanceledException)
@@ -463,7 +513,7 @@ namespace FluxTV.Services
         List<Category> VisibleOf(IEnumerable<Category> categories, ContentKind? kind)
         {
             var list = (categories ?? Enumerable.Empty<Category>()).Where(c => c != null).ToList();
-            NoteAdult(list);
+            NoteAdult(list, kind ?? KindOf(list));
             if (kind is ContentKind given) NoteKind(list, given);
             var hideAdult = Settings.HideAdult;
             var set = Hidden;
@@ -472,10 +522,13 @@ namespace FluxTV.Services
             return list.Where(c => !(hideAdult && c.IsAdult) && !IsCategoryHidden(set, known, c.Id)).ToList();
         }
 
-        void NoteAdult(IEnumerable<Category> categories)
+        void NoteAdult(IEnumerable<Category> categories, ContentKind? kind)
         {
-            foreach (var c in categories)
-                if (c.IsAdult && !string.IsNullOrEmpty(c.Name)) adultCategoryNames.Add(c.Name);
+            foreach (var c in categories.Where(c => c.IsAdult))
+            {
+                if (kind is ContentKind k) adultCategoryKeys.Add(HiddenCategories.Key(k, c.Id));
+                if (!string.IsNullOrEmpty(c.Name)) adultCategoryNames.Add(c.Name);
+            }
         }
 
         public List<LiveChannel> VisibleChannels(string categoryId = null)
@@ -514,8 +567,8 @@ namespace FluxTV.Services
             s != null && ((Settings.HideAdult && s.IsAdult) || IsCategoryHidden(Hidden, ContentKind.Series, s.CategoryId));
 
         /// <summary>
-        /// Favori ou reprise : une chaîne est jugée d'après le catalogue ; un film ou une série d'après le nom
-        /// de sa catégorie, seul enregistré avec lui (et, pour les catégories masquées, d'après ce qu'elles contiennent).
+        /// Favori ou reprise : une chaîne est jugée d'après le catalogue ; un film, une série ou un épisode d'après ce qui est
+        /// enregistré avec lui (marque « adulte », catégorie) et ce que contiennent les catégories masquées.
         /// </summary>
         public bool IsHidden(ContentRef r)
         {
@@ -525,10 +578,82 @@ namespace FluxTV.Services
                 var ch = Channel(r.Id);
                 if (ch != null) return IsHidden(ch);
             }
+            return (Settings.HideAdult && IsAdult(r)) || InHiddenCategory(r);
+        }
+
+        /// <summary>Contenu pour adultes : marqué par le fournisseur, ou rangé dans une catégorie pour adultes.</summary>
+        bool IsAdult(ContentRef r)
+        {
+            if (r.Adult) return true;
+            if (r.Kind == ContentKind.Live && Channel(r.Id) is LiveChannel ch) return ch.IsAdult || Live.Category(ch.CategoryId)?.IsAdult == true;
+            // Playlist : l'identifiant d'une catégorie est son nom
+            if (r.CategoryId != null && (adultCategoryKeys.Contains(HiddenCategories.Key(r.Kind, r.CategoryId)) || TextTools.IsAdult(r.CategoryId)))
+                return true;
             // Épisodes : Group est le nom de la série, pas une catégorie
-            if (Settings.HideAdult && r.Kind != ContentKind.Episode && !string.IsNullOrEmpty(r.Group)
-                && (TextTools.IsAdult(r.Group) || adultCategoryNames.Contains(r.Group))) return true;
-            return InHiddenCategory(r);
+            if (r.Kind == ContentKind.Episode || string.IsNullOrEmpty(r.Group)) return false;
+            return TextTools.IsAdult(r.Group) || (r.CategoryId == null && adultCategoryNames.Contains(r.Group));
+        }
+
+        /// <summary>
+        /// Contenu tel qu'il est enregistré (favori, reprise, historique) : la marque « adulte » de sa catégorie est notée avec
+        /// lui, pour qu'il reste masqué même quand les listes ne sont pas là.
+        /// </summary>
+        ContentRef Marked(ContentRef r)
+        {
+            if (r != null && IsAdult(r)) r.Adult = true;
+            return r;
+        }
+
+        /// <summary>Épisode à lire ou à enregistrer, avec la catégorie et la marque « adulte » de sa série.</summary>
+        public ContentRef RefOf(Episode e, Series s, string cover) => Marked(e.Ref(s.SeriesId, s.Name, cover ?? s.Cover, s.IsAdult, s.CategoryId));
+
+        /// <summary>
+        /// Une seule fois après la mise à jour : les films, séries et épisodes enregistrés avant la 1.6.1 reçoivent la catégorie
+        /// et la marque « adulte » que portent les nouveaux. Ils sont cherchés dans la catégorie du même nom ; un épisode, dont
+        /// seule la série est connue, dans les catégories pour adultes. Serveur injoignable : nouvel essai au prochain lancement.
+        /// </summary>
+        async Task MarkSavedAsync()
+        {
+            var repo = Repo;
+            if (repo == null || Library.Data.AdultMarked || marking) return;
+            var saved = Library.Data.ToMark();
+            marking = true;
+            try
+            {
+                var movies = saved.Where(r => r.Kind == ContentKind.Movie).ToList();
+                if (movies.Count > 0)
+                    foreach (var c in await repo.VodCategoriesAsync())
+                    {
+                        var here = movies.Where(r => r.Group == c.Name).ToLookup(r => r.Id);
+                        if (here.Count == 0) continue;
+                        foreach (var m in await repo.MoviesAsync(c.Id))
+                            foreach (var r in here[m.Id])
+                            {
+                                r.CategoryId = c.Id;
+                                r.Adult = m.IsAdult || c.IsAdult;
+                            }
+                    }
+                var series = saved.Where(r => r.Kind != ContentKind.Movie).ToList();
+                if (series.Count > 0)
+                    foreach (var c in await repo.SeriesCategoriesAsync())
+                    {
+                        if (!c.IsAdult && !series.Any(r => r.Kind == ContentKind.Series && r.Group == c.Name)) continue;
+                        var here = (await repo.SeriesAsync(c.Id)).Where(s => s.SeriesId != null).ToLookup(s => s.SeriesId);
+                        foreach (var r in series)
+                            foreach (var s in here[r.SeriesId ?? ""].Take(1))
+                            {
+                                r.CategoryId = c.Id;
+                                r.Adult = s.IsAdult || c.IsAdult;
+                            }
+                    }
+                if (ReferenceEquals(repo, Repo)) Library.AdultMarksDone();
+            }
+            catch (OperationCanceledException) { }
+            catch (Exception e)
+            {
+                Journal.Write("Marques « adulte » à vérifier plus tard : " + FluxException.MessageOf(e));
+            }
+            finally { marking = false; }
         }
 
         public string CategoryName(string id) => Live?.Category(id)?.Name;
@@ -568,7 +693,7 @@ namespace FluxTV.Services
         public List<ContentRef> ContinueWatching() => Library.Data.ContinueWatching().Where(r => !IsHidden(r)).ToList();
 
         // ───────────────────────────── Contrôle parental : catégories masquées ─────────────────────────────
-        // Par source (clé de son cache) : la catégorie du même nom d'une autre source n'est pas concernée.
+        // Par source (son empreinte) : la catégorie du même nom d'un autre fournisseur n'est pas concernée.
 
         /// <summary>Entre l'identifiant d'une catégorie masquée et son nom, dans le texte enregistré.</summary>
         const char NameSeparator = '\u001F';
@@ -582,11 +707,24 @@ namespace FluxTV.Services
             /// <summary>Contenu d'une catégorie masquée de films ou de séries (clé), une fois relevé.</summary>
             public readonly Dictionary<string, HiddenContent> Content = new Dictionary<string, HiddenContent>(StringComparer.Ordinal);
             public bool Indexing;
+            /// <summary>Reprises d'une autre adresse du fournisseur : genres pas encore comparés à ses nouvelles listes (<see cref="FollowHidden"/>).</summary>
+            public readonly HashSet<ContentKind> ToFollow = new HashSet<ContentKind>();
 
-            public HiddenSet(Source source, HashSet<string> keys)
+            public HiddenSet(Source source)
             {
                 Source = source;
-                Keys = keys;
+                Keys = new HashSet<string>(StringComparer.Ordinal);
+            }
+
+            /// <summary>Ajoute des catégories enregistrées : leurs identifiants, puis leurs noms.</summary>
+            public void Add((string Ids, string Names) saved)
+            {
+                Keys.UnionWith(HiddenCategories.Parse(saved.Ids));
+                foreach (var line in HiddenCategories.Parse(saved.Names))
+                {
+                    var at = line.IndexOf(NameSeparator);
+                    if (at > 0 && Keys.Contains(line.Substring(0, at))) Names[line.Substring(0, at)] = line.Substring(at + 1);
+                }
             }
         }
 
@@ -636,15 +774,53 @@ namespace FluxTV.Services
 
         HiddenSet LoadHidden(Source s)
         {
-            if (s == null) return new HiddenSet(null, new HashSet<string>(StringComparer.Ordinal));
-            var (ids, names) = Settings.HiddenCategoriesOf(s.CacheKey);
-            var set = new HiddenSet(s, HiddenCategories.Parse(ids));
-            foreach (var line in HiddenCategories.Parse(names))
-            {
-                var at = line.IndexOf(NameSeparator);
-                if (at > 0 && set.Keys.Contains(line.Substring(0, at))) set.Names[line.Substring(0, at)] = line.Substring(at + 1);
-            }
+            var set = new HiddenSet(s);
+            if (s == null) return set;
+            set.Add(Settings.HiddenCategoriesOf(s.Fingerprint));
+            // Avant la 1.6.1, elles étaient rangées sous la clé du cache, qui change avec l'adresse : reprises, puis effacées
+            if (s.CacheKey == s.Fingerprint) return set;
+            var old = Settings.HiddenCategoriesOf(s.CacheKey);
+            if (string.IsNullOrEmpty(old.Ids)) return set;
+            set.Add(old);
+            if (!TestMode && SaveHidden(set)) Settings.SetHiddenCategories(s.CacheKey, null, null);
             return set;
+        }
+
+        /// <summary>
+        /// Catégories masquées reprises à une autre adresse du même fournisseur (<paramref name="move"/> : même abonnement,
+        /// l'ancienne adresse ne sert plus). False s'il n'y en avait pas.
+        /// </summary>
+        bool CarryHidden(Source from, Source to, bool move)
+        {
+            var old = LoadHidden(from);
+            if (old.Keys.Count == 0) return false;
+            var set = LoadHidden(to);
+            set.Keys.UnionWith(old.Keys);
+            foreach (var n in old.Names) set.Names[n.Key] = n.Value;
+            set.ToFollow.UnionWith(new[] { ContentKind.Live, ContentKind.Movie, ContentKind.Series });
+            hidden = set;
+            if (SaveHidden(set) && move && !TestMode) Settings.SetHiddenCategories(from.Fingerprint, null, null);
+            return true;
+        }
+
+        /// <summary>
+        /// Listes reçues d'une nouvelle adresse du fournisseur : les catégories masquées reprises de l'ancienne sont retrouvées
+        /// par leur nom si elles y ont un autre identifiant (<see cref="HiddenCategories.Follow"/>).
+        /// </summary>
+        void FollowHidden(List<Category> categories, ContentKind kind)
+        {
+            var set = Hidden;
+            if (categories.Count == 0 || !set.ToFollow.Remove(kind)) return;
+            var next = HiddenCategories.Follow(set.Keys.ToDictionary(k => k, k => set.Names.TryGetValue(k, out var n) ? n : ""), kind, categories);
+            if (set.Keys.SetEquals(next.Keys)) return;
+            set.Keys.Clear();
+            set.Names.Clear();
+            foreach (var h in next)
+            {
+                set.Keys.Add(h.Key);
+                set.Names[h.Key] = h.Value;
+            }
+            SaveHidden(set);
         }
 
         /// <summary>Enregistre les catégories masquées (rien en essai automatique) ; false si le réglage a été refusé.</summary>
@@ -653,7 +829,7 @@ namespace FluxTV.Services
             if (set.Source == null) return false;
             if (TestMode) return true;
             var names = set.Keys.Select(k => k + NameSeparator + CleanName(set.Names.TryGetValue(k, out var n) ? n : ""));
-            return Settings.SetHiddenCategories(set.Source.CacheKey, HiddenCategories.Format(set.Keys), HiddenCategories.Format(names));
+            return Settings.SetHiddenCategories(set.Source.Fingerprint, HiddenCategories.Format(set.Keys), HiddenCategories.Format(names));
         }
 
         /// <summary>Genre inconnu (null) : masquée si elle l'est comme catégorie de films ou comme catégorie de séries.</summary>
@@ -732,15 +908,16 @@ namespace FluxTV.Services
         }
 
         /// <summary>
-        /// Favori ou reprise rangé dans une catégorie masquée : d'après les films et séries relevés dans ces catégories
-        /// (<see cref="IndexHiddenAsync"/>) ; tant qu'une catégorie ne l'est pas, d'après son nom, enregistré avec le
-        /// contenu. Un épisode est jugé d'après sa série.
+        /// Favori ou reprise rangé dans une catégorie masquée : d'après la catégorie enregistrée avec lui, ou les films et séries
+        /// relevés dans les catégories masquées (<see cref="IndexHiddenAsync"/>) ; tant qu'une catégorie ne l'est pas, d'après
+        /// son nom. Un épisode est jugé d'après sa série.
         /// </summary>
         bool InHiddenCategory(ContentRef r)
         {
             var set = Hidden;
             if (set.Keys.Count == 0) return false;
             var kind = r.Kind == ContentKind.Episode ? ContentKind.Series : r.Kind;
+            if (r.CategoryId != null && set.Keys.Contains(HiddenCategories.Key(kind, r.CategoryId))) return true;
             foreach (var key in set.Keys)
             {
                 if (KindOfKey(key) != kind) continue;
@@ -835,6 +1012,7 @@ namespace FluxTV.Services
         void NoteKind(List<Category> list, ContentKind kind)
         {
             if (list == null || (kind != ContentKind.Movie && kind != ContentKind.Series)) return;
+            FollowHidden(list, kind);
             var refs = new HashSet<Category>(list.Where(c => c != null));
             var ids = new HashSet<string>(refs.Select(c => c.Id ?? ""), StringComparer.Ordinal);
             if (kind == ContentKind.Movie)
@@ -849,8 +1027,10 @@ namespace FluxTV.Services
             }
         }
 
-        void ForgetCategoryKinds()
+        void ForgetCategories()
         {
+            adultCategoryKeys.Clear();
+            adultCategoryNames.Clear();
             vodCategories = seriesCategories = null;
             vodIds = seriesIds = null;
         }
@@ -927,7 +1107,7 @@ namespace FluxTV.Services
 
         public PlayItem ItemFor(LiveChannel ch)
         {
-            var r = ch.Ref(CategoryName(ch.CategoryId));
+            var r = Marked(ch.Ref(CategoryName(ch.CategoryId)));
             var url = UrlOf(r);
             if (url == null) return null;
             var now = NowNext(ch).Now;
@@ -952,7 +1132,7 @@ namespace FluxTV.Services
 
         public void Play(Movie m, string group, bool fromStart = false)
         {
-            var r = m.Ref(group);
+            var r = Marked(m.Ref(group));
             var url = UrlOf(r);
             if (url == null) { Toast(Tr.T("Adresse de lecture introuvable", "Playback address not found")); return; }
             var start = fromStart ? null : Library.Resume(r.Id)?.Position;
@@ -968,7 +1148,7 @@ namespace FluxTV.Services
 
         public void Play(Episode e, Series s, List<Episode> episodes, string cover, bool fromStart = false)
         {
-            var r = e.Ref(s.SeriesId, s.Name, cover ?? s.Cover);
+            var r = RefOf(e, s, cover);
             var url = UrlOf(r);
             if (url == null) { Toast(Tr.T("Adresse de lecture introuvable", "Playback address not found")); return; }
             var start = fromStart ? null : Library.Resume(r.Id)?.Position;
@@ -1029,7 +1209,7 @@ namespace FluxTV.Services
                     StartAt = Library.Resume(r.Id)?.Position,
                 },
             };
-            Library.AddHistory(r, notify: false);
+            Library.AddHistory(Marked(r), notify: false);
             PlayRequested?.Invoke(request);
             if (r.Kind != ContentKind.Episode) return;
             // Épisodes de la série, pour enchaîner sur le suivant : complétés dans la même demande pendant la
@@ -1050,7 +1230,7 @@ namespace FluxTV.Services
             {
                 Series s;
                 if (Source.Kind == SourceKind.Xtream)
-                    s = new Series(r.SeriesId, r.SeriesName ?? r.Group, r.Image, null, null, null, null, null);
+                    s = new Series(r.SeriesId, r.SeriesName ?? r.Group, r.Image, null, null, null, r.CategoryId, null, isAdult: r.Adult);
                 else
                     s = (await repo.AllSeriesAsync()).FirstOrDefault(x => x.SeriesId == r.SeriesId);
                 if (s == null) return (null, null);
@@ -1069,7 +1249,7 @@ namespace FluxTV.Services
 
         public void ToggleFavorite(ContentRef r)
         {
-            var added = Library.ToggleFavorite(r);
+            var added = Library.ToggleFavorite(Marked(r));
             Toast(added ? Tr.T("Ajouté aux favoris", "Added to favorites") : Tr.T("Retiré des favoris", "Removed from favorites"));
         }
     }

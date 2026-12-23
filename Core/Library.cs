@@ -20,6 +20,10 @@ namespace FluxTV.Core
     /// <summary>
     /// Données personnelles : favoris, historique, reprises, contenus vus, épisodes suivants. Fonctions
     /// pures (testées sans appareil) ; l'enregistrement sur disque est fait par LibraryFile.
+    ///
+    /// Chaque source garde les siennes : « live:123 » n'est pas la même chaîne chez deux fournisseurs. Les champs de cette
+    /// classe sont ceux de la source en place (<see cref="SourceId"/>) ; ceux des autres sont gardés à part et reviennent
+    /// avec elles (<see cref="UseSource"/>).
     /// </summary>
     public sealed class LibraryData
     {
@@ -54,6 +58,25 @@ namespace FluxTV.Core
         public Dictionary<string, ContentRef> UpNext = new Dictionary<string, ContentRef>(StringComparer.Ordinal);
         public string LastLiveId;
 
+        /// <summary>
+        /// Source à qui sont ces données (<see cref="Source.Fingerprint"/>) ; null : enregistrées avant la 1.6.1, pas encore
+        /// rattachées à une source.
+        /// </summary>
+        public string SourceId { get; private set; }
+        /// <summary>
+        /// Tous les contenus enregistrés portent leur marque « adulte » (<see cref="ContentRef.Adult"/>). Faux pour des données
+        /// d'avant la 1.6.1, jusqu'à ce que l'app les ait vérifiées une fois.
+        /// </summary>
+        public bool AdultMarked = true;
+        /// <summary>Données des autres sources, par empreinte (<see cref="Unattached"/> : pas encore rattachées).</summary>
+        readonly Dictionary<string, LibraryData> others = new Dictionary<string, LibraryData>(StringComparer.Ordinal);
+
+        /// <summary>
+        /// Données d'avant la 1.6.1 mises de côté pendant que la démonstration est en place : elles attendent la première
+        /// vraie source.
+        /// </summary>
+        const string Unattached = "";
+
         // Index des favoris et des « vus » : réponses immédiates même avec des milliers de cartes à l'écran.
         // Reconstruits si la liste a été remplacée ou modifiée ailleurs.
         HashSet<string> favoriteIds, watchedIds;
@@ -86,6 +109,183 @@ namespace FluxTV.Core
                 }
                 return watchedIds;
             }
+        }
+
+        // ───────────────────────────── Une bibliothèque par source ─────────────────────────────
+
+        /// <summary>
+        /// Met en place les données de cette source ; celles de la précédente sont gardées à part. Des données sans source
+        /// (d'avant la 1.6.1) sont rattachées à la première vraie source utilisée ; ce qui vient de la démonstration, lui,
+        /// revient à la démonstration. Renvoie false si rien n'a changé.
+        /// </summary>
+        public bool UseSource(string id)
+        {
+            if (string.IsNullOrEmpty(id) || id == SourceId) return false;
+            Keep(SourceId ?? Unattached, Detach());
+            SourceId = id;
+            Merge(Release(id));
+            var old = Release(Unattached);
+            if (old == null) return true;
+            var demo = old.TakeDemo();
+            if (id == Source.DemoFingerprint)
+            {
+                Merge(demo);
+                Keep(Unattached, old);
+            }
+            else
+            {
+                Merge(old);
+                Keep(Source.DemoFingerprint, demo);
+            }
+            return true;
+        }
+
+        /// <summary>
+        /// Même abonnement à une nouvelle adresse (<see cref="Source.SameSubscription"/>) : ses données changent d'empreinte et
+        /// rejoignent celles que cette adresse aurait déjà ; les adresses de l'ancien serveur enregistrées avec elles
+        /// (playlists, images) passent au nouveau.
+        /// </summary>
+        public void Relabel(Source from, Source to)
+        {
+            if (from == null || to == null) return;
+            string old = from.Fingerprint, now = to.Fingerprint;
+            if (SourceId == old)
+            {
+                Readdress(from.Address, to.Address);
+                if (old == now) return;
+                SourceId = now;
+                Merge(Release(now));
+                return;
+            }
+            var moved = Release(old);
+            if (moved == null) return;
+            moved.Readdress(from.Address, to.Address);
+            if (SourceId == now) Merge(moved);
+            else Keep(now, moved);
+        }
+
+        /// <summary>Adresses enregistrées de l'ancien serveur refaites sur le nouveau ; les identifiants qui en viennent suivent.</summary>
+        void Readdress(string from, string to)
+        {
+            if (!Uri.TryCreate(from, UriKind.Absolute, out var old) || !Uri.TryCreate(to, UriKind.Absolute, out var now)
+                || (old.Scheme == now.Scheme && old.Authority == now.Authority)) return;
+            foreach (var r in Favorites.Concat(History).Concat(UpNext.Values))
+            {
+                r.Url = Readdressed(r.Url, old, now);
+                r.Image = Readdressed(r.Image, old, now);
+            }
+            MigrateUrlIds();
+        }
+
+        /// <summary>Même adresse sur le nouveau serveur ; inchangée si elle n'est pas de l'ancien.</summary>
+        static string Readdressed(string url, Uri from, Uri to)
+        {
+            if (!Uri.TryCreate(url, UriKind.Absolute, out var u) || !string.Equals(u.Host, from.Host, StringComparison.OrdinalIgnoreCase)) return url;
+            var end = url.IndexOfAny(new[] { '/', '?', '#' }, url.IndexOf("://", StringComparison.Ordinal) + 3);
+            // Vidéos servies sur un autre port que la playlist : ce port est gardé
+            var server = u.Port == from.Port ? to.Scheme + "://" + to.Authority
+                : u.Scheme + "://" + to.Host + (u.IsDefaultPort ? "" : ":" + u.Port.ToString(CultureInfo.InvariantCulture));
+            return server + (end < 0 ? "" : url.Substring(end));
+        }
+
+        /// <summary>
+        /// Films, séries et épisodes enregistrés avant la 1.6.1, sans catégorie ni marque « adulte » : l'app les cherche une
+        /// fois dans les listes (voir <see cref="AdultMarked"/>). Les chaînes sont jugées d'après la liste du direct.
+        /// </summary>
+        public List<ContentRef> ToMark() =>
+            AdultMarked
+                ? new List<ContentRef>()
+                : Favorites.Concat(History).Concat(UpNext.Values)
+                           .Where(r => r.CategoryId == null && !r.Adult && (r.Kind == ContentKind.Movie || r.Kind == ContentKind.Series || r.Kind == ContentKind.Episode))
+                           .ToList();
+
+        /// <summary>Garde à part les données d'une source qui n'est pas en place.</summary>
+        void Keep(string id, LibraryData data)
+        {
+            if (data.IsEmpty) return;
+            if (others.TryGetValue(id, out var known)) known.Merge(data);
+            else others[id] = data;
+        }
+
+        /// <summary>Reprend les données gardées à part pour une source (null : aucune).</summary>
+        LibraryData Release(string id)
+        {
+            if (!others.TryGetValue(id, out var data)) return null;
+            others.Remove(id);
+            return data;
+        }
+
+        bool IsEmpty => Favorites.Count == 0 && History.Count == 0 && Positions.Count == 0 && Watched.Count == 0 && UpNext.Count == 0 && LastLiveId == null;
+
+        /// <summary>Sort les données en place dans une autre bibliothèque ; celle-ci est vide ensuite.</summary>
+        LibraryData Detach()
+        {
+            var d = new LibraryData
+            {
+                Favorites = Favorites, History = History, Positions = Positions, Watched = Watched, UpNext = UpNext, LastLiveId = LastLiveId,
+                AdultMarked = AdultMarked,
+            };
+            var empty = new LibraryData();
+            Favorites = empty.Favorites;
+            History = empty.History;
+            Positions = empty.Positions;
+            Watched = empty.Watched;
+            UpNext = empty.UpNext;
+            LastLiveId = null;
+            AdultMarked = true;
+            return d;
+        }
+
+        /// <summary>
+        /// Ajoute d'autres données à la suite. En double : celles d'ici restent, sauf pour une reprise (la plus récente).
+        /// </summary>
+        void Merge(LibraryData more)
+        {
+            if (more == null || more.IsEmpty) return;
+            Favorites = Unique(Favorites.Concat(more.Favorites).ToList());
+            // Un seul épisode par série dans l'historique, comme dans AddHistory
+            var series = new HashSet<string>(History.Where(h => h.Kind == ContentKind.Episode && h.SeriesId != null).Select(h => h.SeriesId), StringComparer.Ordinal);
+            History = Unique(History.Concat(more.History.Where(h => h.Kind != ContentKind.Episode || h.SeriesId == null || !series.Contains(h.SeriesId))).ToList());
+            TrimHistory();
+            foreach (var kv in more.Positions)
+                if (!Positions.TryGetValue(kv.Key, out var p) || kv.Value.Updated > p.Updated) Positions[kv.Key] = kv.Value;
+            // Les plus anciens d'abord : ils partent les premiers au-delà du maximum
+            Watched = more.Watched.Concat(Watched).Distinct(StringComparer.Ordinal).ToList();
+            if (Watched.Count > WatchedMax) Watched.RemoveRange(0, Watched.Count - WatchedMax);
+            foreach (var kv in more.UpNext)
+                if (!UpNext.ContainsKey(kv.Key)) UpNext[kv.Key] = kv.Value;
+            LastLiveId = LastLiveId ?? more.LastLiveId;
+            AdultMarked &= more.AdultMarked;
+        }
+
+        /// <summary>Retire d'ici ce qui vient de la démonstration (ses identifiants sont reconnaissables) et le rend.</summary>
+        LibraryData TakeDemo()
+        {
+            var demo = new LibraryData();
+            List<ContentRef> Take(List<ContentRef> list)
+            {
+                var taken = list.Where(r => Demo.IsDemoId(r.Id)).ToList();
+                list.RemoveAll(taken.Contains);
+                return taken;
+            }
+            demo.Favorites = Take(Favorites);
+            demo.History = Take(History);
+            foreach (var kv in Positions.Where(kv => Demo.IsDemoId(kv.Key)).ToList())
+            {
+                demo.Positions[kv.Key] = kv.Value;
+                Positions.Remove(kv.Key);
+            }
+            demo.Watched = Watched.Where(Demo.IsDemoId).ToList();
+            Watched = Watched.Where(w => !Demo.IsDemoId(w)).ToList();
+            foreach (var kv in UpNext.Where(kv => Demo.IsDemoId(kv.Value.Id)).ToList())
+            {
+                demo.UpNext[kv.Key] = kv.Value;
+                UpNext.Remove(kv.Key);
+            }
+            if (!Demo.IsDemoId(LastLiveId)) return demo;
+            demo.LastLiveId = LastLiveId;
+            LastLiveId = null;
+            return demo;
         }
 
         // ───────────────────────────── Favoris ─────────────────────────────
@@ -352,10 +552,35 @@ namespace FluxTV.Core
 
         // ───────────────────────────── JSON ─────────────────────────────
 
+        /// <summary>
+        /// Les données de la source en place à la racine, comme avant la 1.6.1 (une version plus ancienne relit donc le
+        /// fichier) ; celles des autres sources à la suite, dans « others ».
+        /// </summary>
         public string ToJson()
         {
             var sb = new StringBuilder();
             sb.Append("{\"version\":").Append(FormatVersion.ToString(CultureInfo.InvariantCulture)).Append(',');
+            AppendContent(sb, SourceId);
+            if (others.Count > 0)
+            {
+                sb.Append(",\"others\":[");
+                var first = true;
+                foreach (var kv in others)
+                {
+                    sb.Append(first ? "{" : ",{");
+                    first = false;
+                    kv.Value.AppendContent(sb, kv.Key);
+                    sb.Append('}');
+                }
+                sb.Append(']');
+            }
+            return sb.Append('}').ToString();
+        }
+
+        void AppendContent(StringBuilder sb, string source)
+        {
+            if (source != null) sb.Append("\"source\":").Append(Json.Quote(source)).Append(',');
+            if (AdultMarked) sb.Append("\"adultMarked\":true,");
             sb.Append("\"favorites\":[").Append(string.Join(",", Favorites.Select(RefJson))).Append("],");
             sb.Append("\"history\":[").Append(string.Join(",", History.Select(RefJson))).Append("],");
             sb.Append("\"positions\":{").Append(string.Join(",", Positions.Select(kv =>
@@ -363,8 +588,7 @@ namespace FluxTV.Core
                 + ",\"updated\":" + kv.Value.Updated.ToUnixTimeSeconds().ToString(CultureInfo.InvariantCulture) + "}"))).Append("},");
             sb.Append("\"watched\":[").Append(string.Join(",", Watched.Select(Json.Quote))).Append("],");
             sb.Append("\"upNext\":[").Append(string.Join(",", UpNext.Values.Select(RefJson))).Append("],");
-            sb.Append("\"lastLiveId\":").Append(Json.Quote(LastLiveId)).Append('}');
-            return sb.ToString();
+            sb.Append("\"lastLiveId\":").Append(Json.Quote(LastLiveId));
         }
 
         /// <summary>Bibliothèque lue d'un JSON ; vide s'il est illisible (voir <see cref="TryFromJson"/>).</summary>
@@ -378,7 +602,21 @@ namespace FluxTV.Core
         {
             var o = Json.ParseObject(json);
             if (o == null) return null;
-            var lib = new LibraryData();
+            var lib = ContentFrom(o);
+            lib.SourceId = o.Str("source");
+            foreach (var other in (o.Arr("others") ?? new List<object>()).OfType<Dictionary<string, object>>())
+            {
+                var id = other.Str("source") ?? Unattached;
+                if (id == lib.SourceId) lib.Merge(ContentFrom(other));
+                else lib.Keep(id, ContentFrom(other));
+            }
+            return lib;
+        }
+
+        /// <summary>Données d'une source, telles qu'écrites par <see cref="AppendContent"/>.</summary>
+        static LibraryData ContentFrom(Dictionary<string, object> o)
+        {
+            var lib = new LibraryData { AdultMarked = o.Flag("adultMarked") };
             lib.Favorites = (o.Arr("favorites") ?? new List<object>()).OfType<Dictionary<string, object>>().Select(RefFrom).Where(r => r != null).ToList();
             lib.History = (o.Arr("history") ?? new List<object>()).OfType<Dictionary<string, object>>().Select(RefFrom).Where(r => r != null).ToList();
             var pos = o.Obj("positions");
@@ -466,6 +704,8 @@ namespace FluxTV.Core
             Add("userAgent", r.UserAgent);
             Add("tvgId", r.TvgId);
             AddInt("num", r.Num);
+            Add("categoryId", r.CategoryId);
+            if (r.Adult) parts.Add("\"adult\":true");
             return "{" + string.Join(",", parts) + "}";
         }
 
@@ -490,6 +730,8 @@ namespace FluxTV.Core
                 UserAgent = o.Str("userAgent"),
                 TvgId = o.Str("tvgId"),
                 Num = o.Int("num"),
+                CategoryId = o.Str("categoryId"),
+                Adult = o.Flag("adult"),
             };
         }
     }

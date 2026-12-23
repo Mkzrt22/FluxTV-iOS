@@ -70,6 +70,16 @@ namespace FluxTV.Core
             return new XtreamAccount(s, user, pass);
         }
 
+        /// <summary>Identifiant et mot de passe portés par une adresse (« …?username=…&amp;password=… ») ; vides s'il n'y en a pas.</summary>
+        internal static (string User, string Password) CredentialsOf(string url)
+        {
+            if (!Uri.TryCreate((url ?? "").Trim(), UriKind.Absolute, out var u) || string.IsNullOrEmpty(u.Query)) return ("", "");
+            var q = QueryItems(u.Query);
+            q.TryGetValue("username", out var user);
+            q.TryGetValue("password", out var password);
+            return ((user ?? "").Trim(), (password ?? "").Trim());
+        }
+
         static Dictionary<string, string> QueryItems(string query)
         {
             var d = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);

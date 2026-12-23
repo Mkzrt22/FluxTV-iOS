@@ -24,6 +24,10 @@ namespace FluxTV.Core
         /// <summary>Mire FluxTV (20 s, 720p H.264 + AAC stéréo), fournie avec l'app : lisible sans Internet.</summary>
         public const string OfflineClip = Img + "DemoMire.mp4";
 
+        /// <summary>Identifiant d'un contenu de la démonstration (« demo:tos », série « m3us:demo-caminandes »).</summary>
+        internal static bool IsDemoId(string id) =>
+            id != null && (id.StartsWith("demo:", StringComparison.Ordinal) || id.StartsWith("m3us:demo-", StringComparison.Ordinal));
+
         const string Archive = "https://archive.org/download/";
         const string Theo = "https://cdn.theoplayer.com/video/";
 

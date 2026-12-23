@@ -53,8 +53,8 @@ namespace FluxTV.Views
                 RefreshRatePanel.Visibility = Visibility.Collapsed;
                 PrivacyText.Text = Tr.T("Tes identifiants restent chiffrés sur cet appareil.", "Your credentials stay encrypted on this device.");
                 DataText.Text = Tr.T("Favoris, reprises et historique restent uniquement sur cet appareil.", "Favorites, resume points and history stay on this device only.");
-                ConfirmText.Text = Tr.T("Appuie encore sur «\u00A0Supprimer la source\u00A0» pour confirmer\u00A0: la source et ses listes seront effacées de cet appareil, tu reviendras à l’écran de bienvenue. Tes favoris et tes reprises sont gardés.",
-                                        "Press “Remove source” again to confirm: the source and its lists will be erased from this device and you’ll go back to the welcome screen. Your favorites and progress are kept.");
+                ConfirmText.Text = Tr.T("Appuie encore sur «\u00A0Supprimer la source\u00A0» pour confirmer\u00A0: la source et ses listes seront effacées de cet appareil, tu reviendras à l’écran de bienvenue. Tes favoris et tes reprises sont gardés et reviendront avec elle.",
+                                        "Press “Remove source” again to confirm: the source and its lists will be erased from this device and you’ll go back to the welcome screen. Your favorites and progress are kept and will come back with it.");
                 ControllerTitle.Text = Tr.T("MANETTE ET CLAVIER", "CONTROLLER AND KEYBOARD");
                 KeyboardText.Visibility = Visibility.Visible;
             }
@@ -496,10 +496,10 @@ namespace FluxTV.Views
             PinGlyph.Text = has ? "" : "";
             PinTitle.Text = has ? Tr.T("Code actif", "PIN active") : Tr.T("Aucun code", "No PIN");
             PinDetail.Text = has
-                ? Tr.T("Il est demandé pour afficher les contenus pour adultes, et pour masquer ou réafficher une catégorie.",
-                       "It’s required to show adult content, and to hide or unhide a category.")
-                : Tr.T("Crée un code à 4 chiffres pour protéger les contenus pour adultes et les catégories masquées.",
-                       "Create a 4-digit PIN to protect adult content and hidden categories.");
+                ? Tr.T("Il est demandé pour changer ou supprimer la source, afficher les contenus pour adultes, et masquer ou réafficher une catégorie.",
+                       "It’s required to change or remove the source, show adult content, and hide or unhide a category.")
+                : Tr.T("Crée un code à 4 chiffres pour protéger la source, les contenus pour adultes et les catégories masquées.",
+                       "Create a 4-digit PIN to protect the source, adult content and hidden categories.");
             PinCreateButton.Visibility = has ? Visibility.Collapsed : Visibility.Visible;
             PinChangeButton.Visibility = has ? Visibility.Visible : Visibility.Collapsed;
             PinRemoveButton.Visibility = has ? Visibility.Visible : Visibility.Collapsed;
@@ -691,17 +691,20 @@ namespace FluxTV.Views
 
         async void OnUseEmbedded(object sender, RoutedEventArgs e)
         {
-            if (app.Embedded == null) return;
-            EmbeddedButton.IsEnabled = false;
+            if (app.Embedded == null || pinBusy) return;
+            pinBusy = true;
             try
             {
+                if (!await PinPad.AskAsync(Tr.T("Pour changer de source.", "To change the source."))) return;
+                EmbeddedButton.IsEnabled = false;
                 await app.ConnectAsync(app.Embedded);
-                app.Toast(Tr.T("Ton compte est utilisé", "Your account is now in use"));
+                app.Toast(app.SourceNotice ?? Tr.T("Ton compte est utilisé", "Your account is now in use"));
             }
             catch (Exception ex)
             {
                 app.Toast(FluxException.MessageOf(ex));
             }
+            finally { pinBusy = false; }
             EmbeddedButton.IsEnabled = true;
             Fill();
         }
@@ -712,9 +715,12 @@ namespace FluxTV.Views
         /// </summary>
         void OnChangeSource(object sender, RoutedEventArgs e) => ShellPage.Current?.ShowAddSource();
 
-        /// <summary>Deux appuis : la source enregistrée est oubliée, retour à l'écran de bienvenue.</summary>
-        void OnRemoveSource(object sender, RoutedEventArgs e)
+        /// <summary>
+        /// Deux appuis (puis le code parental, s'il existe) : la source enregistrée est oubliée, retour à l'écran de bienvenue.
+        /// </summary>
+        async void OnRemoveSource(object sender, RoutedEventArgs e)
         {
+            if (pinBusy) return;
             if (!confirmRemove)
             {
                 confirmRemove = true;
@@ -723,7 +729,12 @@ namespace FluxTV.Views
             }
             confirmRemove = false;
             ConfirmText.Visibility = Visibility.Collapsed;
-            app.SignOut();
+            pinBusy = true;
+            try
+            {
+                if (await PinPad.AskAsync(Tr.T("Pour supprimer la source.", "To remove the source."))) app.SignOut();
+            }
+            finally { pinBusy = false; }
         }
     }
 }

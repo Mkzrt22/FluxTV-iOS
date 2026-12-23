@@ -56,6 +56,73 @@ namespace FluxTV.Core
             }
         }
 
+        /// <summary>Empreinte de la démonstration.</summary>
+        public const string DemoFingerprint = "demo";
+
+        string fingerprint;
+
+        /// <summary>
+        /// Empreinte de la source : favoris, reprises, historique, « vus » et catégories masquées sont rangés sous elle. Règle
+        /// commune aux apps FluxTV : SHA-256 de « hôte + saut de ligne + identifiant » pour un compte (la même pour son lien de
+        /// playlist), de « hôte + chemin » pour une autre playlist (jamais ses paramètres : des jetons qui changent), « demo »
+        /// pour la démonstration. Le mot de passe n'y entre jamais.
+        /// </summary>
+        public string Fingerprint
+        {
+            get
+            {
+                if (fingerprint != null) return fingerprint;
+                if (Kind == SourceKind.Demo) return fingerprint = DemoFingerprint;
+                var user = Credentials().User;
+                return fingerprint = Hash.Sha256Hex(user.Length > 0 ? HostName(Address) + "\n" + user : HostName(Address) + PathOf(Address));
+            }
+        }
+
+        /// <summary>
+        /// Même abonnement, quelle que soit l'adresse (le fournisseur a changé de serveur) : même identifiant et même mot de
+        /// passe ; pour une playlist sans identifiant, même chemin.
+        /// </summary>
+        public bool SameSubscription(Source other)
+        {
+            if (other == null || Kind == SourceKind.Demo || other.Kind == SourceKind.Demo) return false;
+            var a = Credentials();
+            var b = other.Credentials();
+            if (a.User.Length > 0 || b.User.Length > 0) return a.User == b.User && a.Password.Length > 0 && a.Password == b.Password;
+            var path = PathOf(Address);
+            return path.Length > 1 && path == PathOf(other.Address);
+        }
+
+        /// <summary>
+        /// Sans doute le même fournisseur, sous un autre mot de passe ou un nouveau lien : même identifiant, ou même site de
+        /// playlist. Ce que le parent avait masqué doit le rester.
+        /// </summary>
+        public bool SameProvider(Source other)
+        {
+            if (other == null || Kind == SourceKind.Demo || other.Kind == SourceKind.Demo) return false;
+            var user = Credentials().User;
+            return SameSubscription(other) || (user.Length > 0 && user == other.Credentials().User)
+                   || (HostName(Address).Length > 0 && HostName(Address) == HostName(other.Address));
+        }
+
+        /// <summary>Adresse du serveur, ou de la playlist.</summary>
+        internal string Address => (Kind == SourceKind.Xtream ? Account.Server : PlaylistUrl) ?? "";
+
+        /// <summary>Identifiant et mot de passe : ceux du compte, ou ceux que porte l'adresse de la playlist (vides : aucun).</summary>
+        (string User, string Password) Credentials() =>
+            Kind == SourceKind.Xtream ? (Account.Username, Account.Password)
+            : Kind == SourceKind.Playlist ? XtreamAccount.CredentialsOf(PlaylistUrl) : ("", "");
+
+        /// <summary>« http://www.Hote.tv:8080/x » → « hote.tv » (ni protocole, ni « www. », ni port).</summary>
+        static string HostName(string url)
+        {
+            var host = Uri.TryCreate(url, UriKind.Absolute, out var u) ? u.Host.ToLowerInvariant() : "";
+            return host.StartsWith("www.", StringComparison.Ordinal) ? host.Substring(4) : host;
+        }
+
+        /// <summary>Chemin d'une adresse, sans ses paramètres (l'adresse entière sans eux si elle n'est pas lisible).</summary>
+        static string PathOf(string url) =>
+            Uri.TryCreate(url, UriKind.Absolute, out var u) ? u.AbsolutePath : url.Split('?', '#')[0];
+
         /// <summary>Dossier de cache propre à cette source (jamais d'identifiants en clair dans le nom).</summary>
         public string CacheKey
         {

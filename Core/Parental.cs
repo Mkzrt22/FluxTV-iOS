@@ -103,6 +103,28 @@ namespace FluxTV.Core
                 : string.Join("\n", ids.Where(i => !string.IsNullOrEmpty(i) && i.IndexOf('\n') < 0 && i.IndexOf('\r') < 0)
                                        .Distinct(StringComparer.Ordinal).OrderBy(i => i, StringComparer.Ordinal));
 
+        /// <summary>
+        /// Catégories masquées reprises à une nouvelle adresse du fournisseur : son nouveau serveur peut les avoir numérotées
+        /// autrement. Celle dont l'identifiant n'existe plus, ou désigne une autre catégorie, est remplacée par celles qui
+        /// portent le même nom ; introuvable, elle est gardée telle quelle. Seules celles du genre donné sont comparées.
+        /// </summary>
+        /// <param name="hidden">Identifiants masqués (<see cref="Key"/>) et noms de leurs catégories.</param>
+        /// <param name="categories">Toutes les catégories de ce genre à la nouvelle adresse.</param>
+        public static Dictionary<string, string> Follow(IEnumerable<KeyValuePair<string, string>> hidden, ContentKind kind, List<Category> categories)
+        {
+            var prefix = Key(kind, "");
+            var output = new Dictionary<string, string>(StringComparer.Ordinal);
+            foreach (var h in hidden)
+            {
+                var known = string.IsNullOrEmpty(h.Value) || !h.Key.StartsWith(prefix, StringComparison.Ordinal)
+                            || categories.Any(c => Key(kind, c.Id) == h.Key && c.Name == h.Value);
+                var named = known ? new List<Category>() : categories.Where(c => c.Name == h.Value).ToList();
+                if (named.Count == 0) output[h.Key] = h.Value;
+                foreach (var c in named) output[Key(kind, c.Id)] = h.Value;
+            }
+            return output;
+        }
+
         /// <summary>Identifiant à masquer : « live:10 », « vod:Sports », « series:… » (« live: » pour « Autres »).</summary>
         public static string Key(ContentKind kind, string categoryId)
         {
