@@ -306,6 +306,29 @@ struct LibraryData: Codable, Sendable, Equatable {
 
     // ───────────────────────────── Réunion, mise à jour ─────────────────────────────
 
+    /**
+     Contenus enregistrés avant la 1.3, sans leur catégorie : elle est ajoutée quand ils sont retrouvés dans les listes,
+     pour que le masquage des contenus pour adultes vaille aussi dans les favoris et les reprises.
+     */
+    mutating func complete(_ find: (ContentRef) -> (category: String, adult: Bool)?) {
+        func done(_ r: ContentRef) -> ContentRef {
+            guard r.category == nil, let f = find(r) else { return r }
+            var r = r
+            r.category = f.category
+            if f.adult { r.adult = true }
+            return r
+        }
+        func due(_ r: ContentRef) -> Bool { r.category == nil }
+        if favorites.contains(where: due) { favorites = favorites.map(done) }
+        if history.contains(where: due) { history = history.map(done) }
+        if upNext.values.contains(where: due) { upNext = upNext.mapValues(done) }
+    }
+
+    /// Contenus de ces genres dont la catégorie n'a encore jamais été cherchée (voir `complete`).
+    func uncategorized(_ kinds: Set<ContentKind>) -> [ContentRef] {
+        (favorites + history + Array(upNext.values)).filter { $0.category == nil && kinds.contains($0.kind) }
+    }
+
     /// Ajoute ce que contient une autre bibliothèque ; pour une même reprise, la plus récente gagne.
     mutating func merge(_ other: LibraryData) {
         favorites += other.favorites.filter { !isFavorite($0.id) }

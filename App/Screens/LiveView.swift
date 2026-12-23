@@ -16,7 +16,7 @@ struct LiveView: View {
         if !app.recentChannels.isEmpty { out.append(CategoryChips.Chip(id: Self.recentId, title: T("Récentes", "Recent"), icon: "clock.arrow.circlepath")) }
         out.append(CategoryChips.Chip(id: Self.allId, title: T("Toutes", "All"), icon: "square.grid.2x2"))
         if let live = app.live {
-            out += app.visible(live.categories).map { CategoryChips.Chip(id: $0.id, title: $0.name) }
+            out += live.categories.map { CategoryChips.Chip(id: $0.id, title: $0.name) }
         }
         return out
     }
@@ -25,8 +25,8 @@ struct LiveView: View {
         switch selection {
         case Self.favoritesId: return app.favoriteChannels
         case Self.recentId: return app.recentChannels
-        case Self.allId, nil: return app.visibleChannels()
-        case let id?: return app.visibleChannels(in: id)
+        case Self.allId, nil: return app.channels()
+        case let id?: return app.channels(in: id)
         }
     }
 

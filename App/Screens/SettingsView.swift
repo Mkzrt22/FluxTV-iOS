@@ -3,7 +3,7 @@ import SwiftUI
 /// Réglages : source, langue, lecture, contenus, données, à propos.
 struct SettingsView: View {
     @EnvironmentObject private var app: AppModel
-    @State private var confirmSignOut = false
+    @State private var confirmRemoval = false
     @State private var confirmClear = false
     @State private var refreshing = false
 
@@ -24,6 +24,12 @@ struct SettingsView: View {
         List {
             Section {
                 sourceRow
+                if let problem = app.accountProblem {
+                    Label { Text(problem).fixedSize(horizontal: false, vertical: true) } icon: {
+                        Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(Theme.gold)
+                    }
+                    .foregroundStyle(Theme.text)
+                }
                 if let info = app.account {
                     if let exp = info.expiry {
                         row(T("Fin de l'abonnement", "Subscription ends"), Format.day.string(from: exp).capitalizedFirst)
@@ -49,8 +55,11 @@ struct SettingsView: View {
                     }
                 }
                 .disabled(refreshing)
-                Button(role: .destructive) { confirmSignOut = true } label: {
-                    Label(T("Changer de source", "Change source"), systemImage: "rectangle.portrait.and.arrow.right")
+                Button { app.changingSource = true } label: {
+                    Label(T("Changer de source", "Change source"), systemImage: "arrow.left.arrow.right")
+                }
+                Button(role: .destructive) { confirmRemoval = true } label: {
+                    Label(T("Retirer cette source", "Remove this source"), systemImage: "rectangle.portrait.and.arrow.right")
                 }
             } header: { Text(verbatim: "Source") }
 
@@ -119,16 +128,21 @@ struct SettingsView: View {
         #endif
         .fluxScreen()
         .navigationTitle(T("Réglages", "Settings"))
-        .confirmationDialog(T("Changer de source ?", "Change source?"), isPresented: $confirmSignOut, titleVisibility: .visible) {
-            Button(T("Changer de source", "Change source"), role: .destructive) { app.signOut() }
+        .confirmationDialog(T("Retirer cette source\u{A0}?", "Remove this source?"), isPresented: $confirmRemoval, titleVisibility: .visible) {
+            Button(T("Retirer", "Remove"), role: .destructive) { app.removeSource() }
             Button(T("Annuler", "Cancel"), role: .cancel) {}
         } message: {
-            Text(T("Ton compte sera retiré de cet appareil. Tes favoris et tes reprises sont conservés.",
-                   "Your account will be removed from this device. Your favorites and resume points are kept."))
+            Text(T("La source et ses listes seront effacées de cet appareil, et tu reviendras à l’écran de bienvenue. Tes favoris et tes reprises sont gardés pour son retour.",
+                   "The source and its lists will be erased from this device, and you’ll go back to the welcome screen. Your favorites and progress are kept for its return."))
         }
-        .confirmationDialog(T("Tout effacer ?", "Clear everything?"), isPresented: $confirmClear, titleVisibility: .visible) {
-            Button(T("Effacer", "Clear"), role: .destructive) { app.library.clearAll() }
+        .confirmationDialog(T("Tout effacer\u{A0}?", "Clear everything?"), isPresented: $confirmClear, titleVisibility: .visible) {
+            Button(T("Effacer", "Clear"), role: .destructive) {
+                app.library.clearAll()
+                app.settings.forgetSearches()
+            }
             Button(T("Annuler", "Cancel"), role: .cancel) {}
+        } message: {
+            Text(T("Favoris, reprises, historique et dernières recherches de cette source.", "This source’s favorites, resume points and history, and recent searches."))
         }
     }
 
@@ -188,12 +202,12 @@ struct LegalView: View {
                 block(T("Confidentialité", "Privacy"), T("""
                 FluxTV ne collecte aucune donnée. Pas de compte FluxTV, pas de publicité, pas de mesure d'audience.
                 Ton abonnement (adresse du serveur, identifiants) est enregistré uniquement sur cet appareil, chiffré (trousseau sécurisé d'Apple ou, à défaut, fichier chiffré par le système), et n'est envoyé qu'au serveur de ton fournisseur.
-                Favoris, reprises et historique restent sur cet appareil. Pour les effacer : Réglages › Mes données. « Changer de source » retire ton compte de l'appareil.
+                Favoris, reprises et historique restent sur cet appareil. Pour les effacer\u{A0}: Réglages › Mes données. «\u{A0}Retirer cette source\u{A0}» efface ton compte et ses listes de l’appareil.
                 Politique de confidentialité complète : getfluxtv.com/confidentialite
                 """, """
                 FluxTV collects no data. No FluxTV account, no ads, no analytics.
                 Your subscription (server address, login details) is stored only on this device, encrypted (Apple's secure keychain or, failing that, a file encrypted by the system), and is only sent to your provider's server.
-                Favorites, resume points and history stay on this device. To erase them: Settings › My data. “Change source” removes your account from the device.
+                Favorites, resume points and history stay on this device. To erase them: Settings › My data. “Remove this source” erases your account and its lists from the device.
                 Full privacy policy: getfluxtv.com/en/privacy
                 """))
                 block(T("Contenus", "Content"), T("""

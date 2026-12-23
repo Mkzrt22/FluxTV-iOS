@@ -26,15 +26,32 @@ enum Source: Codable, Equatable, Hashable, Sendable {
     var xtream: XtreamAccount? { if case .xtream(let a) = self { return a } else { return nil } }
 }
 
-/// Chaînes en direct d'une source.
+/// Chaînes en direct d'une source, indexées une fois pour toutes : l'affichage ne parcourt jamais des milliers de chaînes.
 struct LiveCatalog: Sendable {
-    var categories: [Category] = []
-    var channels: [LiveChannel] = []
+    let categories: [Category]
+    let channels: [LiveChannel]
+    private let position: [String: Int]
+    private let byCategory: [String: [Int]]
+    private let names: [String: String]
 
-    /// Chaînes par catégorie, dans l'ordre du fournisseur.
-    func channels(in categoryId: String) -> [LiveChannel] { channels.filter { $0.categoryId == categoryId } }
+    init(categories: [Category] = [], channels: [LiveChannel] = []) {
+        self.categories = categories
+        self.channels = channels
+        position = Dictionary(channels.enumerated().map { ($1.id, $0) }, uniquingKeysWith: { first, _ in first })
+        byCategory = Dictionary(grouping: channels.indices) { channels[$0].categoryId }
+        names = Dictionary(categories.map { ($0.id, $0.name) }, uniquingKeysWith: { first, _ in first })
+    }
 
-    func category(_ id: String) -> Category? { categories.first { $0.id == id } }
+    /// Chaînes d'une catégorie, dans l'ordre du fournisseur.
+    func channels(in categoryId: String) -> [LiveChannel] { (byCategory[categoryId] ?? []).map { channels[$0] } }
+    func channel(_ id: String) -> LiveChannel? { position[id].map { channels[$0] } }
+    func categoryName(_ id: String) -> String? { names[id] }
+
+    /// Sans ce qui est masqué (à faire hors de l'interface).
+    func filtered(_ f: ContentFilter) -> LiveCatalog {
+        guard !categories.allSatisfy(f.shows) || !channels.allSatisfy(f.shows) else { return self }
+        return LiveCatalog(categories: categories.filter(f.shows), channels: channels.filter(f.shows))
+    }
 }
 
 /// Ce que le lecteur doit lire.
@@ -210,14 +227,14 @@ actor Repository {
     /// Format du direct (« ts » ou « m3u8 ») d'après le compte.
     var liveExtension: String { account?.liveExtension ?? "ts" }
 
-    /// Source retirée de l'appareil : ses listes sont effacées.
-    func close() {
+    /// Source quittée : plus aucune mise à jour. `erase` : ses listes sont aussi effacées de l'appareil.
+    func close(erase: Bool = true) {
         closed = true
         for t in updates.values { t.cancel() }
         updates = [:]
         notice = nil
         slots = [:]; liveMemo = nil; epg = [:]; xmltv = nil
-        cache.clear()
+        if erase { cache.clear() }
     }
 
     /// Mémoire réclamée par le système : films et séries seront relus sur l'appareil à leur prochaine ouverture.
@@ -335,7 +352,10 @@ actor Repository {
     private static let playlistReader: Reader<M3UCatalog> = { data in
         // Playlist telle que reçue (gzip compris) → chaînes, films et séries
         let body = Gzip.isGzip(data) ? (Gzip.decompress(data) ?? Data()) : data
-        let catalog = M3U.catalog(from: String(decoding: body, as: UTF8.self))
+        var catalog = M3U.catalog(from: String(decoding: body, as: UTF8.self))
+        catalog.live = catalog.live.marked(adult: catalog.liveCategories.adultIds)
+        catalog.movies = catalog.movies.marked(adult: catalog.vodCategories.adultIds)
+        catalog.series = catalog.series.marked(adult: catalog.seriesCategories.adultIds)
         return Answer(value: catalog, quality: catalog.isEmpty ? .unusable : .full)
     }
 
@@ -532,7 +552,7 @@ actor Repository {
         if channels.contains(where: { !known.contains($0.categoryId) }) {
             cats.append(Category(id: "", rawName: T("Autres", "Other")))
         }
-        let live = LiveCatalog(categories: cats, channels: channels)
+        let live = LiveCatalog(categories: cats, channels: channels.marked(adult: cats.adultIds))
         liveMemo = (versions.0, versions.1, live)
         return live
     }
@@ -546,13 +566,13 @@ actor Repository {
 
     func movies(category: String, force: Bool = false) async throws -> [Movie] {
         guard source.xtream != nil else { return try await loadPlaylist(force: force).value.movies.filter { $0.categoryId == category } }
-        return try await load(.movies(category), force: force, Repository.moviesReader).value
+        return await marked(.movies(category), try await load(.movies(category), force: force, Repository.moviesReader).value, .movieCategories)
     }
 
     /// Tous les films (recherche, nouveautés). Une seule requête, mise en cache.
     func allMovies(force: Bool = false) async throws -> [Movie] {
         guard source.xtream != nil else { return try await loadPlaylist(force: force).value.movies }
-        return try await load(.movies(nil), force: force, Repository.moviesReader).value
+        return await marked(.movies(nil), try await load(.movies(nil), force: force, Repository.moviesReader).value, .movieCategories)
     }
 
     func movieInfo(_ movie: Movie) async throws -> MovieInfo? {
@@ -582,12 +602,21 @@ actor Repository {
 
     func series(category: String, force: Bool = false) async throws -> [Series] {
         guard source.xtream != nil else { return try await loadPlaylist(force: force).value.series.filter { $0.categoryId == category } }
-        return try await load(.series(category), force: force, Repository.seriesReader).value
+        return await marked(.series(category), try await load(.series(category), force: force, Repository.seriesReader).value, .seriesCategories)
     }
 
     func allSeries(force: Bool = false) async throws -> [Series] {
         guard source.xtream != nil else { return try await loadPlaylist(force: force).value.series }
-        return try await load(.series(nil), force: force, Repository.seriesReader).value
+        return await marked(.series(nil), try await load(.series(nil), force: force, Repository.seriesReader).value, .seriesCategories)
+    }
+
+    /// Contenus des catégories pour adultes marqués comme tels ; la liste marquée remplace celle en mémoire (pas de double).
+    private func marked<T: Categorized & Sendable>(_ key: List, _ list: [T], _ categories: List) async -> [T] {
+        let version = slots[key]?.version
+        guard let known = try? await load(categories, force: false, Repository.categoriesReader).value else { return list }
+        let out = list.marked(adult: known.adultIds)
+        if slots[key]?.version == version { slots[key]?.value = out }
+        return out
     }
 
     /// Fiche d'une série. Une fiche sans épisode n'est jamais gardée ; `force` : « Réessayer ».

@@ -18,7 +18,9 @@ final class ImageLoader: @unchecked Sendable {
     init() {
         memory.totalCostLimit = 120 * 1024 * 1024
         let cfg = URLSessionConfiguration.default
-        cfg.urlCache = URLCache(memoryCapacity: 16 * 1024 * 1024, diskCapacity: 400 * 1024 * 1024)
+        // Son propre dossier : seules des images y entrent
+        let folder = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask).first?.appendingPathComponent("FluxTV-images", isDirectory: true)
+        cfg.urlCache = URLCache(memoryCapacity: 16 * 1024 * 1024, diskCapacity: 400 * 1024 * 1024, directory: folder)
         cfg.requestCachePolicy = .returnCacheDataElseLoad
         cfg.timeoutIntervalForRequest = 20
         cfg.httpMaximumConnectionsPerHost = 6

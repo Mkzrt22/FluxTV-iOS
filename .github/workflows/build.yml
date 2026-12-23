@@ -25,7 +25,8 @@ jobs:
         continue-on-error: true
         run: mkdir -p build && cd Core && swift test > ../build/core-tests.log 2>&1
       - name: Publication
-        if: always()
+        # Lancé sur une branche de travail : rien n'est publié
+        if: always() && github.ref_name == 'main'
         env:
           GH_TOKEN: ${{ github.token }}
         run: .github/publier.sh "${{ steps.ipa.outcome }}" "${{ steps.core.outcome }}"

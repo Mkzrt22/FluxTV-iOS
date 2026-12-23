@@ -133,6 +133,10 @@ log "Plantages enregistrés : $(find "$OUT/plantages" -type f | wc -l | tr -d ' 
 rm -f "$OUT/.debut"
 gzip -f "$OUT"/*.log 2>/dev/null
 
+case "${GITHUB_REF_NAME:-}" in
+  main|simulateur) ;;
+  *) echo "Branche de travail : captures jointes à l'exécution"; exit 0 ;;
+esac
 (
   cd "$OUT"
   git init -q -b ci-simulateurs

@@ -163,6 +163,10 @@ final class LectureTests: XCTestCase {
         XCTAssertEqual(f.take(), [.reopen(at: nil, otherFormat: true)])
         f.play(3)
         XCTAssertTrue(f.s.needsOtherFormat, "l'autre format servira pour les chaînes suivantes")
+        f.play(40)
+        f.signal(.failed)
+        f.wait(1)
+        XCTAssertEqual(f.take(), [.reopen(at: nil, otherFormat: true)], "rouverte d'abord dans le format qui marche")
         // Chaîne morte dans les deux formats : message au bout de trois ouvertures
         var g = Film(live: true)
         g.signal(.failed); g.wait(1); g.signal(.failed); g.wait(2); g.signal(.failed)

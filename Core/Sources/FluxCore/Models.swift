@@ -102,8 +102,8 @@ struct LiveChannel: Identifiable, Hashable, Sendable {
     /// Playlist M3U : adresse complète.
     let url: String?
     let userAgent: String?
-    /// Contenu pour adultes d'après le fournisseur (« is_adult ») ; la catégorie compte aussi, à part.
-    let isAdult: Bool
+    /// Contenu pour adultes : d'après le fournisseur (« is_adult ») ou sa catégorie (`marked`).
+    var isAdult: Bool
 
     init(id: String, streamId: String?, rawName: String, logo: String?, categoryId: String,
          tvgId: String?, num: Int, archiveDays: Int = 0, url: String? = nil, userAgent: String? = nil, isAdult: Bool = false) {
@@ -145,7 +145,7 @@ struct Movie: Identifiable, Hashable, Sendable {
     let url: String?
     /// Playlist M3U : agent utilisateur demandé pour ce film.
     let userAgent: String?
-    let isAdult: Bool
+    var isAdult: Bool
 
     init(id: String, streamId: String?, rawName: String, poster: String?, rating: Double?, added: Date?,
          ext: String, categoryId: String, year: Int? = nil, url: String? = nil, userAgent: String? = nil, isAdult: Bool = false) {
@@ -187,7 +187,7 @@ struct Series: Identifiable, Hashable, Sendable {
     let lastModified: Date?
     /// Playlist M3U : épisodes déjà connus (regroupés d'après leur nom « S01 E02 »).
     let episodes: [Episode]?
-    let isAdult: Bool
+    var isAdult: Bool
 
     /// `id` : identifiant déjà connu (série reconstruite depuis un favori), sinon déduit de la source.
     init(seriesId: String, rawName: String, cover: String?, plot: String?, genre: String?, rating: Double?,
@@ -333,6 +333,43 @@ struct Programme: Hashable, Sendable {
         }
         return (nil, list[i])
     }
+}
+
+// ───────────────────────────── Contenus masqués ─────────────────────────────
+
+/// Contenu rangé dans une catégorie du fournisseur.
+protocol Categorized {
+    var categoryId: String { get }
+    var isAdult: Bool { get set }
+}
+
+extension LiveChannel: Categorized {}
+extension Movie: Categorized {}
+extension Series: Categorized {}
+
+extension Array where Element: Categorized {
+    /// Marque « adulte » le contenu des catégories pour adultes, que le fournisseur l'ait signalé ou non.
+    func marked(adult ids: Set<String>) -> [Element] {
+        guard !ids.isEmpty, contains(where: { !$0.isAdult && ids.contains($0.categoryId) }) else { return self }
+        return map { e in
+            var e = e
+            if ids.contains(e.categoryId) { e.isAdult = true }
+            return e
+        }
+    }
+}
+
+extension Array where Element == Category {
+    var adultIds: Set<String> { Set(filter(\.isAdult).map(\.id)) }
+}
+
+/// Ce qui ne doit apparaître nulle part (listes, recherche, favoris, reprises…) : contenus pour adultes, si demandé.
+struct ContentFilter: Equatable, Sendable {
+    var hideAdult = false
+
+    func shows(_ c: Category) -> Bool { !(hideAdult && c.isAdult) }
+    func shows(_ item: some Categorized) -> Bool { !(hideAdult && item.isAdult) }
+    func shows(_ ref: ContentRef) -> Bool { !(hideAdult && ref.adult == true) }
 }
 
 // ───────────────────────────── Identifiants ─────────────────────────────

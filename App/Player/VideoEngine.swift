@@ -27,24 +27,31 @@ enum AspectMode: String, CaseIterable {
     }
 }
 
+/// Position et durée, en secondes (durée 0 = direct). À part : elles changent plusieurs fois par seconde, et seule la barre
+/// d'avancement est à redessiner.
+final class PlaybackClock: ObservableObject {
+    @Published var time: Double = 0
+    @Published var duration: Double = 0
+}
+
 /**
  Moteur de lecture : VLC (VLCKit). Il lit tout ce que les fournisseurs envoient — flux
  MPEG-TS du direct, HLS, films MKV / AVI, son AC3, E-AC3 et DTS — là où le lecteur d'Apple
- refuse la moitié des formats.
+ refuse la moitié des formats. Il ne décide de rien : ce qu'il annonce part à la séance de lecture (`PlayerSession`).
  */
 final class VideoEngine: NSObject, ObservableObject, VLCMediaPlayerDelegate {
-    enum Status: Equatable { case idle, opening, buffering, playing, paused, ended, failed }
-
-    @Published private(set) var status: Status = .idle
-    /// Position et durée, en secondes (durée 0 = direct).
-    @Published private(set) var time: Double = 0
-    @Published private(set) var duration: Double = 0
     @Published private(set) var audioTracks: [MediaTrack] = []
     @Published private(set) var subtitleTracks: [MediaTrack] = []
     @Published private(set) var currentAudio: Int32 = -1
     @Published private(set) var currentSubtitle: Int32 = -1
     @Published private(set) var aspect: AspectMode = .fit
-    @Published private(set) var hasVideo = false
+
+    let clock = PlaybackClock()
+
+    /// Lecture, pause, fin, erreur (sur le fil principal).
+    var onSignal: ((PlaybackSupervisor.Signal) -> Void)?
+    /// Position et durée, tant que l'image avance (sur le fil principal).
+    var onTime: ((Double, Double) -> Void)?
 
     let view: UIView = {
         let v = UIView()
@@ -87,44 +94,40 @@ final class VideoEngine: NSObject, ObservableObject, VLCMediaPlayerDelegate {
         }
         if let start = item.startAt, start > 5 { media.addOption(":start-time=\(Int(start))") }
         onMain {
-            self.status = .opening
-            self.time = item.startAt ?? 0
-            self.duration = 0
-            self.audioTracks = []
-            self.subtitleTracks = []
-            self.hasVideo = false
+            self.clock.time = item.startAt ?? 0
+            self.clock.duration = 0
+            if !self.audioTracks.isEmpty { self.audioTracks = [] }
+            if !self.subtitleTracks.isEmpty { self.subtitleTracks = [] }
         }
+        lastTimeUpdate = Date()          // une dernière position du flux précédent peut encore arriver : ignorée
         player.media = media
         player.play()
         applyAspect()
     }
 
-    func stop() {
-        player.stop()
-        onMain { self.status = .idle }
-    }
+    func stop() { player.stop() }
 
     // ───────────────────────────── Commandes ─────────────────────────────
 
-    var isPlaying: Bool { player.isPlaying }
+    func play() { player.play() }
 
-    func togglePause() {
-        if player.isPlaying { player.pause() } else { player.play() }
+    /// False si ce flux ne sait pas se mettre en pause (VLC l'arrêterait).
+    @discardableResult
+    func pause() -> Bool {
+        guard player.canPause else { return false }
+        player.pause()
+        return true
     }
 
-    func play() { player.play() }
-    func pause() { if player.canPause { player.pause() } }
+    /// Une image est affichée.
+    var hasPicture: Bool { player.hasVideoOut }
 
-    var isSeekable: Bool { player.isSeekable && duration > 0 }
+    var isSeekable: Bool { player.isSeekable && clock.duration > 0 }
 
     func seek(to seconds: Double) {
-        guard isSeekable else { return }
-        let target = max(0, min(seconds, duration - 1))
-        player.time = VLCTime(int: Int32(target * 1000))
-        onMain { self.time = target }
+        player.time = VLCTime(int: Int32(seconds * 1000))
+        onMain { self.clock.time = seconds }
     }
-
-    func jump(by seconds: Double) { seek(to: time + seconds) }
 
     func selectAudio(_ id: Int32) {
         player.currentAudioTrackIndex = id
@@ -171,40 +174,30 @@ final class VideoEngine: NSObject, ObservableObject, VLCMediaPlayerDelegate {
     // ───────────────────────────── Événements VLC ─────────────────────────────
 
     func mediaPlayerStateChanged(_ aNotification: Notification) {
-        let state = player.state
-        let newStatus: Status?
-        switch state {
-        case .opening: newStatus = .opening
-        case .buffering: newStatus = player.isPlaying ? .playing : .buffering
-        case .playing: newStatus = .playing
-        case .paused: newStatus = .paused
-        case .ended: newStatus = .ended
-        case .error: newStatus = .failed
-        case .stopped: newStatus = status == .ended || status == .failed ? nil : .idle
-        case .esAdded: newStatus = nil
-        @unknown default: newStatus = nil
+        let signal: PlaybackSupervisor.Signal?
+        switch player.state {
+        case .playing: signal = .playing
+        case .paused: signal = .paused
+        case .ended: signal = .ended
+        case .error: signal = .failed
+        default: signal = nil
         }
         refreshTracks()
-        onMain {
-            if let s = newStatus, s != self.status { self.status = s }
-        }
+        if let signal { onMain { self.onSignal?(signal) } }
     }
 
     func mediaPlayerTimeChanged(_ aNotification: Notification) {
-        // Limité à 4 mises à jour par seconde (l'affichage n'a pas besoin de plus)
+        // Limité à 4 ou 5 mises à jour par seconde (l'affichage n'a pas besoin de plus)
         let now = Date()
-        guard now.timeIntervalSince(lastTimeUpdate) > 0.25 else { return }
+        guard now.timeIntervalSince(lastTimeUpdate) > 0.2 else { return }
         lastTimeUpdate = now
-        let t = Double(player.time.intValue) / 1000
+        let t = max(0, Double(player.time.intValue) / 1000)
         let lengthMs = player.media?.length.intValue ?? 0
         let d = lengthMs > 0 ? Double(lengthMs) / 1000 : 0
-        let video = player.hasVideoOut
         onMain {
-            self.time = max(0, t)
-            if abs(self.duration - d) > 0.5 { self.duration = d }
-            if self.status == .opening || self.status == .buffering { self.status = .playing }
-            if video != self.hasVideo { self.hasVideo = video }
+            if abs(self.clock.duration - d) > 0.5 { self.clock.duration = d }
             if self.audioTracks.isEmpty { self.refreshTracks() }
+            self.onTime?(t, d)
         }
     }
 

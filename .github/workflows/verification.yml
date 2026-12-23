@@ -1,0 +1,32 @@
+# Branches de travail : compile les deux apps et lance les tests du cœur sur un Mac de GitHub, sans rien publier
+# (ni la branche « ci », ni la « Version de test »). Résultat : dans le journal de l'exécution.
+name: Vérification
+on:
+  push:
+    branches: [ios-mise-a-niveau]
+permissions:
+  contents: read
+concurrency:
+  group: verification-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  compilation:
+    name: Compilation ${{ matrix.nom }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { nom: iPhone, schema: FluxTV, plateforme: iOS Simulator }
+          - { nom: Apple TV, schema: FluxTV TV, plateforme: tvOS Simulator }
+    runs-on: macos-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - run: .github/verifier.sh "${{ matrix.schema }}" "${{ matrix.plateforme }}"
+  coeur:
+    name: Tests du cœur
+    runs-on: macos-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - run: cd Core && swift test

@@ -14,163 +14,123 @@ enum CatalogSort: String, CaseIterable {
     }
 }
 
-/// Films : catégories en pastilles, grille d'affiches.
-struct MoviesView: View {
-    @EnvironmentObject private var app: AppModel
-    @Environment(\.horizontalSizeClass) private var sizeClass
-    @State private var categories: [Category] = []
-    @State private var selection: String?
-    @State private var movies: [Movie] = []
-    @State private var loading = false
-    @State private var error: String?
-    @State private var sort: CatalogSort = .provider
+/// Affiche d'un catalogue : film ou série.
+enum Poster: Identifiable, Hashable, Sendable {
+    case movie(Movie), series(Series)
 
-    private static let favoritesId = "__fav"
-
-    private var chips: [CategoryChips.Chip] {
-        var out: [CategoryChips.Chip] = []
-        if !app.library.data.favorites(of: .movie).isEmpty { out.append(CategoryChips.Chip(id: Self.favoritesId, title: T("Favoris", "Favorites"), icon: "star.fill")) }
-        out += app.visible(categories).map { CategoryChips.Chip(id: $0.id, title: $0.name) }
-        return out
+    var id: String {
+        switch self { case .movie(let m): return m.id; case .series(let s): return s.id }
+    }
+    var name: String {
+        switch self { case .movie(let m): return m.name; case .series(let s): return s.name }
+    }
+    /// Date d'ajout chez le fournisseur.
+    var added: Date {
+        switch self { case .movie(let m): return m.added ?? .distantPast; case .series(let s): return s.lastModified ?? .distantPast }
+    }
+    var rating: Double {
+        switch self { case .movie(let m): return m.rating ?? 0; case .series(let s): return s.rating ?? 0 }
     }
 
-    private var shown: [Movie] {
-        let list = selection == Self.favoritesId ? app.library.data.favorites(of: .movie).map(Movie.init(ref:)) : movies
+    static func sorted(_ list: [Poster], by sort: CatalogSort) -> [Poster] {
         switch sort {
         case .provider: return list
-        case .recent: return list.sorted { ($0.added ?? .distantPast) > ($1.added ?? .distantPast) }
+        case .recent: return list.sorted { $0.added > $1.added }
         case .title: return list.sorted { TextTools.frenchLess($0.name, $1.name) }
-        case .rating: return list.sorted { ($0.rating ?? 0) > ($1.rating ?? 0) }
-        }
-    }
-
-    var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: Theme.s(12)) {
-                if !chips.isEmpty { CategoryChips(chips: chips, selection: $selection) }
-                HStack {
-                    Text(chips.first { $0.id == selection }?.title ?? T("Films", "Movies")).font(Theme.title(20)).foregroundStyle(Theme.text)
-                    Spacer()
-                    SortMenu(sort: $sort)
-                }
-                .padding(.horizontal, Theme.pagePadding)
-
-                if loading && movies.isEmpty {
-                    LoadingView(text: T("Chargement des films…", "Loading movies…")).frame(height: Theme.s(260))
-                } else if let error, movies.isEmpty {
-                    StateMessage(systemImage: "wifi.exclamationmark", title: T("Impossible de charger les films", "Couldn't load movies"), message: error,
-                                 actionTitle: T("Réessayer", "Retry")) { Task { await load(force: true) } }
-                } else if shown.isEmpty && !loading {
-                    StateMessage(systemImage: "film", title: categories.isEmpty ? T("Aucun film", "No movies") : T("Catégorie vide", "Empty category"),
-                                 message: categories.isEmpty ? T("Ta source ne propose pas de films.", "Your source has no movies.") : nil)
-                        .frame(height: Theme.s(300))
-                } else {
-                    PosterGrid(items: shown, minWidth: PosterLayout.minWidth(sizeClass)) { m in
-                        NavigationLink(value: m) {
-                            PosterCard(title: m.name, image: m.poster, subtitle: m.yearText, rating: m.rating,
-                                       badges: m.badges, progress: app.library.resume(m.id)?.fraction,
-                                       watched: app.library.isWatched(m.id), width: PosterLayout.cardWidth(sizeClass))
-                        }
-                        .buttonStyle(FluxButtonStyle())
-                    }
-                }
-            }
-            .padding(.vertical, Theme.s(10))
-        }
-        .fluxScreen()
-        .detailDestinations()
-        .navigationTitle(T("Films", "Movies"))
-        #if os(iOS)
-        .navigationBarTitleDisplayMode(.inline)
-        #endif
-        .task(id: app.source) { await loadCategories() }
-        .onChange(of: selection) { _, _ in Task { await load() } }
-    }
-
-    private func loadCategories() async {
-        guard let repo = app.repo else { return }
-        do {
-            categories = try await repo.vodCategories()
-            error = nil
-            if selection == nil || !chips.contains(where: { $0.id == selection }) {
-                selection = chips.first { $0.id != Self.favoritesId }?.id ?? chips.first?.id
-            }
-            await load()
-        } catch {
-            self.error = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
-        }
-    }
-
-    private func load(force: Bool = false) async {
-        guard let repo = app.repo, let cat = selection, cat != Self.favoritesId else { return }
-        loading = true
-        defer { loading = false }
-        do {
-            let list = try await repo.movies(category: cat, force: force)
-            if selection == cat { movies = list; error = nil }
-        } catch {
-            if selection == cat { movies = []; self.error = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription }
+        case .rating: return list.sorted { $0.rating > $1.rating }
         }
     }
 }
 
-/// Séries : catégories en pastilles, grille d'affiches.
+/// Carte d'un film ou d'une série, qui ouvre sa fiche.
+struct PosterLink: View {
+    @EnvironmentObject private var app: AppModel
+    let poster: Poster
+    var width: CGFloat = 116
+
+    var body: some View {
+        switch poster {
+        case .movie(let m):
+            NavigationLink(value: m) {
+                PosterCard(title: m.name, image: m.poster, subtitle: m.yearText, rating: m.rating,
+                           badges: m.badges, progress: app.library.resume(m.id)?.fraction,
+                           watched: app.library.isWatched(m.id), width: width)
+            }
+            .buttonStyle(FluxButtonStyle())
+        case .series(let s):
+            NavigationLink(value: s) {
+                PosterCard(title: s.name, image: s.cover, subtitle: s.yearText, rating: s.rating, width: width)
+            }
+            .buttonStyle(FluxButtonStyle())
+        }
+    }
+}
+
+struct MoviesView: View {
+    var body: some View { CatalogView(kind: .movie) }
+}
+
 struct SeriesListView: View {
+    var body: some View { CatalogView(kind: .series) }
+}
+
+/// Films ou séries : catégories en pastilles, grille d'affiches.
+struct CatalogView: View {
+    let kind: ContentKind
+
     @EnvironmentObject private var app: AppModel
     @Environment(\.horizontalSizeClass) private var sizeClass
     @State private var categories: [Category] = []
     @State private var selection: String?
-    @State private var series: [Series] = []
+    /// Contenu de la catégorie, tel que le fournisseur le donne.
+    @State private var items: [Poster] = []
+    /// Le même, masqué et trié : calculé une fois, pas à chaque redessin (des milliers d'affiches).
+    @State private var shown: [Poster] = []
     @State private var loading = false
     @State private var error: String?
     @State private var sort: CatalogSort = .provider
 
     private static let favoritesId = "__fav"
 
+    private var isMovies: Bool { kind == .movie }
+    private var title: String { isMovies ? T("Films", "Movies") : T("Séries", "Series") }
+    private var favorites: [Poster] {
+        app.favorites(kind).map { isMovies ? .movie(Movie(ref: $0)) : .series(Series(ref: $0)) }
+    }
+
     private var chips: [CategoryChips.Chip] {
         var out: [CategoryChips.Chip] = []
-        if !app.library.data.favorites(of: .series).isEmpty { out.append(CategoryChips.Chip(id: Self.favoritesId, title: T("Favoris", "Favorites"), icon: "star.fill")) }
-        out += app.visible(categories).map { CategoryChips.Chip(id: $0.id, title: $0.name) }
+        if !app.favorites(kind).isEmpty { out.append(CategoryChips.Chip(id: Self.favoritesId, title: T("Favoris", "Favorites"), icon: "star.fill")) }
+        out += categories.map { CategoryChips.Chip(id: $0.id, title: $0.name) }
         return out
     }
 
-    private var shown: [Series] {
-        let list = selection == Self.favoritesId ? app.library.data.favorites(of: .series).map(Series.init(ref:)) : series
-        switch sort {
-        case .provider: return list
-        case .recent: return list.sorted { ($0.lastModified ?? .distantPast) > ($1.lastModified ?? .distantPast) }
-        case .title: return list.sorted { TextTools.frenchLess($0.name, $1.name) }
-        case .rating: return list.sorted { ($0.rating ?? 0) > ($1.rating ?? 0) }
-        }
-    }
-
     var body: some View {
+        let chips = self.chips
+        // Les favoris suivent la bibliothèque en direct
+        let list = selection == Self.favoritesId ? Poster.sorted(favorites, by: sort) : shown
         ScrollView {
             VStack(alignment: .leading, spacing: Theme.s(12)) {
                 if !chips.isEmpty { CategoryChips(chips: chips, selection: $selection) }
                 HStack {
-                    Text(chips.first { $0.id == selection }?.title ?? T("Séries", "Series")).font(Theme.title(20)).foregroundStyle(Theme.text)
+                    Text(chips.first { $0.id == selection }?.title ?? title).font(Theme.title(20)).foregroundStyle(Theme.text)
                     Spacer()
                     SortMenu(sort: $sort)
                 }
                 .padding(.horizontal, Theme.pagePadding)
 
-                if loading && series.isEmpty {
-                    LoadingView(text: T("Chargement des séries…", "Loading series…")).frame(height: Theme.s(260))
-                } else if let error, series.isEmpty {
-                    StateMessage(systemImage: "wifi.exclamationmark", title: T("Impossible de charger les séries", "Couldn't load series"), message: error,
-                                 actionTitle: T("Réessayer", "Retry")) { Task { await load(force: true) } }
-                } else if shown.isEmpty && !loading {
-                    StateMessage(systemImage: "rectangle.stack", title: categories.isEmpty ? T("Aucune série", "No series") : T("Catégorie vide", "Empty category"),
-                                 message: categories.isEmpty ? T("Ta source ne propose pas de séries.", "Your source has no series.") : nil)
-                        .frame(height: Theme.s(300))
+                if loading && list.isEmpty {
+                    LoadingView(text: isMovies ? T("Chargement des films…", "Loading movies…") : T("Chargement des séries…", "Loading series…"))
+                        .frame(height: Theme.s(260))
+                } else if let error, list.isEmpty {
+                    StateMessage(systemImage: "wifi.exclamationmark",
+                                 title: isMovies ? T("Impossible de charger les films", "Couldn't load movies") : T("Impossible de charger les séries", "Couldn't load series"),
+                                 message: error, actionTitle: T("Réessayer", "Retry")) { Task { await retry() } }
+                } else if list.isEmpty {
+                    emptyMessage.frame(height: Theme.s(300))
                 } else {
-                    PosterGrid(items: shown, minWidth: PosterLayout.minWidth(sizeClass)) { s in
-                        NavigationLink(value: s) {
-                            PosterCard(title: s.name, image: s.cover, subtitle: s.yearText, rating: s.rating,
-                                       width: PosterLayout.cardWidth(sizeClass))
-                        }
-                        .buttonStyle(FluxButtonStyle())
+                    PosterGrid(items: list, minWidth: PosterLayout.minWidth(sizeClass)) { p in
+                        PosterLink(poster: p, width: PosterLayout.cardWidth(sizeClass))
                     }
                 }
             }
@@ -178,38 +138,81 @@ struct SeriesListView: View {
         }
         .fluxScreen()
         .detailDestinations()
-        .navigationTitle(T("Séries", "Series"))
+        .navigationTitle(title)
         #if os(iOS)
         .navigationBarTitleDisplayMode(.inline)
         #endif
-        .task(id: app.source) { await loadCategories() }
+        .task(id: app.listsKey) { await loadCategories() }
         .onChange(of: selection) { _, _ in Task { await load() } }
+        .onChange(of: sort) { _, _ in Task { await arrange() } }
     }
 
-    private func loadCategories() async {
+    private var emptyMessage: some View {
+        let icon = isMovies ? "film" : "rectangle.stack"
+        return categories.isEmpty
+            ? StateMessage(systemImage: icon, title: isMovies ? T("Aucun film", "No movies") : T("Aucune série", "No series"),
+                           message: isMovies ? T("Ta source ne propose pas de films.", "Your source has no movies.")
+                                             : T("Ta source ne propose pas de séries.", "Your source has no series."))
+            : StateMessage(systemImage: icon, title: T("Catégorie vide", "Empty category"))
+    }
+
+    /// Catégories, puis contenu de celle qui est choisie. Refait en silence quand les listes ont été mises à jour.
+    private func loadCategories(force: Bool = false) async {
         guard let repo = app.repo else { return }
+        loading = true
         do {
-            categories = try await repo.seriesCategories()
+            let all = try await isMovies ? repo.vodCategories(force: force) : repo.seriesCategories(force: force)
+            if Task.isCancelled { return }
+            categories = all.filter(app.filter.shows)
             error = nil
-            if selection == nil || !chips.contains(where: { $0.id == selection }) {
-                selection = chips.first { $0.id != Self.favoritesId }?.id ?? chips.first?.id
-            }
-            await load()
         } catch {
-            self.error = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
+            loading = false
+            self.error = FluxError.message(error)
+            return
+        }
+        let ids = Set(chips.map(\.id))
+        if let s = selection, ids.contains(s) {
+            await load(force: force)
+        } else {
+            // Le changement de sélection charge la catégorie
+            selection = categories.first?.id ?? chips.first?.id
+            if selection == nil { items = []; shown = []; loading = false }
         }
     }
 
     private func load(force: Bool = false) async {
-        guard let repo = app.repo, let cat = selection, cat != Self.favoritesId else { return }
+        guard let repo = app.repo, let cat = selection, cat != Self.favoritesId else { loading = false; return }
         loading = true
-        defer { loading = false }
         do {
-            let list = try await repo.series(category: cat, force: force)
-            if selection == cat { series = list; error = nil }
+            let list: [Poster]
+            if isMovies {
+                list = try await repo.movies(category: cat, force: force).filter(app.filter.shows).map(Poster.movie)
+            } else {
+                list = try await repo.series(category: cat, force: force).filter(app.filter.shows).map(Poster.series)
+            }
+            guard selection == cat, repo === app.repo else { return }
+            items = list
+            error = nil
+            await arrange()
         } catch {
-            if selection == cat { series = []; self.error = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription }
+            guard selection == cat, repo === app.repo else { return }
+            items = []
+            shown = []
+            self.error = FluxError.message(error)
         }
+        loading = false
+    }
+
+    /// Tri, hors de l'interface.
+    private func arrange() async {
+        let (list, by) = (items, sort)
+        let sorted = by == .provider ? list : await Task.detached(priority: .userInitiated) { Poster.sorted(list, by: by) }.value
+        if by == sort { shown = sorted }
+    }
+
+    /// « Réessayer » : les catégories aussi, si elles manquent.
+    private func retry() async {
+        if categories.isEmpty { await loadCategories(force: true) } else { await load(force: true) }
     }
 }
 

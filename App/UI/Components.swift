@@ -106,11 +106,12 @@ struct WideCard: View {
 /// Ligne de chaîne : numéro, logo, nom, programme en cours avec avancement.
 struct ChannelRow: View {
     @EnvironmentObject private var app: AppModel
+    @EnvironmentObject private var guide: GuideStore
     let channel: LiveChannel
     var playing = false
 
     var body: some View {
-        let nn = app.nowNext(channel)
+        let nn = guide.nowNext(channel)
         HStack(spacing: Theme.s(12)) {
             Text(channel.num > 0 ? String(format: "%03d", channel.num) : "")
                 .font(Theme.mono(12)).foregroundStyle(Theme.textFaint)
@@ -145,7 +146,7 @@ struct ChannelRow: View {
         .background(RoundedRectangle(cornerRadius: Theme.s(14), style: .continuous).fill(playing ? Theme.accent.opacity(0.2) : Color.white.opacity(0.045)))
         .overlay(RoundedRectangle(cornerRadius: Theme.s(14), style: .continuous).strokeBorder(Theme.stroke, lineWidth: 1))
         .contentShape(Rectangle())
-        .onAppear { app.requestProgrammes(for: channel) }
+        .onAppear { guide.request(for: channel) }
     }
 }
 
@@ -331,16 +332,20 @@ struct FluxField: View {
 
 /// Bandeau d'information temporaire (« Ajouté aux favoris »).
 struct ToastView: View {
-    let text: String
+    let toast: Toast
     var body: some View {
+        let shape = RoundedRectangle(cornerRadius: Theme.s(22), style: .continuous)
         HStack(spacing: Theme.s(10)) {
-            Image(systemName: "checkmark.circle.fill").foregroundStyle(Theme.ok)
-            Text(text).font(Theme.label(14)).foregroundStyle(Theme.text)
+            Image(systemName: toast.isError ? "exclamationmark.circle.fill" : "checkmark.circle.fill")
+                .foregroundStyle(toast.isError ? Theme.error : Theme.ok)
+            Text(toast.text).font(Theme.label(14)).foregroundStyle(Theme.text)
+                .fixedSize(horizontal: false, vertical: true)
         }
         .padding(.horizontal, Theme.s(18))
         .padding(.vertical, Theme.s(12))
-        .background(Capsule().fill(Theme.surface2.opacity(0.97)))
-        .overlay(Capsule().strokeBorder(Theme.stroke, lineWidth: 1))
+        .background(shape.fill(Theme.surface2.opacity(0.97)))
+        .overlay(shape.strokeBorder(Theme.stroke, lineWidth: 1))
+        .padding(.horizontal, Theme.s(16))
         .shadow(color: .black.opacity(0.4), radius: 16, y: 8)
     }
 }

@@ -4,15 +4,13 @@ import SwiftUI
 struct SeriesDetailView: View {
     @EnvironmentObject private var app: AppModel
     let series: Series
-    @State private var resolved: Series?
     @State private var details: SeriesDetails?
     @State private var season: Int?
     @State private var error: String?
 
-    private var current: Series { resolved ?? series }
     private var episodes: [Episode] { details?.allEpisodes ?? [] }
     private var seasonEpisodes: [Episode] { season.flatMap { details?.seasons[$0] } ?? [] }
-    private var cover: String? { details?.cover ?? current.cover }
+    private var cover: String? { details?.cover ?? series.cover }
 
     var body: some View {
         ScrollView {
@@ -20,7 +18,7 @@ struct SeriesDetailView: View {
                 header
                 VStack(alignment: .leading, spacing: Theme.s(18)) {
                     actions
-                    if let plot = details?.plot ?? current.plot {
+                    if let plot = details?.plot ?? series.plot {
                         Text(plot).font(Theme.bodyRegular(15)).foregroundStyle(Theme.text.opacity(0.9))
                             .lineSpacing(Theme.s(3))
                             .lineLimit(6)
@@ -28,7 +26,7 @@ struct SeriesDetailView: View {
                     }
                     if let error {
                         StateMessage(systemImage: "wifi.exclamationmark", title: T("Épisodes indisponibles", "Episodes unavailable"), message: error,
-                                     actionTitle: T("Réessayer", "Retry")) { Task { await load() } }
+                                     actionTitle: T("Réessayer", "Retry")) { Task { await load(force: true) } }
                             .frame(height: Theme.s(260))
                     } else if details == nil {
                         LoadingView(text: T("Chargement des épisodes…", "Loading episodes…")).frame(height: Theme.s(200))
@@ -52,28 +50,28 @@ struct SeriesDetailView: View {
 
     private var header: some View {
         ZStack(alignment: .bottomLeading) {
-            RemoteImage(url: details?.backdrop ?? cover, contentMode: .fill, maxSize: 1200, placeholderTitle: current.name)
+            RemoteImage(url: details?.backdrop ?? cover, contentMode: .fill, maxSize: 1200, placeholderTitle: series.name)
                 .filling(height: Theme.s(280))
                 .overlay(LinearGradient(colors: [.clear, Theme.bg.opacity(0.6), Theme.bg], startPoint: .top, endPoint: .bottom))
             HStack(alignment: .bottom, spacing: Theme.s(18)) {
-                RemoteImage(url: cover, contentMode: .fill, maxSize: 180, placeholderTitle: current.name)
+                RemoteImage(url: cover, contentMode: .fill, maxSize: 180, placeholderTitle: series.name)
                     .frame(width: Theme.s(112), height: Theme.s(168))
                     .clipShape(RoundedRectangle(cornerRadius: Theme.s(12), style: .continuous))
                     .overlay(RoundedRectangle(cornerRadius: Theme.s(12), style: .continuous).strokeBorder(Theme.stroke, lineWidth: 1))
                     .shadow(color: .black.opacity(0.5), radius: 18, y: 10)
                 VStack(alignment: .leading, spacing: Theme.s(8)) {
                     Eyebrow(text: T("Série", "Series"))
-                    Text(current.name).font(Theme.display(28)).foregroundStyle(.white).lineLimit(3)
+                    Text(series.name).font(Theme.display(28)).foregroundStyle(.white).lineLimit(3)
                         .fixedSize(horizontal: false, vertical: true)
                     FlowLayout(spacing: Theme.s(6)) {
-                        if let y = details?.year ?? current.year { Badge(text: String(y)) }
-                        if let g = (details?.genre ?? current.genre)?.split(separator: ",").first {
+                        if let y = details?.year ?? series.year { Badge(text: String(y)) }
+                        if let g = (details?.genre ?? series.genre)?.split(separator: ",").first {
                             Badge(text: String(g).trimmingCharacters(in: .whitespaces))
                         }
                         if let d = details, !d.seasons.isEmpty {
                             Badge(text: Format.count(d.seasons.count, "saison", "saisons", "season", "seasons"))
                         }
-                        if let r = details?.rating ?? current.rating { Badge(text: "★ " + String(format: "%.1f", r), style: .gold) }
+                        if let r = details?.rating ?? series.rating { Badge(text: "★ " + String(format: "%.1f", r), style: .gold) }
                     }
                 }
             }
@@ -92,7 +90,7 @@ struct SeriesDetailView: View {
                     play(next.episode)
                 }
             }
-            let ref = current.ref(group: nil)
+            let ref = series.ref(group: nil)
             let fav = app.library.isFavorite(ref.id)
             RoundIconButton(systemImage: fav ? "star.fill" : "star", tint: fav ? Theme.gold : Theme.text,
                             label: fav ? T("Retirer des favoris", "Remove from favorites") : T("Ajouter aux favoris", "Add to favorites")) {
@@ -146,26 +144,20 @@ struct SeriesDetailView: View {
     }
 
     private func play(_ ep: Episode, fromStart: Bool = false) {
-        app.play(episode: ep, of: current, episodes: episodes, cover: cover, fromStart: fromStart)
+        app.play(episode: ep, of: series, episodes: episodes, cover: cover, fromStart: fromStart)
     }
 
-    private func load() async {
+    private func load(force: Bool = false) async {
         guard let repo = app.repo else { return }
         error = nil
         do {
-            var s = series
-            // Série de playlist (ou de la démo) ouverte depuis un favori : on retrouve ses épisodes
-            if s.episodes == nil, s.id.hasPrefix("m3us:") {
-                if let found = try await repo.allSeries().first(where: { $0.id == s.id }) { s = found }
-            }
-            resolved = s
-            let d = try await repo.seriesDetails(s)
+            let d = try await repo.seriesDetails(series, force: force)
             details = d
             let next = app.library.data.nextEpisode(in: d.allEpisodes)?.episode
             season = next?.season ?? d.seasonNumbers.first
             if d.allEpisodes.isEmpty { error = T("Aucun épisode disponible pour le moment.", "No episodes available yet.") }
         } catch {
-            self.error = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
+            self.error = FluxError.message(error)
         }
     }
 }

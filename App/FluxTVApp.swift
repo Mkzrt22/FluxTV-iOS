@@ -34,11 +34,12 @@ struct FluxTVApp: App {
         WindowGroup {
             RootView()
                 .environmentObject(app)
+                .environmentObject(app.guide)
                 .preferredColorScheme(.dark)
                 .tint(Theme.accentBright)
         }
         .onChange(of: scenePhase) { _, phase in
-            if phase != .active { app.library.flush() }
+            if phase == .active { app.becameActive() } else { app.library.flush() }
         }
     }
 }
@@ -87,15 +88,19 @@ struct RootView: View {
         .animation(.easeInOut(duration: 0.35), value: askLanguage)
         .animation(.easeInOut(duration: 0.35), value: app.phase)
         .overlay(alignment: .top) {
-            if let text = app.toast {
-                ToastView(text: text)
+            if let toast = app.toast {
+                ToastView(toast: toast)
                     .padding(.top, Theme.s(12))
                     .transition(.move(edge: .top).combined(with: .opacity))
             }
         }
         .fullScreenCover(item: $app.player) { request in
-            PlayerView(request: request)
+            PlayerView(request: request, app: app)
                 .environmentObject(app)
+                .environmentObject(app.guide)
+        }
+        .onReceive(NotificationCenter.default.publisher(for: UIApplication.didReceiveMemoryWarningNotification)) { _ in
+            app.releaseMemory()
         }
     }
 }
@@ -150,6 +155,22 @@ struct MainTabs: View {
             #endif
         }
         .onChange(of: tab) { _, t in app.settings.lastTab = t }
+        // Changer de source : celle en place reste jusqu'à ce que la nouvelle fonctionne
+        #if os(tvOS)
+        .fullScreenCover(isPresented: $app.changingSource) { changeSource }
+        #else
+        .sheet(isPresented: $app.changingSource) { changeSource }
+        #endif
+    }
+
+    private var changeSource: some View {
+        ZStack {
+            AppBackground()
+            SetupView(isChange: true)
+        }
+        .environmentObject(app)
+        .preferredColorScheme(.dark)
+        .tint(Theme.accentBright)
     }
 }
 

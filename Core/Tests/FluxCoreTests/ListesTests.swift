@@ -253,6 +253,41 @@ final class ListesTests: XCTestCase {
     }
 
     /// Favori de playlist enregistré avec un jeton périmé : lu avec l'adresse actuelle.
+    /// Contenus pour adultes : signalés par le fournisseur ou rangés dans une catégorie pour adultes, masqués partout.
+    func testContenusPourAdultes() async throws {
+        panel["get_live_categories"] = #"[{"category_id":"1","category_name":"France"},{"category_id":"9","category_name":"XXX | ADULTES"}]"#
+        panel["get_live_streams"] = #"[{"stream_id":1,"name":"TF1","category_id":"1"},{"stream_id":2,"name":"Nuit","category_id":"9"},{"stream_id":3,"name":"Autre","category_id":"1","is_adult":"1"}]"#
+        panel["get_vod_categories"] = #"[{"category_id":"5","category_name":"Action"},{"category_id":"6","category_name":"Adultos"}]"#
+        panel["get_vod_streams"] = #"[{"stream_id":10,"name":"Film A","category_id":"5"},{"stream_id":11,"name":"Film B","category_id":"6"}]"#
+        panel["get_vod_streams/6"] = #"[{"stream_id":11,"name":"Film B","category_id":"6"}]"#
+        panel["get_series_categories"] = "[]"
+        let repo = launch(), hidden = ContentFilter(hideAdult: true)
+        let live = try await repo.live()
+        XCTAssertEqual(live.channels.map(\.isAdult), [false, true, true])
+        XCTAssertEqual(live.filtered(ContentFilter()).channels.count, 3)
+        let shown = live.filtered(hidden)
+        XCTAssertEqual(shown.channels.map(\.name), ["TF1"])
+        XCTAssertEqual(shown.categories.map(\.id), ["1"])
+        XCTAssertNil(shown.channel("live:2"))
+        XCTAssertEqual(shown.channel("live:1")?.name, "TF1")
+        XCTAssertEqual(live.channels(in: "1").map(\.id), ["live:1", "live:3"])
+        XCTAssertEqual(live.categoryName("1"), "France")
+        let all = try await repo.allMovies()
+        XCTAssertEqual(all.map(\.isAdult), [false, true])
+        XCTAssertEqual(all.filter(hidden.shows).map(\.id), ["vod:10"])
+        let one = try await repo.movies(category: "6")
+        XCTAssertEqual(one.first?.ref(group: nil).adult, true, "la marque part avec le favori et la reprise")
+        XCTAssertFalse(hidden.shows(try XCTUnwrap(one.first?.ref(group: nil))))
+
+        // Favoris d'avant la 1.3 : complétés quand on les retrouve dans les listes
+        var lib = LibraryData()
+        lib.toggleFavorite(ContentRef(id: "live:2", kind: .live, name: "Nuit"))
+        lib.toggleFavorite(ContentRef(id: "vod:77", kind: .movie, name: "Inconnu"))
+        lib.complete { r in live.channel(r.id).map { ($0.categoryId, $0.isAdult) } }
+        XCTAssertEqual(lib.favorites.map(\.category), ["9", nil])
+        XCTAssertEqual(lib.favorites.filter(hidden.shows).map(\.id), ["vod:77"])
+    }
+
     func testAdresseActuelleDUnFavori() async throws {
         StubServer.respond { _ in (200, Data("#EXTM3U\n#EXTINF:-1 group-title=\"Films\",Dune\nhttp://cdn.test/dune.mp4?id=5&token=NEUF\n".utf8)) }
         let repo = Repository(source: .playlist(url: "http://cdn.test/l.m3u", epg: nil), http: http, cacheBase: base)

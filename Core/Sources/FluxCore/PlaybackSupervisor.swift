@@ -66,7 +66,7 @@ struct PlaybackSupervisor: Equatable, Sendable {
 
     private var everPlayed = false
     /// Secondes d'image vues depuis le début.
-    private var played: Double = 0
+    private(set) var played: Double = 0
     /// Réouvertures depuis la dernière lecture stable.
     private var attempts = 0
     private var retryAt: Date?
@@ -84,6 +84,7 @@ struct PlaybackSupervisor: Equatable, Sendable {
         target = startAt.flatMap { $0 > 5 ? $0 : nil }
     }
 
+    var isAway: Bool { awaySince != nil }
     var failure: Failure? { if case .stopped(let f) = phase { return f } else { return nil } }
 
     // ───────────────────────────── Nouvelles du moteur ─────────────────────────────
@@ -117,7 +118,7 @@ struct PlaybackSupervisor: Equatable, Sendable {
     mutating func signal(_ s: Signal, now: Date = Date()) -> Action? {
         switch s {
         case .playing: isPaused = false
-        case .paused: isPaused = true
+        case .paused: if awaySince == nil { isPaused = true }      // app derrière une autre : pause du système, pas la sienne
         case .ended: return streamEnded(now)
         case .failed: return streamLost(now)
         }
@@ -242,7 +243,7 @@ struct PlaybackSupervisor: Equatable, Sendable {
         retryAt = nil
         lostWhilePaused = false
         // Certains serveurs n'envoient le direct que dans un format : l'autre est essayé une fois sur deux
-        usesOtherFormat = isLive && attempts > 0 && attempts % 2 == 0
+        usesOtherFormat = isLive && (attempts > 0 && attempts % 2 == 0) != needsOtherFormat
         guard !isLive, position > 5 else { target = nil; return .reopen(at: nil, otherFormat: usesOtherFormat) }
         target = position
         return .reopen(at: position, otherFormat: false)

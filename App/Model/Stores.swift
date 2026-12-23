@@ -11,20 +11,25 @@ enum SourceKeychain {
     private static let service = "bzh.fluxtv.source"
     private static let account = "current"
 
+    /// À côté de la bibliothèque ; sur Apple TV, seul le dossier des caches accepte des fichiers.
     private static var fallbackURL: URL {
-        LibraryFile.defaultURL.deletingLastPathComponent().appendingPathComponent("source.json")
+        #if os(tvOS)
+        let base = (try? FileManager.default.url(for: .cachesDirectory, in: .userDomainMask, appropriateFor: nil, create: true))
+            ?? URL(fileURLWithPath: NSTemporaryDirectory())
+        return base.appendingPathComponent("FluxTV", isDirectory: true).appendingPathComponent("source.json")
+        #else
+        return LibraryFile.directory.appendingPathComponent("source.json")
+        #endif
+    }
+
+    private static var item: [String: Any] {
+        [kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: service, kSecAttrAccount as String: account]
     }
 
     static func load() -> Source? {
-        let query: [String: Any] = [
-            kSecClass as String: kSecClassGenericPassword,
-            kSecAttrService as String: service,
-            kSecAttrAccount as String: account,
-            kSecReturnData as String: true,
-            kSecMatchLimit as String: kSecMatchLimitOne,
-        ]
-        var item: CFTypeRef?
-        if SecItemCopyMatching(query as CFDictionary, &item) == errSecSuccess, let data = item as? Data,
+        let query = item.merging([kSecReturnData as String: true, kSecMatchLimit as String: kSecMatchLimitOne]) { $1 }
+        var found: CFTypeRef?
+        if SecItemCopyMatching(query as CFDictionary, &found) == errSecSuccess, let data = found as? Data,
            let source = try? JSONDecoder().decode(Source.self, from: data) {
             return source
         }
@@ -35,23 +40,24 @@ enum SourceKeychain {
     @discardableResult
     static func save(_ source: Source) -> Bool {
         guard let data = try? JSONEncoder().encode(source) else { return false }
-        delete()
-        let attrs: [String: Any] = [
-            kSecClass as String: kSecClassGenericPassword,
-            kSecAttrService as String: service,
-            kSecAttrAccount as String: account,
-            kSecValueData as String: data,
-            kSecAttrAccessible as String: kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly,
-        ]
-        if SecItemAdd(attrs as CFDictionary, nil) == errSecSuccess { return true }
+        let values: [String: Any] = [kSecValueData as String: data,
+                                     kSecAttrAccessible as String: kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly]
+        var status = SecItemUpdate(item as CFDictionary, values as CFDictionary)
+        if status == errSecItemNotFound { status = SecItemAdd(item.merging(values) { $1 } as CFDictionary, nil) }
+        if status == errSecSuccess {
+            try? FileManager.default.removeItem(at: fallbackURL)
+            return true
+        }
         // Trousseau refusé : fichier chiffré par iOS (sinon le compte serait redemandé à chaque lancement)
         do {
             var url = fallbackURL
             try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
             try data.write(to: url, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
-            var values = URLResourceValues()
-            values.isExcludedFromBackup = true
-            try? url.setResourceValues(values)
+            var resource = URLResourceValues()
+            resource.isExcludedFromBackup = true
+            try? url.setResourceValues(resource)
+            // L'ancien compte ne doit pas passer avant celui du fichier
+            SecItemDelete(item as CFDictionary)
             return true
         } catch {
             return false
@@ -59,12 +65,7 @@ enum SourceKeychain {
     }
 
     static func delete() {
-        let query: [String: Any] = [
-            kSecClass as String: kSecClassGenericPassword,
-            kSecAttrService as String: service,
-            kSecAttrAccount as String: account,
-        ]
-        SecItemDelete(query as CFDictionary)
+        SecItemDelete(item as CFDictionary)
         try? FileManager.default.removeItem(at: fallbackURL)
     }
 }
@@ -87,40 +88,72 @@ enum EmbeddedAccount {
     }
 }
 
-/// Favoris, historique et reprises, enregistrés sur l'appareil.
+/**
+ Favoris, historique et reprises, enregistrés sur l'appareil. Chaque abonnement garde les siens : `data` est la
+ bibliothèque de la source en place, les autres reviennent avec leur source.
+ */
 @MainActor
 final class LibraryStore: ObservableObject {
-    @Published private(set) var data: LibraryData
-    private let file: LibraryFile
-    private var saveTask: Task<Void, Never>?
+    @Published private(set) var data = LibraryData()
+    private var archive: LibraryArchive
+    /// Empreinte de la source en place.
+    private var current: String?
+    private let storage: LibraryStorage
+    /// Une écriture à la fois, dans l'ordre.
+    private let queue = DispatchQueue(label: "bzh.fluxtv.library", qos: .utility)
+    private var pending: DispatchWorkItem?
 
-    init(file: LibraryFile = LibraryFile(url: LibraryFile.defaultURL)) {
-        self.file = file
-        self.data = file.load()
+    init(storage: LibraryStorage? = nil) {
+        #if os(tvOS)
+        let place: LibraryStorage = storage ?? LibraryDefaults(defaults: .standard, copy: .standard)
+        #else
+        let place: LibraryStorage = storage ?? LibraryFile.standard
+        #endif
+        self.storage = place
+        archive = place.load()
+    }
+
+    /// Source mise en place. `old` : celle d'avant ; si c'est le même abonnement à une autre adresse, tout la suit.
+    func open(_ source: Source, replacing old: Source? = nil) {
+        let key = source.fingerprint
+        if let old, old.isSameSubscription(as: source) { archive.move(from: old.fingerprint, to: key) }
+        data = archive.open(key)
+        current = key
+        scheduleSave()
+    }
+
+    /// Source retirée : ses favoris et ses reprises sont gardés pour son retour.
+    func close() {
+        flush()
+        current = nil
+        data = LibraryData()
     }
 
     private func update(_ change: (inout LibraryData) -> Void) {
+        guard let current else { return }
         var d = data
         change(&d)
+        guard d != data else { return }
         data = d
+        archive.update(current, d)
         scheduleSave()
     }
 
     private func scheduleSave() {
-        saveTask?.cancel()
-        let snapshot = data
-        let file = self.file
-        saveTask = Task.detached(priority: .utility) {
-            try? await Task.sleep(nanoseconds: 600_000_000)
-            if Task.isCancelled { return }
-            try? file.save(snapshot)
-        }
+        pending?.cancel()
+        let snapshot = archive, storage = self.storage
+        let work = DispatchWorkItem { try? storage.save(snapshot) }
+        pending = work
+        queue.asyncAfter(deadline: .now() + 0.6, execute: work)
     }
 
     /// Enregistrement immédiat (passage en arrière-plan).
     func flush() {
-        saveTask?.cancel()
-        try? file.save(data)
+        guard let work = pending else { return }
+        work.cancel()
+        pending = nil
+        let snapshot = archive, storage = self.storage
+        queue.sync { try? storage.save(snapshot) }
     }
 
     func isFavorite(_ id: String) -> Bool { data.isFavorite(id) }
@@ -132,10 +165,11 @@ final class LibraryStore: ObservableObject {
         return now
     }
 
-    func moveFavorite(from: Int, to: Int) { update { $0.moveFavorite(from: from, to: to) } }
     func addHistory(_ ref: ContentRef) { update { $0.addHistory(ref) } }
     func removeHistory(_ id: String) { update { $0.removeHistory(id) } }
+    func setUpNext(_ ref: ContentRef) { update { $0.setUpNext(ref) } }
 
+    /// True si le contenu vient d'être terminé.
     @discardableResult
     func savePosition(_ ref: ContentRef, position: Double, duration: Double) -> Bool {
         var finished = false
@@ -150,6 +184,11 @@ final class LibraryStore: ObservableObject {
             if watched { lib.markWatched(id) } else { lib.markUnwatched(id) }
         }
     }
+
+    /// Catégorie ajoutée aux contenus enregistrés avant la 1.3 (voir `LibraryData.complete`).
+    func complete(_ find: (ContentRef) -> (category: String, adult: Bool)?) { update { $0.complete(find) } }
+
+    /// Efface tout pour la source en place.
     func clearAll() { update { $0 = LibraryData() } }
 }
 
@@ -165,6 +204,7 @@ final class SettingsStore: ObservableObject {
     /// Mémoire tampon du lecteur, en millisecondes.
     @Published var networkCaching: Int { didSet { defaults.set(networkCaching, forKey: "networkCaching") } }
     @Published var lastTab: String { didSet { defaults.set(lastTab, forKey: "lastTab") } }
+    @Published private(set) var recentSearches: [String] { didSet { defaults.set(recentSearches, forKey: "recentSearches") } }
 
     init() {
         // (self n'est utilisable qu'une fois toutes les propriétés initialisées)
@@ -176,5 +216,12 @@ final class SettingsStore: ObservableObject {
         liveFormat = d.string(forKey: "liveFormat") ?? "auto"
         networkCaching = d.integer(forKey: "networkCaching")
         lastTab = d.string(forKey: "lastTab") ?? "home"
+        recentSearches = d.stringArray(forKey: "recentSearches") ?? []
     }
+
+    /// Recherche validée, ou qui a mené à un contenu (pas chaque lettre tapée).
+    func rememberSearch(_ text: String) { keepSearches(RecentSearches.adding(text, to: recentSearches)) }
+    func forgetSearch(_ text: String) { keepSearches(RecentSearches.removing(text, from: recentSearches)) }
+    func forgetSearches() { keepSearches([]) }
+    private func keepSearches(_ list: [String]) { if list != recentSearches { recentSearches = list } }
 }

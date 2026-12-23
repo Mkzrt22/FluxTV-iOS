@@ -1,6 +1,7 @@
 # Essai sur simulateurs (iPhone, iPad, Apple TV) : lancement, démonstration, lecture vidéo,
 # captures d'écran sur la branche « ci-simulateurs ». À la demande : envoi sur la branche
-# « simulateur » ou bouton « Run workflow ».
+# « simulateur » ou bouton « Run workflow ». Lancé sur une autre branche de travail : les captures
+# sont seulement jointes à l'exécution (« Artifacts »), gardées 5 jours.
 name: Simulateurs
 on:
   push:
@@ -18,3 +19,10 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: .github/simulateurs.sh
+      - name: Captures jointes à l'exécution
+        if: always() && github.ref_name != 'main' && github.ref_name != 'simulateur'
+        uses: actions/upload-artifact@v4
+        with:
+          name: captures
+          path: captures
+          retention-days: 5

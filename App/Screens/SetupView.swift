@@ -1,8 +1,10 @@
 import SwiftUI
 
-/// Premier lancement : compte Xtream, lien de playlist M3U, ou démonstration.
+/// Premier lancement : compte Xtream, lien de playlist M3U, ou démonstration. `isChange` : la source en place reste tant que
+/// la nouvelle ne fonctionne pas.
 struct SetupView: View {
     @EnvironmentObject private var app: AppModel
+    var isChange = false
 
     enum Mode: String, CaseIterable { case xtream, playlist }
 
@@ -12,8 +14,9 @@ struct SetupView: View {
     @State private var password = ""
     @State private var playlistURL = ""
     @State private var epgURL = ""
-    @State private var busy = false
     @State private var error: String?
+    @State private var connection: Task<Void, Never>?
+    private var busy: Bool { connection != nil }
 
     var body: some View {
         ScrollView {
@@ -21,9 +24,12 @@ struct SetupView: View {
                 BrandLogo(size: 44)
                     .padding(.bottom, Theme.s(4))
                 VStack(alignment: .leading, spacing: Theme.s(6)) {
-                    Text(T("Bienvenue", "Welcome")).font(Theme.display(30)).foregroundStyle(Theme.text)
-                    Text(T("Ajoute ton abonnement : FluxTV affiche tes chaînes, ton guide TV, tes films et tes séries.",
-                           "Add your subscription: FluxTV shows your channels, TV guide, movies and series."))
+                    Text(isChange ? T("Changer de source", "Change source") : T("Bienvenue", "Welcome"))
+                        .font(Theme.display(30)).foregroundStyle(Theme.text)
+                    Text(isChange
+                         ? T("Ta source actuelle reste en place tant que la nouvelle ne fonctionne pas.", "Your current source stays until the new one works.")
+                         : T("Ajoute ton abonnement\u{A0}: FluxTV affiche tes chaînes, ton guide TV, tes films et tes séries.",
+                             "Add your subscription: FluxTV shows your channels, TV guide, movies and series."))
                         .font(Theme.bodyRegular(15)).foregroundStyle(Theme.textDim)
                         .fixedSize(horizontal: false, vertical: true)
                 }
@@ -55,6 +61,12 @@ struct SetupView: View {
                 }
                 .padding(.top, Theme.s(4))
 
+                if isChange {
+                    PillButton(title: T("Garder ma source actuelle", "Keep my current source"), systemImage: "xmark", primary: false) {
+                        app.changingSource = false
+                    }
+                }
+
                 Text(T("FluxTV est un lecteur : il ne fournit aucune chaîne ni aucun contenu. Utilise uniquement des sources auxquelles tu as légalement accès. Tes identifiants restent chiffrés sur cet appareil.",
                        "FluxTV is a player: it provides no channels or content. Only use sources you have legal access to. Your login details stay encrypted on this device."))
                     .font(Theme.bodyRegular(12))
@@ -71,19 +83,24 @@ struct SetupView: View {
             .frame(maxWidth: .infinity)
         }
         .scrollDismissesKeyboardIfAvailable()
+        .onAppear { fill() }
+        // Écran refermé pendant la connexion : la source en place ne change pas
+        .onDisappear { connection?.cancel() }
         .animation(.easeInOut(duration: 0.2), value: mode)
         .animation(.easeInOut(duration: 0.2), value: error)
     }
 
     @ViewBuilder private var actionButtons: some View {
-        if let embedded = EmbeddedAccount.load() {
+        if let embedded = EmbeddedAccount.load(), embedded != app.source {
             PillButton(title: T("Mon compte", "My account"), systemImage: "person.fill") { error = nil; run(embedded) }
                 .disabled(busy)
         }
         PillButton(title: busy ? T("Connexion…", "Connecting…") : T("Se connecter", "Sign in"), systemImage: busy ? nil : "arrow.right") { connect() }
             .disabled(busy)
-        PillButton(title: T("Essayer la démo", "Try the demo"), systemImage: "sparkles", primary: false) { tryDemo() }
-            .disabled(busy)
+        if app.source != .demo {
+            PillButton(title: T("Essayer la démo", "Try the demo"), systemImage: "sparkles", primary: false) { tryDemo() }
+                .disabled(busy)
+        }
         if busy { ProgressView().tint(Theme.accentBright) }
     }
 
@@ -112,6 +129,20 @@ struct SetupView: View {
                    "A “get.php?username=…&password=…” link is recognized automatically as an Xtream account (with posters, summaries and TV guide)."))
                 .font(Theme.bodyRegular(12)).foregroundStyle(Theme.textFaint)
                 .fixedSize(horizontal: false, vertical: true)
+        }
+    }
+
+    /// Même abonnement avec un autre mot de passe ou une autre adresse : le reste n'est pas à retaper.
+    private func fill() {
+        guard isChange, server.isEmpty, playlistURL.isEmpty else { return }
+        switch app.source {
+        case .xtream(let a)?:
+            server = a.server
+            username = a.username
+        case .playlist?:
+            mode = .playlist
+        case .demo?, nil:
+            break
         }
     }
 
@@ -153,14 +184,14 @@ struct SetupView: View {
     }
 
     private func run(_ source: Source) {
-        busy = true
-        Task {
+        guard !busy else { return }
+        connection = Task {
             do {
                 try await app.connect(source)
             } catch {
-                self.error = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
+                if !Task.isCancelled { self.error = FluxError.message(error) }
             }
-            busy = false
+            connection = nil
         }
     }
 }

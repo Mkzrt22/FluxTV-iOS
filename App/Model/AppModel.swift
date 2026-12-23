@@ -9,9 +9,47 @@ struct PlayerRequest: Identifiable {
     /// Direct : liste des chaînes pour zapper (⬆⬇).
     var channels: [LiveChannel] = []
     var channelIndex: Int?
-    /// Série : épisodes dans l'ordre, pour enchaîner.
+    /// Série : épisodes dans l'ordre, pour enchaîner (vides quand l'épisode est lancé depuis l'accueil : le lecteur les cherche).
     var episodes: [Episode] = []
     var series: Series?
+}
+
+/// Message bref en haut de l'écran.
+struct Toast: Equatable {
+    let text: String
+    var isError = false
+}
+
+/// Programmes déjà connus (chaîne → liste), à part du reste : leur arrivée ne redessine que les lignes qui les montrent.
+@MainActor
+final class GuideStore: ObservableObject {
+    @Published private(set) var programmes: [String: [Programme]] = [:]
+    private var repo: Repository?
+    private var asked = Set<String>()
+
+    /// Nouvelle source, ou listes actualisées : les programmes seront redemandés.
+    func use(_ repo: Repository?) {
+        self.repo = repo
+        programmes = [:]
+        asked = []
+    }
+
+    /// Programmes d'une chaîne : chargés une fois à la demande (affichage des listes).
+    func request(for channel: LiveChannel) {
+        if let list = programmes[channel.id], (list.last?.stop ?? .distantPast) > Date() { return }
+        guard let repo, asked.insert(channel.id).inserted else { return }
+        Task {
+            let list = await repo.programmes(for: channel)
+            guard repo === self.repo else { return }
+            if programmes[channel.id] != list { programmes[channel.id] = list }
+            // Liste épuisée plus tard : on pourra la redemander
+            asked.remove(channel.id)
+        }
+    }
+
+    func nowNext(_ channel: LiveChannel) -> (now: Programme?, next: Programme?) {
+        Programme.nowNext(programmes[channel.id] ?? [])
+    }
 }
 
 /// État de l'app : source, catalogue du direct, lecture en cours.
@@ -19,24 +57,42 @@ struct PlayerRequest: Identifiable {
 final class AppModel: ObservableObject {
     enum Phase: Equatable { case launching, needsSetup, ready }
 
+    /// Ce dont dépend un écran de listes : il se relit quand l'un des trois change.
+    struct ListsKey: Hashable {
+        let source: Source?
+        let version: Int
+        let hideAdult: Bool
+    }
+
     @Published private(set) var phase: Phase = .launching
     @Published private(set) var source: Source?
     @Published private(set) var account: AccountInfo?
+    /// Abonnement expiré, compte banni ou refusé : le message à montrer.
+    @Published private(set) var accountProblem: String?
+    /// Chaînes et catégories du direct, sans ce qui est masqué.
     @Published private(set) var live: LiveCatalog?
     @Published private(set) var liveLoading = false
     @Published private(set) var liveError: String?
+    /// Augmente quand des listes ont été mises à jour.
+    @Published private var listsVersion = 0
     @Published var player: PlayerRequest?
-    @Published var toast: String?
+    @Published var toast: Toast?
+    /// Écran « Changer de source » ouvert.
+    @Published var changingSource = false
     /// Langue de l'interface : quand elle change, toute l'interface est refaite (voir `RootView`).
     @Published private(set) var language = Lang.current
-    /// Programmes déjà connus (chaîne → liste), pour l'affichage immédiat.
-    @Published private(set) var programmes: [String: [Programme]] = [:]
 
     let library = LibraryStore()
     let settings = SettingsStore()
+    let guide = GuideStore()
     private(set) var repo: Repository?
+    /// Direct complet, contenus masqués compris : `live` en est refait quand le réglage change.
+    private var allLive: LiveCatalog?
+    private var liveTurn = 0
+    /// Accès dont le direct est en train de charger.
+    private var loading: Repository?
+    private var accountCheckedAt = Date.distantPast
     private var toastTask: Task<Void, Never>?
-    private var epgRequested = Set<String>()
     private var forwards: [AnyCancellable] = []
     /// Réglages rouverts après un changement de langue (l'interface repart de l'accueil).
     private var reopenSettings = false
@@ -46,13 +102,21 @@ final class AppModel: ObservableObject {
         forwards = [
             library.objectWillChange.sink { [weak self] _ in self?.objectWillChange.send() },
             settings.objectWillChange.sink { [weak self] _ in self?.objectWillChange.send() },
+            settings.$hideAdult.dropFirst().removeDuplicates().sink { [weak self] _ in
+                Task { @MainActor [weak self] in
+                    if let self, let all = self.allLive { await self.show(all) }
+                }
+            },
         ]
     }
+
+    var listsKey: ListsKey { ListsKey(source: source, version: listsVersion, hideAdult: settings.hideAdult) }
 
     // ───────────────────────────── Démarrage, compte ─────────────────────────────
 
     func start() {
         guard phase == .launching else { return }
+        emptyOldWebCache()
         #if DEBUG
         if startForAutomatedTest() { return }
         #endif
@@ -61,15 +125,36 @@ final class AppModel: ObservableObject {
         var source = SourceKeychain.load()
         if source == nil || source == .demo, let embedded = EmbeddedAccount.load() { source = embedded }
         if let saved = source {
+            library.open(saved)
             use(saved)
             phase = .ready
-            Task {
-                await loadLive()
-                await refreshAccount()
-            }
+            Task { await loadLive() }
+            Task { await refreshAccount() }
         } else {
             phase = .needsSetup
         }
+    }
+
+    /// Cache web des versions d'avant, vidé une fois : FluxTV range maintenant ses listes lui-même.
+    private func emptyOldWebCache() {
+        let d = UserDefaults.standard, key = "webCacheEmptied"
+        guard !d.bool(forKey: key) else { return }
+        URLCache.shared.removeAllCachedResponses()
+        d.set(true, forKey: key)
+    }
+
+    /// Retour dans l'app : listes de plus de 12 h mises à jour derrière l'écran, compte revérifié de temps en temps.
+    func becameActive() {
+        guard phase == .ready, let repo else { return }
+        Task { await repo.refreshStale() }
+        if live == nil { Task { await loadLive() } }
+        if Date().timeIntervalSince(accountCheckedAt) > 6 * 3600 { Task { await refreshAccount() } }
+    }
+
+    /// Le système manque de mémoire : films et séries seront relus sur l'appareil.
+    func releaseMemory() {
+        guard let repo else { return }
+        Task { await repo.releaseMemory() }
     }
 
     // ───────────────────────────── Langue ─────────────────────────────
@@ -87,9 +172,11 @@ final class AppModel: ObservableObject {
         guard code != Lang.current else { return }
         Lang.save(code)
         if let s = source {
-            let a = account
+            let (info, problem, old) = (account, accountProblem, repo)
             use(s)
-            account = a
+            account = info
+            accountProblem = problem
+            Task { await old?.close(erase: false) }
             Task { await loadLive() }
         }
         reopenSettings = true
@@ -141,17 +228,37 @@ final class AppModel: ObservableObject {
     }
     #endif
 
-    private func use(_ s: Source) {
+    /// Met en place une source ; `ready` : son accès, déjà vérifié.
+    private func use(_ s: Source, _ ready: Repository? = nil) {
+        let r = ready ?? Repository(source: s)
         source = s
+        repo = r
         sessionLiveExtension = nil
-        repo = Repository(source: s)
-        live = nil
-        liveError = nil
-        programmes = [:]
-        epgRequested = []
+        account = nil
+        accountProblem = nil
+        accountCheckedAt = .distantPast
+        clearLive()
+        guide.use(r)
+        Task {
+            await r.onListsUpdated { [weak self] in
+                Task { @MainActor [weak self] in await self?.listsUpdated() }
+            }
+        }
     }
 
-    /// Vérifie la source puis l'enregistre. Lève une erreur lisible si elle ne fonctionne pas.
+    private func clearLive() {
+        liveTurn += 1
+        allLive = nil
+        live = nil
+        liveError = nil
+        loading = nil
+        liveLoading = false
+    }
+
+    /**
+     Vérifie la source puis l'enregistre. Celle d'avant n'est quittée qu'à ce moment-là : si la nouvelle ne fonctionne
+     pas, une erreur lisible est levée et rien n'a changé.
+     */
     func connect(_ s: Source) async throws {
         let candidate = Repository(source: s)
         switch s {
@@ -163,76 +270,151 @@ final class AppModel: ObservableObject {
             let series = try await candidate.seriesCategories()
             if l.channels.isEmpty && vod.isEmpty && series.isEmpty { throw FluxError.emptyPlaylist }
         }
+        let info = await candidate.account
+        try Task.checkCancellation()            // écran « Changer de source » refermé entre-temps
+        let (old, oldRepo) = (source, repo)
         SourceKeychain.save(s)
-        source = s
-        sessionLiveExtension = nil
-        repo = candidate
-        account = await candidate.account
-        live = nil
-        programmes = [:]
-        epgRequested = []
+        library.open(s, replacing: old)
+        use(s, candidate)
+        account = info
+        accountCheckedAt = Date()
         phase = .ready
-        await loadLive()
+        changingSource = false
+        if let oldRepo {
+            // Même compte, nouveau mot de passe : les deux partagent les listes gardées sur l'appareil
+            let erase = old?.cacheKey != s.cacheKey
+            Task { await oldRepo.close(erase: erase) }
+        }
+        Task { await loadLive() }
     }
 
-    func signOut() {
+    /// Retire la source de cet appareil, avec ses listes. Ses favoris et ses reprises sont gardés pour son retour.
+    func removeSource() {
         let old = repo
-        Task { await old?.clearCache() }
+        Task { await old?.close() }
         SourceKeychain.delete()
+        library.close()
         source = nil
-        sessionLiveExtension = nil
         repo = nil
         account = nil
-        live = nil
-        programmes = [:]
+        accountProblem = nil
+        sessionLiveExtension = nil
+        clearLive()
+        guide.use(nil)
         phase = .needsSetup
     }
 
+    /// Échéance et état du compte. Une panne ou une coupure de réseau n'apprend rien : ce qu'on savait reste affiché.
     func refreshAccount() async {
         guard let repo, source?.xtream != nil else { return }
-        if let info = try? await repo.checkAccount() { account = info }
+        accountCheckedAt = Date()
+        var problem: String?
+        do {
+            try await repo.checkAccount()
+        } catch {
+            switch error as? FluxError {
+            case .accountInactive, .authRefused, .http(401), .http(403): problem = FluxError.message(error)
+            default:
+                accountCheckedAt = .distantPast
+                return
+            }
+        }
+        let info = await repo.account
+        guard repo === self.repo else { return }
+        account = info ?? account
+        accountProblem = problem
     }
 
-    /// Actualise toutes les listes (chaînes, films, séries).
+    /// Actualise toutes les listes (chaînes, films, séries). Celles d'avant restent si le fournisseur ne répond pas.
     func refreshAll() async {
-        await repo?.clearCache()
-        programmes = [:]
-        epgRequested = []
-        await loadLive(force: true)
-        showToast(T("Listes actualisées", "Lists refreshed"))
+        guard let repo else { return }
+        var failure: Error?
+        do { try await repo.refresh() } catch { failure = error }
+        guard repo === self.repo else { return }
+        guide.use(repo)
+        await listsUpdated()
+        if let failure {
+            showToast(T("Listes non actualisées\u{A0}: ", "Lists not refreshed: ") + FluxError.message(failure), isError: true)
+        } else {
+            showToast(T("Listes actualisées", "Lists refreshed"))
+        }
+    }
+
+    /// Des listes ont changé derrière l'écran.
+    private func listsUpdated() async {
+        guard let repo else { return }
+        if let all = try? await repo.live(), repo === self.repo { await show(all) }
+        listsVersion += 1
     }
 
     // ───────────────────────────── Direct ─────────────────────────────
 
     func loadLive(force: Bool = false) async {
-        guard let repo, !liveLoading else { return }
-        if live != nil && !force { return }
+        guard let repo, loading !== repo, live == nil || force else { return }
+        loading = repo
         liveLoading = true
         liveError = nil
         do {
-            live = try await repo.live(force: force)
+            let all = try await repo.live(force: force)
+            guard repo === self.repo else { return }
+            await show(all)
         } catch {
-            liveError = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
+            guard repo === self.repo else { return }
+            liveError = FluxError.message(error)
         }
+        guard repo === self.repo else { return }
+        loading = nil
         liveLoading = false
+        if live != nil { await completeLibrary(repo) }
     }
 
-    /// Catégories visibles (contenus adultes masqués si demandé).
-    func visible(_ categories: [Category]) -> [Category] {
-        settings.hideAdult ? categories.filter { !$0.isAdult } : categories
+    /// Montre le direct, sans ce qui est masqué (tri fait hors de l'interface : des dizaines de milliers de chaînes).
+    private func show(_ all: LiveCatalog) async {
+        allLive = all
+        liveTurn += 1
+        let turn = liveTurn, filter = self.filter
+        let shown = await Task.detached(priority: .userInitiated) { all.filtered(filter) }.value
+        guard turn == liveTurn else { return }
+        live = shown
+        liveError = nil
+        library.complete { r in r.kind == .live ? all.channel(r.id).map { ($0.categoryId, $0.isAdult) } : nil }
     }
 
-    func visibleChannels(in categoryId: String? = nil) -> [LiveChannel] {
-        guard let live else { return [] }
-        let hidden: Set<String> = settings.hideAdult ? Set(live.categories.filter(\.isAdult).map(\.id)) : []
-        return live.channels.filter { ch in
-            (categoryId == nil || ch.categoryId == categoryId) && !hidden.contains(ch.categoryId)
+    /// Films et séries enregistrés avant la 1.3 : leur catégorie est cherchée une seule fois, pour que le masquage vaille aussi
+    /// dans les favoris et les reprises.
+    private func completeLibrary(_ repo: Repository) async {
+        typealias Known = [String: (category: String, adult: Bool)]
+        func find<T: Categorized & Sendable>(_ list: [T], _ wanted: Set<String>, _ id: @escaping @Sendable (T) -> String) async -> Known {
+            await Task.detached(priority: .utility) {
+                Known(list.filter { wanted.contains(id($0)) }.map { (id($0), ($0.categoryId, $0.isAdult)) }, uniquingKeysWith: { a, _ in a })
+            }.value
+        }
+        let movies = Set(library.data.uncategorized([.movie]).map(\.id))
+        if !movies.isEmpty, let all = try? await repo.allMovies() {
+            let known = await find(all, movies) { $0.id }
+            guard repo === self.repo else { return }
+            library.complete { $0.kind == .movie ? known[$0.id] ?? ("", false) : nil }
+        }
+        let series = Set(library.data.uncategorized([.series, .episode]).compactMap(\.seriesId))
+        if !series.isEmpty, let all = try? await repo.allSeries() {
+            let known = await find(all, series) { $0.seriesId }
+            guard repo === self.repo else { return }
+            library.complete { [.series, .episode].contains($0.kind) ? $0.seriesId.flatMap { known[$0] } ?? ("", false) : nil }
         }
     }
 
-    func categoryName(_ id: String) -> String? { live?.category(id)?.name }
+    /// Ce qui ne doit apparaître nulle part.
+    var filter: ContentFilter { ContentFilter(hideAdult: settings.hideAdult) }
 
-    func channel(withId id: String) -> LiveChannel? { live?.channels.first { $0.id == id } }
+    /// Chaînes affichables : toutes, ou celles d'une catégorie.
+    func channels(in categoryId: String? = nil) -> [LiveChannel] {
+        guard let live else { return [] }
+        return categoryId.map(live.channels(in:)) ?? live.channels
+    }
+
+    func categoryName(_ id: String) -> String? { live?.categoryName(id) }
+
+    func channel(withId id: String) -> LiveChannel? { live?.channel(id) }
 
     /// Chaînes favorites (dans l'ordre choisi), puis chaînes récentes.
     var favoriteChannels: [LiveChannel] {
@@ -240,26 +422,15 @@ final class AppModel: ObservableObject {
     }
 
     var recentChannels: [LiveChannel] {
-        library.data.recentLive().compactMap { channel(withId: $0.id) }
+        Array(library.data.recentLive(limit: LibraryData.liveHistoryMax).compactMap { channel(withId: $0.id) }.prefix(12))
     }
 
-    // ───────────────────────────── Guide TV ─────────────────────────────
+    /// Films ou séries favoris.
+    func favorites(_ kind: ContentKind) -> [ContentRef] { library.data.favorites(of: kind).filter(filter.shows) }
 
-    /// Programmes d'une chaîne : chargés une fois à la demande (affichage des listes).
-    func requestProgrammes(for channel: LiveChannel) {
-        if let list = programmes[channel.id], (list.last?.stop ?? .distantPast) > Date() { return }
-        guard let repo, !epgRequested.contains(channel.id) else { return }
-        epgRequested.insert(channel.id)
-        Task {
-            let list = await repo.programmes(for: channel)
-            programmes[channel.id] = list
-            // Liste épuisée plus tard : on pourra la redemander
-            epgRequested.remove(channel.id)
-        }
-    }
-
-    func nowNext(_ channel: LiveChannel) -> (now: Programme?, next: Programme?) {
-        Programme.nowNext(programmes[channel.id] ?? [])
+    /// « Continuer à regarder ».
+    var continueWatching: [ContentRef] {
+        Array(library.data.continueWatching(limit: LibraryData.historyMax).filter(filter.shows).prefix(20))
     }
 
     // ───────────────────────────── Lecture ─────────────────────────────
@@ -271,7 +442,7 @@ final class AppModel: ObservableObject {
         settings.liveFormat == "auto" ? (sessionLiveExtension ?? account?.liveExtension ?? "ts") : settings.liveFormat
     }
 
-    private func url(for ref: ContentRef) -> URL? {
+    func url(for ref: ContentRef) -> URL? {
         guard let source else { return nil }
         return PlaybackResolver.url(for: ref, source: source, liveExtension: liveExtension)
     }
@@ -279,61 +450,78 @@ final class AppModel: ObservableObject {
     func playItem(for channel: LiveChannel) -> PlayItem? {
         let ref = channel.ref(group: categoryName(channel.categoryId))
         guard let u = url(for: ref) else { return nil }
-        let (now, _) = nowNext(channel)
-        return PlayItem(ref: ref, url: u, title: channel.name, subtitle: now?.title ?? ref.group, artwork: channel.logo,
+        return PlayItem(ref: ref, url: u, title: channel.name, subtitle: ref.group, artwork: channel.logo,
                         isLive: true, userAgent: channel.userAgent, startAt: nil)
     }
 
+    func playItem(for episode: Episode, of series: Series, cover: String?, fromStart: Bool = false) -> PlayItem? {
+        let ref = episode.ref(in: series, image: cover)
+        guard let u = url(for: ref) else { return nil }
+        return PlayItem(ref: ref, url: u, title: series.name, subtitle: "\(episode.label) · \(episode.title)",
+                        artwork: episode.image ?? cover ?? series.cover, isLive: false, userAgent: ref.userAgent,
+                        startAt: fromStart ? nil : library.resume(ref.id)?.position)
+    }
+
     func play(channel: LiveChannel, in list: [LiveChannel]) {
-        guard let item = playItem(for: channel) else { return showToast(T("Adresse de lecture introuvable", "Playback address not found")) }
-        library.addHistory(item.ref)
+        guard let item = playItem(for: channel) else { return noAddress() }
         player = PlayerRequest(item: item, channels: list, channelIndex: list.firstIndex { $0.id == channel.id })
     }
 
     func play(movie: Movie, group: String?, fromStart: Bool = false) {
-        var ref = movie.ref(group: group)
-        if ref.image == nil { ref.image = movie.poster }
-        guard let u = url(for: ref) else { return showToast(T("Adresse de lecture introuvable", "Playback address not found")) }
-        let start = fromStart ? nil : library.resume(ref.id)?.position
-        library.addHistory(ref)
-        player = PlayerRequest(item: PlayItem(ref: ref, url: u, title: movie.name, subtitle: movie.yearText,
-                                              artwork: movie.poster, isLive: false, userAgent: nil, startAt: start))
+        open(movie.ref(group: group), title: movie.name, subtitle: movie.yearText, fromStart: fromStart)
     }
 
     func play(episode: Episode, of series: Series, episodes: [Episode], cover: String?, fromStart: Bool = false) {
-        let ref = episode.ref(series: series.seriesId, seriesName: series.name, image: cover ?? series.cover)
-        guard let u = url(for: ref) else { return showToast(T("Adresse de lecture introuvable", "Playback address not found")) }
-        let start = fromStart ? nil : library.resume(ref.id)?.position
-        library.addHistory(ref)
-        player = PlayerRequest(item: PlayItem(ref: ref, url: u, title: series.name, subtitle: "\(episode.label) · \(episode.title)",
-                                              artwork: episode.image ?? cover ?? series.cover, isLive: false, userAgent: nil,
-                                              startAt: start),
-                               episodes: episodes, series: series)
+        guard let item = playItem(for: episode, of: series, cover: cover, fromStart: fromStart) else { return noAddress() }
+        library.addHistory(item.ref)
+        player = PlayerRequest(item: item, episodes: episodes, series: series)
     }
 
     /// Reprise depuis l'accueil (historique, favoris).
     func play(ref: ContentRef) {
         if ref.kind == .live, let ch = channel(withId: ref.id) {
-            let list = visibleChannels(in: ch.categoryId)
+            let list = channels(in: ch.categoryId)
             play(channel: ch, in: list.isEmpty ? [ch] : list)
-            return
+        } else if ref.kind == .episode {
+            open(ref, title: ref.seriesName ?? ref.name, subtitle: ref.name)
+        } else {
+            open(ref, title: ref.name, subtitle: ref.group)
         }
-        guard let u = url(for: ref) else { return showToast(T("Ce contenu n'est plus disponible", "This content is no longer available")) }
-        library.addHistory(ref)
-        let start = library.resume(ref.id)?.position
-        let title = ref.kind == .episode ? (ref.seriesName ?? ref.name) : ref.name
-        let subtitle = ref.kind == .episode ? ref.name : ref.group
-        player = PlayerRequest(item: PlayItem(ref: ref, url: u, title: title, subtitle: subtitle, artwork: ref.image,
-                                              isLive: ref.kind == .live, userAgent: ref.userAgent, startAt: start))
     }
+
+    /// Ouvre un contenu enregistré à son adresse actuelle (celle d'une playlist change), là où on s'était arrêté.
+    private func open(_ saved: ContentRef, title: String, subtitle: String?, fromStart: Bool = false) {
+        guard let repo, player == nil else { return }
+        Task {
+            let ref = await repo.current(saved)
+            guard repo === self.repo, player == nil else { return }
+            guard let u = url(for: ref) else { return showToast(FluxError.message(FluxError.gone), isError: true) }
+            if ref.kind != .live { library.addHistory(ref) }
+            player = PlayerRequest(item: PlayItem(ref: ref, url: u, title: title, subtitle: subtitle, artwork: ref.image,
+                                                  isLive: ref.kind == .live, userAgent: ref.userAgent,
+                                                  startAt: fromStart ? nil : library.resume(ref.id)?.position))
+        }
+    }
+
+    /// Série et épisodes d'un épisode lancé depuis l'accueil, pour enchaîner sur le suivant.
+    func series(of ref: ContentRef) async -> (series: Series, episodes: [Episode])? {
+        guard let repo, let source, ref.kind == .episode, let sid = ref.seriesId, !sid.isEmpty else { return nil }
+        let card = ContentRef(id: (source.xtream == nil ? "m3us:" : "ser:") + sid, kind: .series, name: ref.seriesName ?? ref.name,
+                              image: ref.image, seriesId: sid, category: ref.category, adult: ref.adult)
+        guard let details = try? await repo.seriesDetails(Series(ref: card)), repo === self.repo else { return nil }
+        let episodes = details.allEpisodes
+        return episodes.isEmpty ? nil : (Series(ref: card), episodes)
+    }
+
+    private func noAddress() { showToast(T("Adresse de lecture introuvable", "Playback address not found"), isError: true) }
 
     // ───────────────────────────── Messages ─────────────────────────────
 
-    func showToast(_ text: String) {
+    func showToast(_ text: String, isError: Bool = false) {
         toastTask?.cancel()
-        withAnimation(.spring(response: 0.35, dampingFraction: 0.8)) { toast = text }
+        withAnimation(.spring(response: 0.35, dampingFraction: 0.8)) { toast = Toast(text: text, isError: isError) }
         toastTask = Task {
-            try? await Task.sleep(nanoseconds: 2_600_000_000)
+            try? await Task.sleep(nanoseconds: isError ? 6_000_000_000 : 2_600_000_000)
             if Task.isCancelled { return }
             withAnimation(.easeOut(duration: 0.3)) { toast = nil }
         }

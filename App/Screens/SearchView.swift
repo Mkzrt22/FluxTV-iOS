@@ -1,135 +1,216 @@
 import SwiftUI
 
-/// Recherche dans les chaînes, les films et les séries (accents et majuscules ignorés).
+/// Recherche dans les chaînes, les films et les séries, meilleurs résultats d'abord. Champ vide : les dernières recherches.
 struct SearchView: View {
     @EnvironmentObject private var app: AppModel
+    @State private var path = NavigationPath()
     @State private var query = ""
-    @State private var allMovies: [Movie] = []
-    @State private var allSeries: [Series] = []
-    @State private var catalogsLoaded = false
-    @State private var loadingCatalogs = false
+    @State private var catalog = Catalog()
     @State private var results = Results()
-    @State private var searchTask: Task<Void, Never>?
+    /// Recherche à laquelle correspondent les résultats affichés.
+    @State private var answered = ""
+    @State private var loader: Task<Void, Never>?
+    /// Films ou séries que le fournisseur n'a pas envoyés.
+    @State private var failure: String?
 
-    struct Results: Sendable {
+    /// Noms prêts à être cherchés (voir `SearchIndex`). Films et séries : lus à la première recherche.
+    private struct Catalog: Sendable {
+        var channels = SearchIndex<LiveChannel>()
+        var movies: SearchIndex<Movie>?
+        var series: SearchIndex<Series>?
+    }
+
+    private struct Results: Sendable {
         var channels: [LiveChannel] = []
         var movies: [Movie] = []
         var series: [Series] = []
         var isEmpty: Bool { channels.isEmpty && movies.isEmpty && series.isEmpty }
     }
 
+    /// Ce qui relance une recherche.
+    private struct Request: Hashable {
+        let query: String
+        let lists: AppModel.ListsKey
+        let channels: Int
+    }
+
+    private static let maxResults = 60
+
+    private var isTooShort: Bool { query.trimmingCharacters(in: .whitespaces).count < 2 }
+
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: Theme.s(24)) {
-                if query.trimmingCharacters(in: .whitespaces).count < 2 {
-                    StateMessage(systemImage: "magnifyingglass", title: T("Rechercher", "Search"),
-                                 message: T("Une chaîne, un film, une série… Les accents et les majuscules n'ont pas d'importance.",
-                                            "A channel, a movie, a series… Accents and capital letters don't matter."))
-                        .frame(height: Theme.s(320))
-                } else if results.isEmpty {
-                    if loadingCatalogs {
-                        LoadingView(text: T("Recherche dans tout le catalogue…", "Searching the whole catalog…")).frame(height: Theme.s(260))
-                    } else {
-                        StateMessage(systemImage: "questionmark.circle", title: T("Aucun résultat", "No results"),
-                                     message: T("Essaie avec un autre mot.", "Try another word."))
-                            .frame(height: Theme.s(300))
-                    }
-                } else {
-                    if !results.channels.isEmpty {
-                        CardRow(title: T("Chaînes", "Channels"), items: results.channels) { ch in
-                            Button { app.play(channel: ch, in: results.channels) } label: {
-                                WideCard(title: ch.name, image: ch.logo, subtitle: app.categoryName(ch.categoryId),
-                                         number: ch.num, fitImage: true, width: 190)
+        NavigationStack(path: $path) {
+            ScrollView {
+                VStack(alignment: .leading, spacing: Theme.s(24)) {
+                    if isTooShort { emptyState } else { resultRows }
+                }
+                .padding(.vertical, Theme.s(12))
+            }
+            .fluxScreen()
+            .detailDestinations()
+            .navigationTitle(T("Recherche", "Search"))
+            .searchable(text: $query, placement: Self.fieldPlacement, prompt: T("Chaînes, films, séries", "Channels, movies, series"))
+            .autocorrectionDisabled()
+            .onSubmit(of: .search) { app.settings.rememberSearch(query) }
+        }
+        .task(id: app.listsKey) { await prepare() }
+        .task(id: Request(query: query, lists: app.listsKey, channels: app.live?.channels.count ?? 0)) { await search() }
+        // Fiche ouverte : la recherche était la bonne
+        .onChange(of: path.count) { old, new in if new > old { app.settings.rememberSearch(query) } }
+        .onReceive(NotificationCenter.default.publisher(for: UIApplication.didReceiveMemoryWarningNotification)) { _ in
+            catalog.movies = nil
+            catalog.series = nil
+        }
+    }
+
+    /// iPhone et iPad : champ toujours visible (sinon il se cache au premier défilement).
+    private static var fieldPlacement: SearchFieldPlacement {
+        #if os(iOS)
+        .navigationBarDrawer(displayMode: .always)
+        #else
+        .automatic
+        #endif
+    }
+
+    // ───────────────────────────── Affichage ─────────────────────────────
+
+    @ViewBuilder private var emptyState: some View {
+        let recent = app.settings.recentSearches
+        if !recent.isEmpty {
+            VStack(alignment: .leading, spacing: Theme.s(12)) {
+                SectionTitle(title: T("Dernières recherches", "Recent searches"))
+                    .padding(.horizontal, Theme.pagePadding)
+                FlowLayout(spacing: Theme.s(10)) {
+                    ForEach(recent, id: \.self) { q in
+                        PillButton(title: q, systemImage: "clock.arrow.circlepath", primary: false) { query = q }
+                            .contextMenu {
+                                Button(role: .destructive) { app.settings.forgetSearch(q) } label: {
+                                    Label(T("Retirer de la liste", "Remove from list"), systemImage: "xmark.circle")
+                                }
                             }
-                            .buttonStyle(FluxButtonStyle())
-                        }
-                    }
-                    if !results.movies.isEmpty {
-                        CardRow(title: T("Films", "Movies"), items: results.movies) { m in
-                            NavigationLink(value: m) {
-                                PosterCard(title: m.name, image: m.poster, subtitle: m.yearText, rating: m.rating,
-                                           badges: m.badges, progress: app.library.resume(m.id)?.fraction)
-                            }
-                            .buttonStyle(FluxButtonStyle())
-                        }
-                    }
-                    if !results.series.isEmpty {
-                        CardRow(title: T("Séries", "Series"), items: results.series) { s in
-                            NavigationLink(value: s) {
-                                PosterCard(title: s.name, image: s.cover, subtitle: s.yearText, rating: s.rating)
-                            }
-                            .buttonStyle(FluxButtonStyle())
-                        }
-                    }
-                    if loadingCatalogs {
-                        HStack(spacing: Theme.s(8)) {
-                            ProgressView().tint(Theme.accentBright)
-                            Text(T("Recherche dans les films et les séries…", "Searching movies and series…")).font(Theme.label(13)).foregroundStyle(Theme.textDim)
-                        }
-                        .padding(.horizontal, Theme.pagePadding)
                     }
                 }
+                .padding(.horizontal, Theme.pagePadding)
             }
-            .padding(.vertical, Theme.s(12))
+            .tvFocusSection()
         }
-        .fluxScreen()
-        .detailDestinations()
-        .navigationTitle(T("Recherche", "Search"))
-        .searchable(text: $query, prompt: T("Chaînes, films, séries", "Channels, movies, series"))
-        .onChange(of: query) { _, _ in scheduleSearch() }
-        .onChange(of: catalogsLoaded) { _, _ in scheduleSearch() }
+        StateMessage(systemImage: "magnifyingglass", title: T("Rechercher", "Search"),
+                     message: T("Une chaîne, un film, une série… Les accents et les majuscules n’ont pas d’importance.",
+                                "A channel, a movie, a series… Accents and capital letters don’t matter."))
+            .frame(height: Theme.s(300))
     }
 
-    private func scheduleSearch() {
-        searchTask?.cancel()
-        let q = query
-        searchTask = Task {
-            try? await Task.sleep(nanoseconds: 250_000_000)
-            if Task.isCancelled { return }
-            await search(q)
+    @ViewBuilder private var resultRows: some View {
+        if results.isEmpty {
+            if loader != nil || answered != query {
+                LoadingView(text: T("Recherche dans tout le catalogue…", "Searching the whole catalog…")).frame(height: Theme.s(260))
+            } else if let failure {
+                StateMessage(systemImage: "wifi.exclamationmark", title: T("Recherche incomplète", "Search incomplete"),
+                             message: T("Les films et les séries n’ont pas pu être chargés. ", "Movies and series couldn’t be loaded. ") + failure,
+                             actionTitle: T("Réessayer", "Retry")) { Task { await search() } }
+            } else {
+                StateMessage(systemImage: "questionmark.circle", title: T("Aucun résultat", "No results"),
+                             message: T("Essaie avec un autre mot.", "Try another word."))
+                    .frame(height: Theme.s(300))
+            }
+        } else {
+            if !results.channels.isEmpty {
+                CardRow(title: T("Chaînes", "Channels"), items: results.channels) { ch in
+                    Button {
+                        app.settings.rememberSearch(query)
+                        app.play(channel: ch, in: results.channels)
+                    } label: {
+                        WideCard(title: ch.name, image: ch.logo, subtitle: app.categoryName(ch.categoryId),
+                                 number: ch.num, fitImage: true, width: 190)
+                    }
+                    .buttonStyle(FluxButtonStyle())
+                }
+            }
+            if !results.movies.isEmpty {
+                CardRow(title: T("Films", "Movies"), items: results.movies.map(Poster.movie)) { PosterLink(poster: $0) }
+            }
+            if !results.series.isEmpty {
+                CardRow(title: T("Séries", "Series"), items: results.series.map(Poster.series)) { PosterLink(poster: $0) }
+            }
+            if loader != nil {
+                HStack(spacing: Theme.s(8)) {
+                    ProgressView().tint(Theme.accentBright)
+                    Text(T("Recherche dans les films et les séries…", "Searching movies and series…")).font(Theme.label(13)).foregroundStyle(Theme.textDim)
+                }
+                .padding(.horizontal, Theme.pagePadding)
+            }
         }
     }
 
-    private func search(_ q: String) async {
-        let words = TextTools.queryWords(q)
-        guard q.trimmingCharacters(in: .whitespaces).count >= 2, !words.isEmpty else {
+    // ───────────────────────────── Recherche ─────────────────────────────
+
+    /// Listes mises à jour, autre source ou contenus masqués : tout est à relire.
+    private func prepare() async {
+        loader?.cancel()
+        loader = nil
+        failure = nil
+        catalog = Catalog()
+        results = Results()
+        answered = ""
+    }
+
+    private func search() async {
+        let text = query, wanted = SearchQuery(text)
+        guard !isTooShort, !wanted.isEmpty else {
             results = Results()
+            answered = text
             return
         }
-        if !catalogsLoaded && !loadingCatalogs { Task { await loadCatalogs() } }
-        let channels = app.visibleChannels()
-        let movies = allMovies
-        let series = allSeries
-        let hiddenVod: Set<String> = []
-        // Filtrage hors du fil principal : les catalogues comptent souvent des dizaines de milliers d'entrées
-        let found = await Task.detached(priority: .userInitiated) { () -> Results in
-            var r = Results()
-            r.channels = Array(channels.filter { TextTools.matches($0.name, query: words) }.prefix(40))
-            r.movies = Array(movies.filter { !hiddenVod.contains($0.categoryId) && TextTools.matches($0.name, query: words) }.prefix(60))
-            r.series = Array(series.filter { TextTools.matches($0.name, query: words) }.prefix(60))
-            return r
+        // Une lettre de plus arrive souvent tout de suite
+        try? await Task.sleep(nanoseconds: 250_000_000)
+        if Task.isCancelled { return }
+        let channels = app.channels()
+        if catalog.channels.items.count != channels.count {
+            catalog.channels = await Task.detached(priority: .userInitiated) { SearchIndex(channels) { $0.name } }.value
+        }
+        await answer(text, wanted)
+        if Task.isCancelled || (catalog.movies != nil && catalog.series != nil) { return }
+        if loader == nil { loader = Task { await loadPosters() } }
+        await loader?.value
+        await answer(text, wanted)
+    }
+
+    /// Meilleurs résultats, cherchés hors de l'interface.
+    private func answer(_ text: String, _ wanted: SearchQuery) async {
+        let all = catalog
+        let found = await Task.detached(priority: .userInitiated) {
+            Results(channels: all.channels.top(Self.maxResults, wanted),
+                    movies: all.movies?.top(Self.maxResults, wanted) ?? [],
+                    series: all.series?.top(Self.maxResults, wanted) ?? [])
         }.value
-        if query == q { results = found }
+        guard text == query, !Task.isCancelled else { return }
+        results = found
+        answered = text
     }
 
-    private func loadCatalogs() async {
+    /// Tous les films et toutes les séries, sans ce qui est masqué. Rien n'est retenu si le fournisseur ne répond pas.
+    private func loadPosters() async {
         guard let repo = app.repo else { return }
-        loadingCatalogs = true
-        async let m = try? repo.allMovies()
-        async let s = try? repo.allSeries()
-        let (movies, series) = await (m, s)
-        let hidden = await hiddenCategories(repo)
-        allMovies = (movies ?? []).filter { !hidden.vod.contains($0.categoryId) }
-        allSeries = (series ?? []).filter { !hidden.series.contains($0.categoryId) }
-        loadingCatalogs = false
-        catalogsLoaded = true
-    }
-
-    /// Catégories adultes masquées (si le réglage est actif).
-    private func hiddenCategories(_ repo: Repository) async -> (vod: Set<String>, series: Set<String>) {
-        guard app.settings.hideAdult else { return ([], []) }
-        let v = (try? await repo.vodCategories()) ?? []
-        let s = (try? await repo.seriesCategories()) ?? []
-        return (Set(v.filter(\.isAdult).map(\.id)), Set(s.filter(\.isAdult).map(\.id)))
+        let lists = app.listsKey, filter = app.filter
+        var problem: Error?
+        if catalog.movies == nil {
+            do {
+                let all = try await repo.allMovies()
+                let index = await Task.detached(priority: .userInitiated) { SearchIndex(all.filter(filter.shows)) { $0.name } }.value
+                if Task.isCancelled || lists != app.listsKey { return }
+                catalog.movies = index
+            } catch { problem = error }
+        }
+        if catalog.series == nil {
+            do {
+                let all = try await repo.allSeries()
+                let index = await Task.detached(priority: .userInitiated) { SearchIndex(all.filter(filter.shows)) { $0.name } }.value
+                if Task.isCancelled || lists != app.listsKey { return }
+                catalog.series = index
+            } catch { problem = error }
+        }
+        if Task.isCancelled || lists != app.listsKey { return }
+        failure = problem.map(FluxError.message)
+        loader = nil
     }
 }
