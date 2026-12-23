@@ -11,9 +11,11 @@ enum FluxError: LocalizedError, Equatable {
     case timeout
     case network(String)
     case authRefused
-    case accountInactive(String)
+    case accountInactive(status: String?, expiry: Date?)
     case unexpectedResponse
     case emptyPlaylist
+    /// Contenu enregistré que la source ne propose plus.
+    case gone
 
     var errorDescription: String? {
         switch self {
@@ -32,12 +34,36 @@ enum FluxError: LocalizedError, Equatable {
         case .timeout: return T("Le serveur met trop de temps à répondre.", "The server is taking too long to respond.")
         case .network(let m): return T("Connexion impossible : \(m)", "Couldn't connect: \(m)")
         case .authRefused: return T("Identifiants refusés par le serveur.", "The server rejected the login details.")
-        case .accountInactive(let s): return T("Compte \(s) chez le fournisseur.", "Account \(s) with the provider.")
+        case .accountInactive(let status, let expiry): return FluxError.accountMessage(status, expiry)
         case .unexpectedResponse: return T("Réponse inattendue du serveur. Vérifie l'adresse du serveur.",
                                            "Unexpected response from the server. Check the server address.")
         case .emptyPlaylist: return T("Cette playlist ne contient aucune chaîne ni aucun film.", "This playlist contains no channels and no movies.")
+        case .gone: return T("Ce contenu n'est plus disponible.", "This content is no longer available.")
         }
     }
+
+    /// Compte refusé : une phrase par état donné par le serveur (« Expired », « Banned »…), au lieu du mot brut.
+    private static func accountMessage(_ status: String?, _ expiry: Date?) -> String {
+        let raw = (status ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        switch raw.lowercased() {
+        case "expired":
+            guard let expiry else { return T("Ton abonnement a expiré.", "Your subscription has expired.") }
+            let day = Tr.date(expiry)
+            return T("Ton abonnement a expiré le \(day).", "Your subscription expired on \(day).")
+        case "banned":
+            return T("Ton compte a été banni par le fournisseur.", "Your account has been banned by the provider.")
+        case "disabled":
+            return T("Ton compte a été désactivé par le fournisseur.", "Your account has been disabled by the provider.")
+        case "", "inactive":
+            return T("Ton compte n’est pas actif chez le fournisseur.", "Your account isn't active with the provider.")
+        default:
+            return T("Ton compte n’est pas actif chez le fournisseur (état\u{A0}: «\u{A0}\(raw)\u{A0}»).",
+                     "Your account isn't active with the provider (status: “\(raw)”).")
+        }
+    }
+
+    /// Message lisible pour n'importe quelle erreur.
+    static func message(_ error: Error) -> String { (error as? LocalizedError)?.errorDescription ?? error.localizedDescription }
 }
 
 /// Requêtes HTTP simples (API du fournisseur, playlists, guide TV, images).
@@ -53,9 +79,12 @@ final class HTTPClient: @unchecked Sendable {
         let cfg = configuration ?? {
             let c = URLSessionConfiguration.default
             c.timeoutIntervalForRequest = 30
-            c.timeoutIntervalForResource = 300
+            // Durée totale d'un transfert qui avance : une grande liste sur une connexion lente
+            c.timeoutIntervalForResource = 20 * 60
             c.httpMaximumConnectionsPerHost = 6
             c.requestCachePolicy = .reloadIgnoringLocalCacheData
+            // L'app garde elle-même ses listes (voir `DiskCache`)
+            c.urlCache = nil
             c.httpAdditionalHeaders = ["User-Agent": HTTPClient.userAgent]
             return c
         }()

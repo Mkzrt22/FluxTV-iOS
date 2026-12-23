@@ -121,6 +121,9 @@ struct AccountInfo: Sendable, Equatable {
 
     var isActive: Bool { authenticated && (status == nil || status?.lowercased() == "active") }
 
+    /// Expiré, banni ou désactivé : l'état explique le refus mieux que « identifiants refusés ».
+    var isClosed: Bool { ["expired", "banned", "disabled"].contains(status?.lowercased() ?? "") }
+
     /// Jours restants (nil = illimité).
     func daysLeft(now: Date = Date()) -> Int? {
         guard let e = expiry else { return nil }
@@ -404,7 +407,8 @@ struct XtreamClient: Sendable {
 
     func authenticate() async throws -> AccountInfo {
         let info = try XtreamParse.account(try await get(nil, timeout: 15))
-        guard info.authenticated else { throw FluxError.authRefused }
+        // Certains panels refusent la connexion d'un compte expiré : son état est rendu, l'appelant l'explique
+        guard info.authenticated || info.isClosed else { throw FluxError.authRefused }
         return info
     }
 

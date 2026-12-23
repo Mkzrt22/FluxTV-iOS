@@ -11,6 +11,15 @@ public enum Tr {
     public static var clock24 = true
     /// Dates et nombres : français de France ou anglais des États-Unis.
     public static var locale: Locale { Locale(identifier: english ? "en_US" : "fr_FR") }
+
+    /// « 3 mars 2027 », « March 3, 2027 ».
+    public static func date(_ date: Date) -> String {
+        let f = DateFormatter()
+        f.locale = locale
+        f.dateStyle = .long
+        f.timeStyle = .none
+        return f.string(from: date)
+    }
 }
 
 /// Texte dans la langue de l'app.

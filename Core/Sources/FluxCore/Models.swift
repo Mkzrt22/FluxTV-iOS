@@ -268,7 +268,7 @@ struct Episode: Identifiable, Hashable, Sendable {
 
 /// Fiche complète d'une série : saisons et épisodes.
 struct SeriesDetails: Sendable {
-    var seasons: [Int: [Episode]]
+    var seasons: [Int: [Episode]] = [:]
     var plot: String?
     var cover: String?
     var backdrop: String?

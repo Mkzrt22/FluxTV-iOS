@@ -23,14 +23,43 @@ enum JSON {
      Une liste coupée en route donne ce qui a été lu.
      */
     static func eachObject(in data: Data, _ body: (JSONObject) -> Void) {
-        data.withUnsafeBytes { (raw: UnsafeRawBufferPointer) in
-            guard let base = raw.baseAddress else { return }
-            let bytes = raw.bindMemory(to: UInt8.self)
+        walk(data) { item in
+            if let o = (try? JSONSerialization.jsonObject(with: Data(item))) as? JSONObject { body(o) }
+        }
+    }
+
+    /// Ce que contient une réponse, sans la lire en détail : la distinguer d'une page d'erreur ou d'une liste coupée.
+    struct Scan: Equatable, Sendable {
+        /// Commence par un crochet ou une accolade (et non par « <html> »).
+        var isList = false
+        /// Le dernier crochet est bien refermé : la réponse est arrivée en entier.
+        var isComplete = false
+        /// Objets trouvés au premier niveau.
+        var items = 0
+        /// Rien du tout, ou « null ».
+        var isBlank = false
+    }
+
+    static func scan(_ data: Data) -> Scan { walk(data) { _ in } }
+
+    @discardableResult
+    private static func walk(_ data: Data, _ item: (UnsafeRawBufferPointer) -> Void) -> Scan {
+        data.withUnsafeBytes { (raw: UnsafeRawBufferPointer) -> Scan in
+            var scan = Scan()
+            var first = raw.count >= 3 && raw[0] == 0xEF && raw[1] == 0xBB && raw[2] == 0xBF ? 3 : 0   // BOM
+            while first < raw.count, raw[first] <= 0x20 { first += 1 }
+            guard first < raw.count else { scan.isBlank = true; return scan }
+            guard raw[first] == 0x5B || raw[first] == 0x7B else {
+                let word = String(decoding: UnsafeRawBufferPointer(rebasing: raw[first..<min(raw.count, first + 16)]), as: UTF8.self)
+                scan.isBlank = word.trimmingCharacters(in: .whitespacesAndNewlines) == "null"
+                return scan
+            }
+            scan.isList = true
             var depth = 0                      // accolades et crochets ouverts
             var inString = false, escaped = false
             var start = -1                     // début de l'élément en cours (niveau 1)
-            for i in 0..<bytes.count {
-                let c = bytes[i]
+            for i in first..<raw.count {
+                let c = raw[i]
                 if inString {
                     if escaped { escaped = false }
                     else if c == 0x5C { escaped = true }            // \
@@ -46,15 +75,19 @@ enum JSON {
                 case 0x7D:                                           // }
                     depth -= 1
                     if depth == 1, start >= 0 {
-                        let item = Data(bytes: base.advanced(by: start), count: i - start + 1)
-                        if let o = (try? JSONSerialization.jsonObject(with: item)) as? JSONObject { body(o) }
+                        scan.items += 1
+                        item(UnsafeRawBufferPointer(rebasing: raw[start...i]))
                         start = -1
                     }
                 case 0x5D: depth -= 1                                // ]
                 default: break
                 }
-                if depth < 0 { return }
+                if depth <= 0, c == 0x7D || c == 0x5D {
+                    scan.isComplete = depth == 0
+                    return scan
+                }
             }
+            return scan
         }
     }
 
