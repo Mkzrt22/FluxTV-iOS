@@ -69,6 +69,7 @@ menu « … » de FluxTV Player, « Uninstall ».
     ⬅ ➡  programme précédent / suivant (un long programme fait d'abord défiler l'heure)
     ⬆ ⬇  chaîne d'avant / d'après, à la même heure
     LT / RT  2 h 30 plus tôt / plus tard           ⧉  revenir à maintenant
+    ☰  liste des catégories : Ⓐ montre celle choisie, Ⓑ ou ☰ referme la liste
     Ⓐ  regarder le programme en cours, ou revoir un programme passé marqué ↺ (replay) ;
         sur un programme à venir : son heure de début
     Ⓧ  programme en cours depuis le début (chaîne avec replay)
@@ -90,7 +91,7 @@ menu « … » de FluxTV Player, « Uninstall ».
     Générique d'un épisode : « Lire maintenant » ou « Regarder le générique »
 
   Contrôle parental : Réglages › « Code parental » (4 chiffres). Il est demandé pour
-  afficher les contenus pour adultes et pour gérer les catégories masquées.
+  afficher les contenus pour adultes, gérer les catégories masquées et changer de source.
 
   Réglages utiles : « Format du direct » (si une chaîne ne démarre pas),
   « Adapter la fréquence de la télé » (24, 50 ou 60 Hz selon la vidéo : active aussi

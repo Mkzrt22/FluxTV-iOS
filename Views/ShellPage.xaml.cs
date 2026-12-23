@@ -798,10 +798,15 @@ namespace FluxTV.Views
                     Navigate(screen);
                     break;
                 case "guide":
-                    // Guide en grille, focus sur la 2ᵉ chaîne (Ciné libre) au programme en cours
+                case "guide-categories":
+                    // Guide en grille, focus sur la 2ᵉ chaîne (Ciné libre) au programme en cours ; « guide-categories » : avec la
+                    // liste des catégories (☰) ouverte
                     Navigate("guide");
                     await Task.Delay(1200);
                     (ContentFrame.Content as GuidePage)?.ShowForTest();
+                    if (screen == "guide") break;
+                    await Task.Delay(800);
+                    (ContentFrame.Content as GuidePage)?.ShowCategoriesForTest();
                     break;
                 case "programme":
                     // Programme d'une chaîne (Ⓧ sur le Direct), ouvert sur la première chaîne affichée

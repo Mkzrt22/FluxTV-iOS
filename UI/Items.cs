@@ -170,10 +170,27 @@ namespace FluxTV.UI
         public string Name => Channel.Name;
         public string Logo => Channel.Logo;
         public string Number => Channel.Num > 0 ? Channel.Num.ToString() : "";
+        /// <summary>Place du numéro devant le logo, la même pour toute la liste (<see cref="NumberWidthOf"/>).</summary>
+        public double NumberWidth { get; set; } = NumberMin;
+        /// <summary>Place d'un numéro de 4 chiffres au plus.</summary>
+        const double NumberMin = 38;
 
         public ChannelItem(LiveChannel channel)
         {
             Channel = channel;
+        }
+
+        /// <summary>
+        /// Place des numéros d'une liste de chaînes, d'après le plus long : aucun n'est coupé et les logos restent alignés
+        /// (texte de 13 : 8 epx au plus par chiffre, 4 d'écart). Jamais moins que <paramref name="min"/>.
+        /// </summary>
+        public static double NumberWidthOf(IEnumerable<LiveChannel> channels, double min = NumberMin)
+        {
+            var longest = 0;
+            foreach (var c in channels)
+                if (c.Num > longest) longest = c.Num;
+            var digits = longest.ToString().Length;
+            return digits > 3 ? Math.Max(min, digits * 8 + 4) : min;
         }
 
         string nowTitle;
@@ -310,6 +327,41 @@ namespace FluxTV.UI
             return d.Length > 0 ? d : Tr.T("Aujourd’hui", "Today");
         }
 
+        /// <summary>
+        /// Titre d'un créneau sans programme (<see cref="Repository.GuideGapOf"/>) : un serveur qui ne répond pas ne se
+        /// lit pas « Programme non communiqué ».
+        /// </summary>
+        public static string Missing(GuideGap gap)
+        {
+            switch (gap)
+            {
+                case GuideGap.Unavailable: return Tr.T("Programme indisponible pour l’instant", "Schedule unavailable right now");
+                case GuideGap.NoGuide: return Tr.T("Pas de guide TV", "No TV guide");
+                default: return Tr.T("Programme non communiqué", "No programme info");
+            }
+        }
+
+        /// <summary>
+        /// Explication d'un créneau (ou d'une chaîne entière) sans programme. <paramref name="error"/> : message du guide
+        /// d'une playlist (<see cref="Repository.LastGuideError"/>), plus précis s'il y en a un.
+        /// </summary>
+        public static string MissingDetail(GuideGap gap, string error, bool channel)
+        {
+            switch (gap)
+            {
+                case GuideGap.Unavailable:
+                    return error ?? Tr.T("Le serveur n’a pas répondu. Nouvel essai dans quelques minutes.", "The server didn’t respond. Trying again in a few minutes.");
+                case GuideGap.NoGuide:
+                    return Tr.T("Ta playlist n’a pas de guide TV. Pour en ajouter un : Réglages, « Changer de source », « Playlist M3U ».",
+                                "Your playlist has no TV guide. To add one: Settings, “Change source”, “M3U playlist”.");
+                default:
+                    if (error != null) return error;
+                    return channel
+                        ? Tr.T("Ton fournisseur ne donne pas de programme pour cette chaîne.", "Your provider doesn’t list a schedule for this channel.")
+                        : Tr.T("Ton fournisseur ne donne pas de programme pour ce créneau.", "Your provider doesn’t list a programme for this slot.");
+            }
+        }
+
         /// <summary>« 20:00 – 21:30 ».</summary>
         public static string Range(DateTimeOffset start, DateTimeOffset stop) => Format.Hour(start) + " – " + Format.Hour(stop);
 
@@ -354,14 +406,18 @@ namespace FluxTV.UI
         public DateTimeOffset Stop { get; }
         /// <summary>Case provisoire d'une ligne du guide dont les programmes arrivent.</summary>
         public bool IsLoading { get; }
+        /// <summary>Créneau sans programme : pourquoi.</summary>
+        public GuideGap Gap { get; }
 
-        public ProgrammeItem(LiveChannel channel, Programme programme, DateTimeOffset start, DateTimeOffset stop, bool loading = false)
+        public ProgrammeItem(LiveChannel channel, Programme programme, DateTimeOffset start, DateTimeOffset stop, bool loading = false,
+                             GuideGap gap = GuideGap.NotListed)
         {
             Channel = channel;
             Programme = programme;
             Start = start;
             Stop = stop;
             IsLoading = loading;
+            Gap = gap;
         }
 
         public bool HasProgramme => Programme != null;
@@ -369,7 +425,7 @@ namespace FluxTV.UI
         public string Title =>
             Programme != null
                 ? (string.IsNullOrWhiteSpace(Programme.Title) ? Tr.T("Sans titre", "Untitled") : Programme.Title.Trim())
-                : IsLoading ? Tr.T("Chargement du programme…", "Loading schedule…") : Tr.T("Programme non communiqué", "No programme info");
+                : IsLoading ? Tr.T("Chargement du programme…", "Loading schedule…") : GuideText.Missing(Gap);
 
         public string Desc => Programme?.Desc?.Trim() ?? "";
 
@@ -471,15 +527,21 @@ namespace FluxTV.UI
         public string Name => Channel.Name;
         public string Logo => Channel.Logo;
         public string Number => Channel.Num > 0 ? Channel.Num.ToString() : "";
+        /// <summary>Place du numéro devant le logo, la même pour toute la liste (<see cref="ChannelItem.NumberWidthOf"/>).</summary>
+        public double NumberWidth { get; }
 
-        public GuideRow(LiveChannel channel, int index)
+        public GuideRow(LiveChannel channel, int index, double numberWidth)
         {
             Channel = channel;
             Index = index;
+            NumberWidth = numberWidth;
         }
 
         /// <summary>Cases de la ligne, dans l'ordre, sans trou ni chevauchement sur toute la fenêtre (null : pas encore chargées).</summary>
         public List<ProgrammeItem> Cells { get; set; }
+
+        /// <summary>Le serveur n'a pas répondu : programmes à redemander à partir de ce moment.</summary>
+        public DateTimeOffset? RetryAt { get; set; }
 
         /// <summary>
         /// Case provisoire « Chargement du programme… » couvrant toute la fenêtre, montrée tant que <see cref="Cells"/>

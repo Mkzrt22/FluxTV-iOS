@@ -60,13 +60,14 @@ namespace FluxTV.Core
             ["Depuis le début"] = "Do início",
             ["Favori"] = "Favorito",
             ["Catégories"] = "Categorias",
+            ["Heures"] = "Horário",
+            ["Maintenant"] = "Agora",
             // ── Views/GuidePage.xaml.cs ──
             ["Le guide s’affiche dès qu’elles sont là."] = "O guia aparece assim que eles estiverem prontos.",
             ["Aucune chaîne à afficher"] = "Nenhum canal para mostrar",
             ["Ta source ne propose pas de chaînes en direct, ou elles sont masquées dans les réglages."] = "Sua fonte não tem canais ao vivo, ou eles estão ocultos nas Configurações.",
             ["Rien à revoir sur ce créneau"] = "Nada para rever neste horário",
             ["Impossible de reprendre ce programme au début"] = "Não foi possível assistir a este programa do início",
-            ["Ton fournisseur ne donne pas de programme pour ce créneau."] = "Seu provedor não informa a programação deste horário.",
             // ── Views/HomePage.xaml ──
             ["Ton abonnement ne fonctionne plus"] = "Sua assinatura não está funcionando",
             ["Changer de source"] = "Trocar de fonte",
@@ -113,7 +114,6 @@ namespace FluxTV.Core
             ["La première fois, cela peut prendre quelques secondes."] = "Na primeira vez, isso pode levar alguns segundos.",
             ["Impossible de masquer cette catégorie"] = "Não foi possível ocultar esta categoria",
             ["Chargement du programme…"] = "Carregando programação…",
-            ["Ton fournisseur ne donne pas de programme pour cette chaîne."] = "Seu provedor não informa a programação deste canal.",
             ["N°\u00A0"] = "Canal ",
             ["Replay "] = "Replay de ",
             ["Pas de replay pour ce programme"] = "Sem replay para este programa",
@@ -162,7 +162,6 @@ namespace FluxTV.Core
             ["La lecture a été interrompue."] = "A reprodução foi interrompida.",
             ["Erreur de lecture (code 0x"] = "Erro de reprodução (código 0x",
             ["N° "] = "Canal ",
-            ["Programme non communiqué"] = "Programação não informada",
             ["À suivre · "] = "A seguir · ",
             [" · fin à "] = " · termina às ",
             ["Ce flux ne peut pas être mis en pause"] = "Não é possível pausar esta transmissão",
@@ -354,6 +353,7 @@ namespace FluxTV.Core
             ["La catégorie n’a pas pu être réaffichée"] = "Não foi possível reexibir a categoria",
             ["Ton compte est utilisé"] = "Agora o app está usando sua conta",
             ["Pour supprimer la source."] = "Para remover a fonte.",
+            ["Guide TV\u00A0: aucun. Ajoute son adresse avec «\u00A0Changer de source\u00A0»."] = "Guia de TV: nenhum. Adicione o endereço dele em “Trocar de fonte”.",
             // ── Views/SetupPage.xaml ──
             ["Bienvenue sur FluxTV\u00A0Player"] = "Boas-vindas ao FluxTV\u00A0Player",
             ["La TV en direct, le guide des programmes, les films et les séries de ton abonnement IPTV, sur ta Xbox."] = "TV ao vivo, guia de programação, filmes e séries da sua assinatura IPTV, no seu Xbox.",
@@ -417,6 +417,8 @@ namespace FluxTV.Core
             ["Le PC n’a pas pu ouvrir la page pour le téléphone. Réessaie, ou ajoute ta source au clavier."] = "O PC não conseguiu abrir a página para o celular. Tente de novo ou adicione sua fonte pelo teclado.",
             ["Page fermée\u00A0: trop d’essais avec un mauvais code. Affiche un nouveau QR code pour recommencer."] = "Página fechada: tentativas demais com um código errado. Gere um novo QR code para recomeçar.",
             ["Page fermée au bout de 15 minutes. Affiche un nouveau QR code pour recommencer."] = "Página fechada após 15 minutos. Gere um novo QR code para recomeçar.",
+            ["Laisse vide pour garder ta playlist"] = "Deixe vazio para manter sua playlist",
+            ["Indique l’adresse de la playlist, ou celle du guide TV."] = "Informe o endereço da playlist ou o do guia de TV.",
             // ── Views/ShellPage.xaml ──
             ["Réglages"] = "Configurações",
             ["Que penses-tu de FluxTV\u00A0?"] = "O que você acha do FluxTV?",
@@ -460,6 +462,13 @@ namespace FluxTV.Core
             ["Terminé"] = "Terminado",
             ["À venir"] = "Em breve",
             [" à "] = " até ",
+            ["Programme indisponible pour l’instant"] = "Programação indisponível no momento",
+            ["Pas de guide TV"] = "Sem guia de TV",
+            ["Le serveur n’a pas répondu. Nouvel essai dans quelques minutes."] = "O servidor não respondeu. Nova tentativa em alguns minutos.",
+            ["Ta playlist n’a pas de guide TV. Pour en ajouter un\u00A0: Réglages, «\u00A0Changer de source\u00A0», «\u00A0Playlist M3U\u00A0»."] = "Sua playlist não tem guia de TV. Para adicionar um: Configurações, “Trocar de fonte”, “Playlist M3U”.",
+            ["Ton fournisseur ne donne pas de programme pour cette chaîne."] = "Seu provedor não informa a programação deste canal.",
+            ["Ton fournisseur ne donne pas de programme pour ce créneau."] = "Seu provedor não informa a programação deste horário.",
+            ["Programme non communiqué"] = "Programação não informada",
             // ── UI/PinPad.xaml ──
             ["Chiffres"] = "Dígitos",
             // ── UI/PinPad.xaml.cs ──
@@ -493,6 +502,8 @@ namespace FluxTV.Core
             ["Nouvelle adresse en place\u00A0: tes favoris et tes reprises sont gardés."] = "Novo endereço em uso: seus favoritos e seu progresso foram mantidos.",
             ["Nouvelle source en place. Les catégories masquées le restent."] = "Nova fonte em uso. As categorias ocultas continuam ocultas.",
             ["Nouvelle source en place. Les favoris et les reprises de l’ancienne reviendront avec elle."] = "Nova fonte em uso. Os favoritos e o progresso da fonte anterior voltarão com ela.",
+            ["Serveur injoignable\u00A0: anciennes listes gardées"] = "Servidor inacessível: listas antigas mantidas",
+            ["Anciennes listes gardées\u00A0: "] = "Listas antigas mantidas: ",
             // ── Services/Rating.cs ──
             ["Merci beaucoup pour ta note !"] = "Muito obrigado pela sua avaliação!",
             ["Pas de connexion au Microsoft Store. Tu pourras noter FluxTV plus tard dans les réglages."] = "Sem conexão com a Microsoft Store. Você pode avaliar o FluxTV mais tarde nas Configurações.",

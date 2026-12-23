@@ -87,7 +87,8 @@ namespace FluxTV.Services
         public event Action ListsUpdatedInBackground;
 
         readonly Dictionary<string, List<Programme>> programmes = new Dictionary<string, List<Programme>>();
-        readonly Dictionary<string, DateTimeOffset> programmesAt = new Dictionary<string, DateTimeOffset>();
+        /// <summary>Programmes d'une chaîne : à redemander à partir de ce moment (<see cref="Repository.ProgrammesUntil"/>).</summary>
+        readonly Dictionary<string, DateTimeOffset> programmesUntil = new Dictionary<string, DateTimeOffset>();
         readonly HashSet<string> epgPending = new HashSet<string>();
         readonly List<LiveChannel> epgQueue = new List<LiveChannel>();
         int epgRunning;
@@ -212,7 +213,7 @@ namespace FluxTV.Services
         void ResetProgrammes()
         {
             programmes.Clear();
-            programmesAt.Clear();
+            programmesUntil.Clear();
             epgPending.Clear();
             epgQueue.Clear();
         }
@@ -350,9 +351,20 @@ namespace FluxTV.Services
             SourceChanged?.Invoke();
             await LoadLiveAsync(true);
             if (!ReferenceEquals(repo, Repo)) return;
-            Toast(LiveError == null ? Tr.T("Listes actualisées", "Lists refreshed")
-                : Tr.T("Listes non actualisées\u00A0: ", "Lists not refreshed: ") + LiveError);
+            Toast(RefreshResult(repo.LiveRefreshError));
             _ = RefreshAccountAsync();
+        }
+
+        /// <summary>
+        /// Fin d'une actualisation : réussie, ratée, ou anciennes listes gardées faute de réponse utile
+        /// (<paramref name="kept"/>) ; « Listes actualisées » n'est dit que si c'est vrai.
+        /// </summary>
+        string RefreshResult(FluxException kept)
+        {
+            if (LiveError != null) return Tr.T("Listes non actualisées\u00A0: ", "Lists not refreshed: ") + LiveError;
+            if (kept == null) return Tr.T("Listes actualisées", "Lists refreshed");
+            if (kept.Unreachable) return Tr.T("Serveur injoignable\u00A0: anciennes listes gardées", "Server unreachable: old lists kept");
+            return Tr.T("Anciennes listes gardées\u00A0: ", "Old lists kept: ") + FluxException.MessageOf(kept);
         }
 
         /// <summary>Réglage « contenus pour adultes » changé : les écrans refont leurs listes (rien n'est retéléchargé).</summary>
@@ -1051,13 +1063,8 @@ namespace FluxTV.Services
             Pump();
         }
 
-        bool IsFresh(string id)
-        {
-            if (!programmes.TryGetValue(id, out var list) || !programmesAt.TryGetValue(id, out var at)) return false;
-            var now = DateTimeOffset.UtcNow;
-            if (now - at > TimeSpan.FromMinutes(20)) return false;
-            return list.Count == 0 || list[list.Count - 1].Stop > now;
-        }
+        bool IsFresh(string id) =>
+            programmes.ContainsKey(id) && programmesUntil.TryGetValue(id, out var until) && DateTimeOffset.UtcNow < until;
 
         void Pump()
         {
@@ -1079,7 +1086,7 @@ namespace FluxTV.Services
                 if (ReferenceEquals(repo, Repo))
                 {
                     programmes[ch.Id] = list;
-                    programmesAt[ch.Id] = DateTimeOffset.UtcNow;
+                    programmesUntil[ch.Id] = Repository.ProgrammesUntil(list, repo.ProgrammesFailed(ch), DateTimeOffset.UtcNow);
                     ProgrammesLoaded?.Invoke(ch.Id);
                 }
             }
@@ -1091,6 +1098,12 @@ namespace FluxTV.Services
                 Pump();
             }
         }
+
+        /// <summary>Pourquoi le programme en cours d'une chaîne n'est pas connu : panne du serveur, playlist sans guide, ou rien dans le guide.</summary>
+        public GuideGap ProgrammeGap(LiveChannel ch) =>
+            ch == null || Repo == null ? GuideGap.NotListed
+            : Repo.ProgrammesFailed(ch) ? GuideGap.Unavailable
+            : Repo.NoGuide ? GuideGap.NoGuide : GuideGap.NotListed;
 
         public List<Programme> ProgrammesOf(string channelId) =>
             channelId != null && programmes.TryGetValue(channelId, out var l) ? l : null;

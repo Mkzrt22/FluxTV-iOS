@@ -805,7 +805,7 @@
     <DataTemplate x:Key="ChannelRowTemplate" x:DataType="ui:ChannelItem">
         <Grid Height="60">
             <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="38" />
+                <ColumnDefinition Width="Auto" />
                 <ColumnDefinition Width="92" />
                 <ColumnDefinition Width="*" />
                 <ColumnDefinition Width="Auto" />
@@ -813,10 +813,12 @@
             <!-- En retrait de 2 : le liseré blanc du focus reste net autour -->
             <Border Grid.ColumnSpan="4" Margin="-10,2" CornerRadius="8" Background="{StaticResource AccentSoftBrush}"
                     Visibility="{x:Bind IsMoving, Mode=OneWay}" />
-            <TextBlock Text="{x:Bind Number}" Style="{StaticResource FaintText}" VerticalAlignment="Center"
+            <!-- Numéro entier, à la même place dans toute la liste (les logos restent alignés) -->
+            <TextBlock Text="{x:Bind Number}" Style="{StaticResource FaintText}" VerticalAlignment="Center" MinWidth="{x:Bind NumberWidth}"
                        Visibility="{x:Bind ShowsNumber, Mode=OneWay}" />
             <TextBlock Text="&#xE768;" Style="{StaticResource IconText}" FontSize="14" Foreground="{StaticResource AccentBrightBrush}"
-                       HorizontalAlignment="Left" Visibility="{x:Bind IsPlaying, Mode=OneWay}" AutomationProperties.AccessibilityView="Raw" />
+                       HorizontalAlignment="Left" MinWidth="{x:Bind NumberWidth}" Visibility="{x:Bind IsPlaying, Mode=OneWay}"
+                       AutomationProperties.AccessibilityView="Raw" />
             <Grid Grid.Column="1" Width="84" Height="50" HorizontalAlignment="Left">
                 <Border CornerRadius="10" Background="{StaticResource GlassBrush}" />
                 <ui:RemoteImage Url="{x:Bind Logo}" ImageStretch="Uniform" DecodeWidth="84" Radius="0" Margin="6,5" Glyph="&#xE7F4;"
@@ -1010,11 +1012,12 @@
             <Border CornerRadius="10" Background="{x:Bind CellBrush, Mode=OneWay}" />
             <Grid Padding="8,0,8,0">
                 <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="24" />
+                    <ColumnDefinition Width="Auto" />
                     <ColumnDefinition Width="64" />
                     <ColumnDefinition Width="*" />
                 </Grid.ColumnDefinitions>
-                <TextBlock Text="{x:Bind Number}" Style="{StaticResource FaintText}" VerticalAlignment="Center" />
+                <!-- Numéro entier, à la même place dans toute la liste (les logos restent alignés) -->
+                <TextBlock Text="{x:Bind Number}" Style="{StaticResource FaintText}" VerticalAlignment="Center" MinWidth="{x:Bind NumberWidth}" />
                 <Grid Grid.Column="1" Width="56" Height="34" HorizontalAlignment="Left">
                     <Border CornerRadius="8" Background="{StaticResource GlassBrush}" />
                     <ui:RemoteImage Url="{x:Bind Logo}" ImageStretch="Uniform" DecodeWidth="56" Radius="0" Margin="5,4" Glyph="&#xE7F4;"

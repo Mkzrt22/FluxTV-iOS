@@ -47,7 +47,7 @@ function Oublier {
 # sans erreur ni effet sur les autres
 $ecrans = @(
     @('oubli', 0),
-    @('intro', 4), @('intro-sortie', 0), @('demarrage', 11), @('setup', 6), @('telephone', 6), @('telephone-aide', 6), @('home', 7), @('rail', 7), @('row', 7), @('live', 8), @('guide', 9), @('programme', 9), @('movies', 8), @('series', 8),
+    @('intro', 4), @('intro-sortie', 0), @('demarrage', 11), @('setup', 6), @('telephone', 6), @('telephone-aide', 6), @('home', 7), @('rail', 7), @('row', 7), @('live', 8), @('guide', 9), @('guide-categories', 10), @('programme', 9), @('movies', 8), @('series', 8),
     @('movie', 8), @('seriesdetail', 8), @('search', 9), @('settings', 7), @('credits', 8), @('pin', 8), @('play-live', 13), @('play-channels', 13),
     @('play-movie', 13), @('play-options', 13),
     # Film en fichier MP4 (pas en HLS) : lu par FFmpeg, comme les films et épisodes des fournisseurs (journal-app.txt :

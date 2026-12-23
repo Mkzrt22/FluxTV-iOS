@@ -356,7 +356,7 @@ namespace FluxTV.Tests
         public static void TestM3UParse()
         {
             var (entries, epg) = M3U.Parse(Fixture("playlist.m3u"));
-            Assert.Equal("http://epg.example/guide.xml.gz", epg);
+            Assert.Equal("http://epg.example/guide.xml.gz,http://other.example/e.xml", epg, "toutes les adresses de guide");
             Assert.Equal(8, entries.Count);
             Assert.Equal("Canal+ Sport, HD", entries[1].Name);
             Assert.Equal("MonLecteur/1.0", entries[1].UserAgent);

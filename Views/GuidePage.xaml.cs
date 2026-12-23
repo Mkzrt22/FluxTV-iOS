@@ -23,9 +23,10 @@ namespace FluxTV.Views
     /// (fenêtre de 2 h avant à 12 h après maintenant, 2 h 30 à l'écran), un bloc par programme, large selon sa durée,
     /// et un trait rouge à l'heure actuelle. Manette : ⬅➡ programme précédent / suivant (un programme qui dépasse le bord
     /// fait d'abord défiler l'heure), ⬆⬇ chaîne d'avant / d'après à la même heure, LT/RT 2 h 30 plus tôt / plus tard,
-    /// ⧉ retour à maintenant, LB/RB catégorie précédente / suivante ; Ⓐ regarder le direct ou revoir un programme passé
-    /// (replay, ↺), Ⓧ programme en cours depuis le début, Ⓨ favori. Les programmes ne sont demandés que pour les lignes
-    /// à l'écran, une à la fois ; la demande d'une ligne qui quitte l'écran est annulée.
+    /// ⧉ retour à maintenant, LB/RB catégorie précédente / suivante, ☰ liste des catégories ; Ⓐ regarder le direct ou
+    /// revoir un programme passé (replay, ↺), Ⓧ programme en cours depuis le début, Ⓨ favori. Les programmes ne sont
+    /// demandés que pour les lignes à l'écran, une à la fois ; la demande d'une ligne qui quitte l'écran est annulée, celle
+    /// restée sans réponse est refaite 2 min plus tard.
     /// </summary>
     public sealed partial class GuidePage : TvPage
     {
@@ -49,6 +50,8 @@ namespace FluxTV.Views
         const double RulerHeight = 24;
         /// <summary>Écart entre deux cases d'une ligne.</summary>
         const double CellGap = 4;
+        /// <summary>Place d'un numéro de chaîne de 3 chiffres au plus, devant le logo.</summary>
+        const double NumberMin = 24;
         /// <summary>Largeur visée d'une minute : 2 h 30 sur les 602 epx de la Xbox (une demi-heure ≈ 120 epx).</summary>
         const double MinuteTarget = 4;
 
@@ -79,6 +82,8 @@ namespace FluxTV.Views
         GuideRow loadingRow;
         CancellationTokenSource loadingCancel;
         ScrollViewer scroller;
+        /// <summary>Liste des catégories (☰) ouverte.</summary>
+        bool categoryOpen;
 
         /// <summary>Ligne à l'écran : Canvas de son modèle et boutons des cases visibles (un par programme).</summary>
         sealed class RowView
@@ -128,22 +133,32 @@ namespace FluxTV.Views
                 shown = false;
                 tick.Stop();
                 loadingCancel?.Cancel();
+                CloseCategories(false);
             };
             PreviewKeyDown += OnPagePreviewKeyDown;
+            // Catégories ouvertes : le focus ne quitte pas leur liste pour la grille, derrière
+            GettingFocus += (s, e) =>
+            {
+                if (categoryOpen && e.NewFocusedElement is DependencyObject target && !Tv.IsInside(target, CategoryPanel)) e.TryCancel();
+            };
             // Aides du bas : elles suivent le focus (case de la grille, bouton « Réessayer »)
             GotFocus += (s, e) => UpdateHints();
         }
 
         public override void FocusDefault()
         {
-            if (rows.Count > 0 && Board.Visibility == Visibility.Visible)
+            if (categoryOpen)
+            {
+                _ = Tv.FocusItemAsync(CategoryList, current);
+            }
+            else if (rows.Count > 0 && Board.Visibility == Visibility.Visible)
             {
                 var row = IsListed(focusRow) ? focusRow : rows[0];
                 var time = focusTime;
                 if (time < viewStart || time >= ViewEnd) time = viewStart;
                 FocusCell(row, null, time);
             }
-            else if (RetryButton.Visibility == Visibility.Visible)
+            else if (StateActions.Visibility == Visibility.Visible)
             {
                 RetryButton.Focus(FocusState.Keyboard);
             }
@@ -162,10 +177,14 @@ namespace FluxTV.Views
             FocusCell(rows[Math.Min(1, rows.Count - 1)], null, now);
         }
 
+        /// <summary>Captures automatiques : liste des catégories (☰) ouverte.</summary>
+        public void ShowCategoriesForTest() => OpenCategories();
+
         // ───────────────────────────── Listes ─────────────────────────────
 
         void Build()
         {
+            CloseCategories();
             var live = app.Live;
             var now = DateTimeOffset.UtcNow;
             if (live == null)
@@ -186,6 +205,7 @@ namespace FluxTV.Views
             }
             // Listes remplacées (actualisation, filtre, catégorie masquée) ou fenêtre trop ancienne : la catégorie et la
             // chaîne du focus restent si elles existent encore
+            // Le focus passe aussi à la grille depuis les boutons « Réessayer » et « Changer de source »
             var hadFocus = Tv.IsInside(FocusManager.GetFocusedElement() as DependencyObject, this);
             builtFor = live;
             if (stale) SetWindow(now);
@@ -248,7 +268,8 @@ namespace FluxTV.Views
             current = c;
             var list = c == null ? new List<LiveChannel>() : ChannelsOf(c);
             var made = new List<GuideRow>(list.Count);
-            for (int i = 0; i < list.Count; i++) made.Add(new GuideRow(list[i], i));
+            var numberWidth = ChannelItem.NumberWidthOf(list, NumberMin);
+            for (int i = 0; i < list.Count; i++) made.Add(new GuideRow(list[i], i, numberWidth));
             ClearFocusTarget();
             SetRows(made);
             CountText.Text = c == null ? "" : c.Name + " · " + Format.Count(made.Count, "chaîne", "chaînes", "channel", "channels", "canal", "canais");
@@ -290,6 +311,7 @@ namespace FluxTV.Views
         void RefreshSpecial()
         {
             if (current == null) return;
+            CloseCategories();
             var hadFocus = GridHasFocus();
             var keepId = current.Id;
             categories = MakeCategories();
@@ -318,7 +340,7 @@ namespace FluxTV.Views
         {
             StatePanel.Visibility = Visibility.Collapsed;
             StateRing.IsActive = false;
-            RetryButton.Visibility = Visibility.Collapsed;
+            StateActions.Visibility = Visibility.Collapsed;
             Board.Visibility = Visibility.Visible;
         }
 
@@ -333,7 +355,7 @@ namespace FluxTV.Views
                 StateRing.Visibility = Visibility.Collapsed;
                 StateTitle.Text = Tr.T("Impossible de charger tes chaînes", "Couldn’t load your channels");
                 StateText.Text = app.LiveError;
-                RetryButton.Visibility = Visibility.Visible;
+                StateActions.Visibility = Visibility.Visible;
             }
             else
             {
@@ -341,7 +363,8 @@ namespace FluxTV.Views
                 StateRing.IsActive = true;
                 StateTitle.Text = Tr.T("Chargement des chaînes…", "Loading channels…");
                 StateText.Text = Tr.T("Le guide s’affiche dès qu’elles sont là.", "The guide appears as soon as they’re ready.");
-                RetryButton.Visibility = Visibility.Collapsed;
+                // « Réessayer » : les boutons restent pendant le chargement, et le focus avec eux (comme sur l'accueil)
+                if (!Tv.IsInside(FocusManager.GetFocusedElement() as DependencyObject, StateActions)) StateActions.Visibility = Visibility.Collapsed;
                 if (!app.LiveLoading) _ = app.LoadLiveAsync();
             }
         }
@@ -353,13 +376,71 @@ namespace FluxTV.Views
             StatePanel.Visibility = Visibility.Visible;
             StateRing.IsActive = false;
             StateRing.Visibility = Visibility.Collapsed;
-            RetryButton.Visibility = Visibility.Collapsed;
+            StateActions.Visibility = Visibility.Collapsed;
             StateTitle.Text = Tr.T("Aucune chaîne à afficher", "No channels to show");
             StateText.Text = Tr.T("Ta source ne propose pas de chaînes en direct, ou elles sont masquées dans les réglages.",
                                   "Your source has no live channels, or they’re hidden in Settings.");
         }
 
         void OnRetry(object sender, RoutedEventArgs e) => _ = app.LoadLiveAsync(true);
+
+        /// <summary>Abonnement expiré, fournisseur changé : une autre source, sans passer par les réglages.</summary>
+        void OnChangeSource(object sender, RoutedEventArgs e) => ShellPage.Current?.ShowAddSource();
+
+        // ───────────────────────────── Catégories (☰) ─────────────────────────────
+
+        /// <summary>
+        /// ☰ : toutes les catégories dans un panneau (LB/RB n'avancent que d'une à la fois), celle affichée sous le focus.
+        /// Ⓐ la montre ; Ⓑ ou ☰ referme.
+        /// </summary>
+        void OpenCategories()
+        {
+            if (categoryOpen || current == null || categories.Count < 2) return;
+            foreach (var c in categories) c.IsCurrent = ReferenceEquals(c, current);
+            CategoryList.ItemsSource = categories;
+            CategoryPanel.Visibility = Visibility.Visible;
+            // La grille s'efface derrière la liste
+            Board.Opacity = 0.35;
+            categoryOpen = true;
+            _ = Tv.FocusItemAsync(CategoryList, current);
+            UpdateHints();
+        }
+
+        /// <summary>Liste refermée : le focus revient à la grille (s'il est demandé), puis le panneau s'efface.</summary>
+        void CloseCategories(bool focus = true)
+        {
+            if (!categoryOpen) return;
+            categoryOpen = false;
+            if (focus) FocusDefault();
+            Board.Opacity = 1;
+            UpdateHints();
+            // Grille refaite à l'instant : ses cases prennent le focus un peu plus tard, le panneau attend jusque-là
+            if (Tv.IsInside(FocusManager.GetFocusedElement() as DependencyObject, CategoryPanel)) Tv.Later(HideCategories);
+            else HideCategories();
+        }
+
+        void HideCategories()
+        {
+            if (categoryOpen) return;
+            CategoryPanel.Visibility = Visibility.Collapsed;
+            CategoryList.ItemsSource = null;
+        }
+
+        /// <summary>Ⓐ : catégorie choisie ; même chaîne si elle y est, même heure.</summary>
+        void OnCategoryClick(object sender, ItemClickEventArgs e)
+        {
+            if (!categoryOpen || !(e.ClickedItem is CategoryItem c)) return;
+            if (!ReferenceEquals(c, current)) ShowCategory(c, focusRow?.Channel.Id);
+            CloseCategories();
+        }
+
+        /// <summary>Ⓑ : la liste des catégories se referme d'abord.</summary>
+        public override bool HandleBack()
+        {
+            if (!categoryOpen) return false;
+            CloseCategories();
+            return true;
+        }
 
         // ───────────────────────────── Temps ─────────────────────────────
 
@@ -412,6 +493,8 @@ namespace FluxTV.Views
             RenderRuler();
             RenderNow(DateTimeOffset.UtcNow);
             foreach (var view in shownRows.Values.ToList()) RenderRow(view);
+            // L'heure actuelle entre dans l'écran ou en sort (⧉), même si le focus reste sur la même case
+            UpdateHints();
         }
 
         /// <summary>Largeur de la zone des programmes : 2 h 30 à l'écran sur la Xbox, plus sur un grand écran de PC.</summary>
@@ -465,6 +548,8 @@ namespace FluxTV.Views
             var layer = NowLayer.ActualHeight;
             NowLine.Height = Math.Min(height, layer > 0 ? layer : 540);
             NowPillText.Text = Format.Hour(now);
+            // La largeur mesurée comprend la marge : celle du calcul précédent décalerait la pastille du trait
+            NowPill.Margin = new Thickness(0);
             NowPill.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
             var width = NowPill.DesiredSize.Width;
             var left = Math.Max(0, Math.Min(areaWidth - width, x - width / 2));
@@ -482,7 +567,7 @@ namespace FluxTV.Views
 
         /// <summary>
         /// Chaque minute : trait « maintenant », état des cases (un programme en cours passe dans le passé…), panneau du
-        /// haut et aides ; fenêtre refaite si elle a commencé il y a plus de 4 h.
+        /// haut et aides ; lignes restées sans réponse redemandées ; fenêtre refaite si elle a commencé il y a plus de 4 h.
         /// </summary>
         void OnTick()
         {
@@ -504,6 +589,7 @@ namespace FluxTV.Views
             RenderNow(now);
             ShowInfo();
             UpdateHints();
+            PumpLoads();
         }
 
         // ───────────────────────────── Lignes et cases ─────────────────────────────
@@ -592,8 +678,9 @@ namespace FluxTV.Views
         /// <summary>
         /// Cases d'une ligne sur toute la fenêtre, sans trou : les programmes (bornés à la fenêtre), et « Programme non
         /// communiqué » là où le guide ne dit rien (un trou de moins de 5 min est comblé par le programme suivant).
+        /// Sans aucun programme, <paramref name="gap"/> dit pourquoi.
         /// </summary>
-        List<ProgrammeItem> MakeCells(LiveChannel channel, List<Programme> list)
+        List<ProgrammeItem> MakeCells(LiveChannel channel, List<Programme> list, GuideGap gap)
         {
             var cells = new List<ProgrammeItem>();
             var t = windowStart;
@@ -617,7 +704,7 @@ namespace FluxTV.Views
                 }
                 else
                 {
-                    cells.Add(new ProgrammeItem(channel, null, t, windowEnd));
+                    cells.Add(new ProgrammeItem(channel, null, t, windowEnd, gap: gap));
                 }
             }
             var now = DateTimeOffset.UtcNow;
@@ -732,7 +819,8 @@ namespace FluxTV.Views
 
         /// <summary>
         /// Programmes des lignes à l'écran, une à la fois : la ligne du focus d'abord, puis de haut en bas. Une demande
-        /// dont la ligne sort de l'écran est annulée (la suivante part aussitôt).
+        /// dont la ligne sort de l'écran est annulée (la suivante part aussitôt) ; sans réponse du serveur, la ligne le dit
+        /// et sera redemandée dans 2 min.
         /// </summary>
         async void PumpLoads()
         {
@@ -752,12 +840,17 @@ namespace FluxTV.Views
                     loadingRow = row;
                     loadingCancel = cancel;
                     List<Programme> list = null;
+                    var failed = false;
                     try
                     {
                         list = await repo.GuideAsync(row.Channel, from, to, cancel.Token);
                     }
                     catch (OperationCanceledException) { }
-                    catch (Exception) { list = new List<Programme>(); }
+                    catch (Exception)
+                    {
+                        list = new List<Programme>();
+                        failed = true;
+                    }
                     finally
                     {
                         if (ReferenceEquals(loadingCancel, cancel))
@@ -768,7 +861,12 @@ namespace FluxTV.Views
                         cancel.Dispose();
                     }
                     if (list == null || gen != generation || from != windowStart || !ReferenceEquals(repo, app.Repo)) continue;
-                    row.Cells = MakeCells(row.Channel, list);
+                    var gap = list.Count > 0 ? GuideGap.NotListed : failed ? GuideGap.Unavailable : repo.GuideGapOf(row.Channel);
+                    failed = gap == GuideGap.Unavailable;
+                    row.RetryAt = failed ? DateTimeOffset.UtcNow + Repository.GuideRetry : (DateTimeOffset?)null;
+                    // Toujours pas de réponse : la ligne le dit déjà, rien ne bouge sous le focus
+                    if (failed && row.Cells != null) continue;
+                    row.Cells = MakeCells(row.Channel, list, gap);
                     OnRowLoaded(row);
                 }
             }
@@ -782,11 +880,15 @@ namespace FluxTV.Views
         {
             if (rows.Count == 0) return null;
             var (first, last) = VisibleRange();
-            if (IsListed(focusRow) && focusRow.Cells == null && focusRow.Index >= first && focusRow.Index <= last) return focusRow;
+            var now = DateTimeOffset.UtcNow;
+            if (IsListed(focusRow) && NeedsLoad(focusRow, now) && focusRow.Index >= first && focusRow.Index <= last) return focusRow;
             for (int i = Math.Max(0, first); i <= last && i < rows.Count; i++)
-                if (rows[i].Cells == null) return rows[i];
+                if (NeedsLoad(rows[i], now)) return rows[i];
             return null;
         }
+
+        /// <summary>Programmes jamais arrivés, ou serveur resté sans réponse il y a plus de 2 min.</summary>
+        static bool NeedsLoad(GuideRow row, DateTimeOffset now) => row.Cells == null || row.RetryAt <= now;
 
         /// <summary>Lignes visibles (même en partie) d'après la liste ; (0, -1) avant sa première mise en page.</summary>
         (int First, int Last) VisibleRange()
@@ -901,13 +1003,32 @@ namespace FluxTV.Views
 
         /// <summary>
         /// Croix dans la grille (gérée ici : rien ne sort de la grille par la croix, sauf ⬅ au tout début vers le menu),
-        /// LB/RB, LT/RT, ⧉, Ⓧ et Ⓨ.
+        /// LB/RB, LT/RT, ⧉, ☰, Ⓧ et Ⓨ.
         /// </summary>
         void OnPagePreviewKeyDown(object sender, KeyRoutedEventArgs e)
         {
-            if (!GridHasFocus()) return;
             var k = e.Key;
             var repeat = e.KeyStatus.WasKeyDown;
+            if (categoryOpen)
+            {
+                // Liste des catégories : ☰ la referme, la croix n'en sort pas (LT/RT y avancent d'une page)
+                if (Keys.IsMenu(k))
+                {
+                    e.Handled = true;
+                    if (!repeat) CloseCategories();
+                }
+                else if (Keys.IsLeft(k) || Keys.IsRight(k))
+                {
+                    e.Handled = true;
+                }
+                else if (Keys.IsUp(k) || Keys.IsDown(k))
+                {
+                    var i = categories.IndexOf(Tv.FocusedItem(CategoryList) as CategoryItem);
+                    e.Handled = i < 0 || i == (Keys.IsDown(k) ? categories.Count - 1 : 0);
+                }
+                return;
+            }
+            if (!GridHasFocus()) return;
             if (Keys.IsLeft(k) || Keys.IsRight(k))
             {
                 e.Handled = true;
@@ -933,6 +1054,11 @@ namespace FluxTV.Views
             {
                 e.Handled = true;
                 if (!repeat) JumpToNow();
+            }
+            else if (Keys.IsMenu(k))
+            {
+                e.Handled = true;
+                if (!repeat) OpenCategories();
             }
             else if (Keys.IsX(k))
             {
@@ -1057,6 +1183,12 @@ namespace FluxTV.Views
         void OnCellClick(object sender, RoutedEventArgs e)
         {
             if (!((sender as Button)?.Tag is CellView v)) return;
+            // Souris, à côté de la liste des catégories : elle se referme, sans lancer la chaîne
+            if (categoryOpen)
+            {
+                CloseCategories();
+                return;
+            }
             var c = v.Item;
             var ch = v.Row.Channel;
             var now = DateTimeOffset.UtcNow;
@@ -1128,25 +1260,30 @@ namespace FluxTV.Views
             InfoProgress.Value = c.Progress;
             InfoDesc.Text = c.HasProgramme ? c.Desc
                 : c.IsLoading ? ""
-                : Tr.T("Ton fournisseur ne donne pas de programme pour ce créneau.", "Your provider doesn’t list a programme for this slot.");
+                : GuideText.MissingDetail(c.Gap, app.Repo?.LastGuideError, false);
             RulerDay.Text = GuideText.DayOrToday(focusTime, now);
         }
 
         /// <summary>
         /// Aides selon la case du focus : Ⓐ Regarder (en cours) ou Revoir (passé avec replay), Ⓧ Depuis le début (en
-        /// cours, avec replay), Ⓨ Favori, LB/RB s'il y a plusieurs catégories ; Ⓐ Choisir ailleurs (« Réessayer »).
+        /// cours, avec replay), Ⓨ Favori, LB/RB et ☰ s'il y a plusieurs catégories, LT/RT, ⧉ si l'heure actuelle n'est pas
+        /// à l'écran ; Ⓐ Choisir ailleurs (« Réessayer ») et dans la liste des catégories, que Ⓑ referme.
         /// </summary>
         void UpdateHints()
         {
-            var inGrid = GridHasFocus();
+            var inGrid = !categoryOpen && GridHasFocus();
             var c = focusCell;
             var watch = inGrid && c != null && (c.IsLoading || c.IsNow);
             var replay = inGrid && c != null && !watch && c.IsPast && c.CanReplay;
             OpenHint.Text = replay ? Tr.T("Revoir", "Replay") : inGrid ? Tr.T("Regarder", "Watch") : Tr.T("Choisir", "Select");
             OpenHint.Visibility = !inGrid || watch || replay ? Visibility.Visible : Visibility.Collapsed;
-            StartOverHint.Visibility = inGrid && c != null && c.HasProgramme && c.IsNow && c.CanReplay ? Visibility.Visible : Visibility.Collapsed;
+            var startOver = inGrid && c != null && c.HasProgramme && c.IsNow && c.CanReplay;
+            StartOverHint.Visibility = startOver ? Visibility.Visible : Visibility.Collapsed;
             FavoriteHint.Visibility = inGrid && focusRow != null ? Visibility.Visible : Visibility.Collapsed;
             CategoryHint.Visibility = inGrid && categories.Count > 1 ? Visibility.Visible : Visibility.Collapsed;
+            TimeHint.Visibility = inGrid ? Visibility.Visible : Visibility.Collapsed;
+            NowHint.Visibility = inGrid && !startOver && NowLine.Visibility == Visibility.Collapsed ? Visibility.Visible : Visibility.Collapsed;
+            BackHint.Text = categoryOpen ? Tr.T("Fermer", "Close") : "Menu";
         }
     }
 }

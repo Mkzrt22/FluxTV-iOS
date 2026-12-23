@@ -467,6 +467,17 @@ namespace FluxTV.Core
         }
     }
 
+    /// <summary>Pourquoi le guide ne montre rien pour une chaîne (voir <see cref="Repository.GuideGapOf"/>).</summary>
+    public enum GuideGap
+    {
+        /// <summary>Le guide a répondu : il ne dit rien de cette chaîne, ou de ce créneau.</summary>
+        NotListed,
+        /// <summary>Serveur muet ou page d'erreur : ce n'est pas « pas de programme », un nouvel essai a lieu bientôt.</summary>
+        Unavailable,
+        /// <summary>Playlist sans guide TV : son adresse peut être ajoutée.</summary>
+        NoGuide,
+    }
+
     /// <summary>
     /// Accès aux contenus d'une source, avec cache : la liste des chaînes (souvent plusieurs dizaines de milliers
     /// d'entrées) n'est retéléchargée qu'au plus toutes les 12 h, ou à la demande. Une liste dont la copie a plus de
@@ -487,8 +498,10 @@ namespace FluxTV.Core
         /// (<see cref="XmlTv.Window"/>) couvre les 12 h à venir pendant toute cette durée.
         /// </summary>
         static readonly TimeSpan GuideMaxAge = XmlTv.Lifetime;
-        /// <summary>Guide en grille d'une chaîne Xtream : nouvel essai 2 min après un échec.</summary>
-        static readonly TimeSpan GuideRetry = TimeSpan.FromMinutes(2);
+        /// <summary>Guide d'une chaîne : nouvel essai 2 min après un échec.</summary>
+        public static readonly TimeSpan GuideRetry = TimeSpan.FromMinutes(2);
+        /// <summary>Guides lus au plus, pour une playlist qui en annonce plusieurs.</summary>
+        const int GuideFilesMax = 5;
         /// <summary>Guide en grille d'une chaîne Xtream : programmes passés gardés (replay de la journée).</summary>
         static readonly TimeSpan GuidePast = TimeSpan.FromHours(24);
         /// <summary>Chaînes Xtream dont le guide en grille reste en mémoire (les moins récemment demandées partent).</summary>
@@ -512,6 +525,11 @@ namespace FluxTV.Core
         public string LastGuideError { get; private set; }
 
         /// <summary>
+        /// Playlist sans guide TV : ni annoncé par elle, ni ajouté avec la source (connu à la première demande de programmes).
+        /// </summary>
+        public bool NoGuide { get; private set; }
+
+        /// <summary>
         /// Une mise à jour en arrière-plan (copie périmée rendue tout de suite, ou <see cref="RefreshStaleAsync"/>) a
         /// remplacé au moins une liste par une version différente. La nouvelle est déjà en mémoire : il suffit de la
         /// redemander, sans « force ». Levé sur n'importe quel fil, une seule fois pour des mises à jour simultanées.
@@ -529,6 +547,7 @@ namespace FluxTV.Core
         }
 
         const string PlaylistName = "playlist.m3u";
+        const string LiveCategoriesName = "live_categories.json", LiveStreamsName = "live_streams.json";
         const string LiveKey = "live", VodCategoriesKey = "vod-categories", SeriesCategoriesKey = "series-categories",
                      AllMoviesKey = "movies", AllSeriesKey = "series", PlaylistKey = "playlist";
 
@@ -619,13 +638,18 @@ namespace FluxTV.Core
         /// <summary>« Actualiser » demandé : chaque entrée du cache est retéléchargée une fois, même fraîche.</summary>
         bool refreshRequested;
         readonly HashSet<string> refreshed = new HashSet<string>(StringComparer.Ordinal);
+        /// <summary>Entrées dont le dernier téléchargement a raté (l'ancienne copie sert), et pourquoi.</summary>
+        readonly Dictionary<string, FluxException> kept = new Dictionary<string, FluxException>(StringComparer.Ordinal);
 
-        readonly Dictionary<string, (DateTimeOffset At, List<Programme> List)> epg = new Dictionary<string, (DateTimeOffset, List<Programme>)>();
+        /// <summary>Programmes en cours et à venir d'une chaîne Xtream ; Failed : pas de réponse, la dernière connue sert.</summary>
+        readonly Dictionary<string, (DateTimeOffset At, List<Programme> List, bool Failed)> epg = new Dictionary<string, (DateTimeOffset, List<Programme>, bool)>();
         readonly Dictionary<string, Task<List<Programme>>> epgInFlight = new Dictionary<string, Task<List<Programme>>>();
         Dictionary<string, List<Programme>> xmltv;
         /// <summary>Guide en mémoire : lu à ce moment-là, à relire à partir de xmltvNext.</summary>
         DateTimeOffset xmltvParsedAt, xmltvNext;
         Task xmltvTask;
+        /// <summary>Dernier chargement du guide raté (aucune adresse n'a répondu utilement).</summary>
+        bool xmltvFailed;
         /// <summary>Playlist remplacée : le guide est relu (chaînes ajoutées) à sa prochaine demande.</summary>
         volatile bool guideOutdated;
 
@@ -635,6 +659,8 @@ namespace FluxTV.Core
             public List<Programme> List;
             /// <summary>À redemander à partir de ce moment (20 min après la réponse, 2 min après un échec).</summary>
             public DateTimeOffset Until;
+            /// <summary>Le serveur n'a pas répondu à la dernière demande.</summary>
+            public bool Failed;
             /// <summary>Dernière demande (les moins récentes partent quand il y en a trop).</summary>
             public long Used;
         }
@@ -672,6 +698,7 @@ namespace FluxTV.Core
             xmltvTask = null;
             xmltvParsedAt = default;
             xmltvNext = default;
+            xmltvFailed = false;
             guideOutdated = false;
         }
 
@@ -695,11 +722,13 @@ namespace FluxTV.Core
                 slots.Clear();
                 refreshRequested = false;
                 refreshed.Clear();
+                kept.Clear();
                 missedUpdate = false;
                 savedClock = null;
                 savedClockRead = false;
             }
             LastGuideError = null;
+            NoGuide = false;
             PlaybackResolver.Forget(Source);
         }
 
@@ -717,7 +746,23 @@ namespace FluxTV.Core
                 epoch++;
                 refreshRequested = true;
                 refreshed.Clear();
+                kept.Clear();
                 missedUpdate = false;
+            }
+        }
+
+        /// <summary>
+        /// Pourquoi les chaînes n'ont pas pu être actualisées : le dernier téléchargement a raté et <see cref="LiveAsync"/>
+        /// a rendu l'ancienne liste, sans erreur. Null si elles sont à jour.
+        /// </summary>
+        public FluxException LiveRefreshError
+        {
+            get
+            {
+                lock (gate)
+                    foreach (var name in Source.Kind == SourceKind.Xtream ? new[] { LiveStreamsName, LiveCategoriesName } : new[] { PlaylistName })
+                        if (kept.TryGetValue(name, out var error)) return error;
+                return null;
             }
         }
 
@@ -737,7 +782,11 @@ namespace FluxTV.Core
 
         void MarkAttempted(string name)
         {
-            lock (gate) if (refreshRequested) refreshed.Add(name);
+            lock (gate)
+            {
+                if (refreshRequested) refreshed.Add(name);
+                kept.Remove(name);
+            }
         }
 
         /// <summary>Date à donner à une entrée gardée faute de mieux : elle sera redemandée dans une demi-heure.</summary>
@@ -924,9 +973,9 @@ namespace FluxTV.Core
                 return await FromPlaylistAsync(mode == Mode.Force, cancel,
                     p => new LiveCatalog { Categories = p.LiveCategories, Channels = p.Live }).ConfigureAwait(false);
             Task<Part<Category>> Categories(Mode m) =>
-                XtreamEntryAsync<Category>("live_categories.json", m, "get_live_categories", TimeSpan.FromSeconds(45), XtreamParse.Categories, cancel);
+                XtreamEntryAsync<Category>(LiveCategoriesName, m, "get_live_categories", TimeSpan.FromSeconds(45), XtreamParse.Categories, cancel);
             Task<Part<LiveChannel>> Channels(Mode m) =>
-                XtreamEntryAsync<LiveChannel>("live_streams.json", m, "get_live_streams", TimeSpan.FromSeconds(90), XtreamParse.LiveStreams, cancel);
+                XtreamEntryAsync<LiveChannel>(LiveStreamsName, m, "get_live_streams", TimeSpan.FromSeconds(90), XtreamParse.LiveStreams, cancel);
             var cats = await Categories(mode).ConfigureAwait(false);
             var channels = await Channels(mode).ConfigureAwait(false);
             var replaced = cats.Replaced || channels.Replaced;
@@ -1160,10 +1209,12 @@ namespace FluxTV.Core
         /// <summary>
         /// Échec (hors ligne, serveur en panne, réponse inutilisable) avec une ancienne copie : elle reste, et le
         /// prochain essai a lieu dans une demi-heure, pas à chaque demande. Relue seulement si on en a besoin.
+        /// <paramref name="same"/> : réponse aussi vide que l'ancienne (source sans chaînes…), ce n'est pas un échec.
         /// </summary>
-        async Task<Fetched<TValue>> KeepOldAsync<TValue>(string name, FluxException error, bool needValue, Func<TValue> readOld) where TValue : class
+        async Task<Fetched<TValue>> KeepOldAsync<TValue>(string name, FluxException error, bool needValue, Func<TValue> readOld, bool same = false) where TValue : class
         {
             cache.Touch(name, RetrySoon(CatalogMaxAge));
+            if (!same) lock (gate) kept[name] = error;
             var result = new Fetched<TValue> { Error = error, StaleAt = DateTime.UtcNow + RetryDelay };
             if (!needValue) return result;
             result.Value = await Task.Run(readOld).ConfigureAwait(false);
@@ -1384,7 +1435,7 @@ namespace FluxTV.Core
             using (await FileGate.EnterAsync(file, cancel).ConfigureAwait(false))
             {
                 var fresh = cache.PathOf(name + ".new");
-                bool hadOld = cache.Exists(name), cancelled = false;
+                bool hadOld = cache.Exists(name), cancelled = false, same = false;
                 FluxException error;
                 try
                 {
@@ -1405,6 +1456,7 @@ namespace FluxTV.Core
                         if (read == null || (!read.Scan.IsJson && !read.Scan.Blank)) throw new FluxException(FluxError.UnexpectedResponse);
                         return new Fetched<List<T>> { Value = read.List, StaleAt = DateTime.UtcNow + RetryDelay };
                     }
+                    same = await Task.Run(() => DiskCache.SameContent(fresh, file)).ConfigureAwait(false);
                     error = new FluxException(FluxError.UnexpectedResponse);
                 }
                 catch (OperationCanceledException)
@@ -1422,7 +1474,7 @@ namespace FluxTV.Core
                     cache.Delete(name + ".new");
                     if (!cancelled) MarkAttempted(name);
                 }
-                return await KeepOldAsync(name, error, needValue, () => ParseFile(file, parse)?.List).ConfigureAwait(false);
+                return await KeepOldAsync(name, error, needValue, () => ParseFile(file, parse)?.List, same).ConfigureAwait(false);
             }
         }
 
@@ -1544,7 +1596,10 @@ namespace FluxTV.Core
 
         // ───────────────────────────── Guide TV ─────────────────────────────
 
-        /// <summary>Programmes d'une chaîne (en cours et à venir). Rechargés au plus toutes les 20 min.</summary>
+        /// <summary>
+        /// Programmes d'une chaîne (en cours et à venir). Rechargés au plus toutes les 20 min ; 2 min après un échec
+        /// (<see cref="ProgrammesFailed"/>), la dernière réponse servant en attendant.
+        /// </summary>
         public async Task<List<Programme>> ProgrammesAsync(LiveChannel channel)
         {
             var now = DateTimeOffset.UtcNow;
@@ -1552,10 +1607,12 @@ namespace FluxTV.Core
             if (channel.StreamId != null && Source.Kind == SourceKind.Xtream)
             {
                 var sid = channel.StreamId;
-                if (epg.TryGetValue(sid, out var e) && now - e.At < EpgMaxAge
-                    && (e.List.Count == 0 || e.List[e.List.Count - 1].Stop > now))
-                    return e.List;
-                if (epgInFlight.TryGetValue(sid, out var running)) return await running;
+                epg.TryGetValue(sid, out var e);
+                var known = e.List ?? new List<Programme>();
+                if (e.List != null && (e.Failed ? now - e.At < GuideRetry
+                                       : now - e.At < EpgMaxAge && (known.Count == 0 || known[known.Count - 1].Stop > now)))
+                    return known;
+                if (epgInFlight.TryGetValue(sid, out var running)) return await running ?? known;
                 int gen = Generation;
                 var task = FetchShortEpgAsync(sid);
                 epgInFlight[sid] = task;
@@ -1563,27 +1620,71 @@ namespace FluxTV.Core
                 if (IsCurrent(gen))
                 {
                     epgInFlight.Remove(sid);
-                    epg[sid] = (now, list);
+                    epg[sid] = (now, list ?? known, list == null);
                 }
-                return list;
+                return list ?? known;
             }
             // Playlist : guide XMLTV
-            if (channel.TvgId == null) return new List<Programme>();
             await LoadXmltvIfNeededAsync();
-            var guide = xmltv;
-            return guide != null && guide.TryGetValue(XmlTv.Key(channel.TvgId), out var l) ? l : new List<Programme>();
+            return InGuide(channel) ?? new List<Programme>();
         }
 
+        /// <summary>Programmes en cours et à venir d'une chaîne Xtream ; null si le serveur ne répond pas (ou par une page d'erreur).</summary>
         async Task<List<Programme>> FetchShortEpgAsync(string sid)
         {
             try
             {
-                return XtreamParse.EpgListings(await RawAsync("get_short_epg", TimeSpan.FromSeconds(15), ("stream_id", sid), ("limit", "10")));
+                var list = XtreamParse.EpgListings(await RawAsync("get_short_epg", TimeSpan.FromSeconds(15), ("stream_id", sid), ("limit", "10")),
+                    out bool readable, out _);
+                return readable ? list : null;
             }
             catch (Exception)
             {
-                return new List<Programme>();
+                return null;
             }
+        }
+
+        /// <summary>
+        /// Jusqu'à quand des programmes reçus à l'instant suffisent : 20 min, ou la fin du dernier s'il finit avant ; 2 min
+        /// au moins, et 2 min après un échec (<see cref="ProgrammesFailed"/>).
+        /// </summary>
+        public static DateTimeOffset ProgrammesUntil(List<Programme> list, bool failed, DateTimeOffset now)
+        {
+            var soon = now + GuideRetry;
+            if (failed) return soon;
+            var until = now + EpgMaxAge;
+            if (list != null && list.Count > 0 && list[list.Count - 1].Stop < until) until = list[list.Count - 1].Stop;
+            return until > soon ? until : soon;
+        }
+
+        /// <summary>Le serveur n'a pas répondu à la dernière demande de <see cref="ProgrammesAsync"/> : à refaire bientôt.</summary>
+        public bool ProgrammesFailed(LiveChannel channel) =>
+            Source.Kind == SourceKind.Xtream
+                ? channel?.StreamId != null && epg.TryGetValue(channel.StreamId, out var e) && e.Failed
+                : GuideGapOf(channel) == GuideGap.Unavailable;
+
+        /// <summary>
+        /// Programmes d'une chaîne de playlist dans le guide XMLTV en mémoire : par son identifiant (« tvg-id »), sinon par
+        /// son nom. Null si le guide ne la connaît pas.
+        /// </summary>
+        List<Programme> InGuide(LiveChannel channel)
+        {
+            var guide = xmltv;
+            if (guide == null || guide.Count == 0) return null;
+            if (channel.TvgId != null && guide.TryGetValue(XmlTv.Key(channel.TvgId), out var list)) return list;
+            return guide.TryGetValue(XmlTv.NameKey(channel.RawName), out list) ? list : null;
+        }
+
+        /// <summary>
+        /// Pourquoi <see cref="GuideAsync"/> n'a rien rendu pour cette chaîne (à demander juste après elle) : le guide n'en
+        /// dit rien, le serveur n'a pas répondu, ou la playlist n'a pas de guide.
+        /// </summary>
+        public GuideGap GuideGapOf(LiveChannel channel)
+        {
+            if (Source.Kind == SourceKind.Playlist)
+                return NoGuide ? GuideGap.NoGuide : xmltvFailed && (xmltv == null || xmltv.Count == 0) ? GuideGap.Unavailable : GuideGap.NotListed;
+            if (Source.Kind != SourceKind.Xtream || channel?.StreamId == null) return GuideGap.NotListed;
+            lock (guideGate) return guides.TryGetValue(channel.StreamId, out var e) && e.Failed ? GuideGap.Unavailable : GuideGap.NotListed;
         }
 
         /// <summary>Programme complet (replay inclus) pour le guide ; d'une playlist : la journée en cours au moins.</summary>
@@ -1609,7 +1710,7 @@ namespace FluxTV.Core
         /// <see cref="XmlTv.Window"/>), chargé au premier besoin comme pour <see cref="ProgrammesAsync"/>.</item>
         /// <item>Démo : les programmes fictifs de la démo, répétés sur toute la fenêtre (8 jours autour de maintenant au plus).</item>
         /// </list>
-        /// Jamais d'erreur (liste vide) sauf l'annulation par <paramref name="cancel"/> : OperationCanceledException,
+        /// Jamais d'erreur (liste vide : <see cref="GuideGapOf"/> dit pourquoi) sauf l'annulation par <paramref name="cancel"/> : OperationCanceledException,
         /// et la requête continue si un autre appel l'attend encore. À appeler depuis le fil de l'interface, comme
         /// <see cref="ProgrammesAsync"/> (le guide XMLTV y est lu et remplacé).
         /// </summary>
@@ -1626,13 +1727,10 @@ namespace FluxTV.Core
                     if (channel.StreamId == null) return new List<Programme>();
                     return Programme.Window(await XtreamGuideAsync(channel.StreamId, now, cancel), from, to);
                 default:
-                    if (channel.TvgId == null) return new List<Programme>();
                     try { await Cancellable(LoadXmltvIfNeededAsync(), cancel); }
                     catch (OperationCanceledException) when (cancel.IsCancellationRequested) { throw; }
                     catch (Exception) { return new List<Programme>(); }
-                    var guide = xmltv;
-                    return guide != null && guide.TryGetValue(XmlTv.Key(channel.TvgId), out var l)
-                        ? Programme.Window(l, from, to) : new List<Programme>();
+                    return Programme.Window(InGuide(channel), from, to);
             }
         }
 
@@ -1685,7 +1783,10 @@ namespace FluxTV.Core
                 guides.TryGetValue(sid, out var old);
                 var result = list ?? old?.List ?? new List<Programme>();
                 if (!current) return result;
-                guides[sid] = new GuideEntry { List = result, Until = at + (list != null ? EpgMaxAge : GuideRetry), Used = ++guideClock };
+                guides[sid] = new GuideEntry
+                {
+                    List = result, Until = at + (list != null ? EpgMaxAge : GuideRetry), Failed = list == null, Used = ++guideClock,
+                };
                 while (guides.Count > GuideChannelsMax)
                 {
                     string oldest = null;
@@ -1879,15 +1980,19 @@ namespace FluxTV.Core
         /// </summary>
         async Task LoadXmltvIfNeededAsync()
         {
-            if (xmltv != null)
+            var known = xmltv;
+            if (known != null)
             {
-                if (DateTimeOffset.UtcNow >= xmltvNext || guideOutdated)
+                if (DateTimeOffset.UtcNow < xmltvNext && !guideOutdated) return;
+                guideOutdated = false;
+                if (known.Count > 0)
                 {
-                    guideOutdated = false;
+                    // Le guide en mémoire sert pendant sa mise à jour
                     _ = StartXmltv().ContinueWith(t => { var ignored = t.Exception; }, CancellationToken.None,
                         TaskContinuationOptions.OnlyOnFaulted, TaskScheduler.Default);
+                    return;
                 }
-                return;
+                // Rien à montrer (échec, guide vide) : le nouvel essai est attendu
             }
             await StartXmltv();
         }
@@ -1906,76 +2011,134 @@ namespace FluxTV.Core
             var now = DateTimeOffset.UtcNow;
             Dictionary<string, List<Programme>> guide = null;
             string error = null;
-            bool failed = false;
             M3UCatalog p = null;
             try { p = (M3UCatalog)(await PlaylistAsync(false, CancellationToken.None)).Value; }
             // Sans playlist, pas de guide (l'erreur est affichée avec les chaînes) : nouvel essai bientôt
-            catch (Exception) { failed = true; }
-            if (p != null && !string.IsNullOrEmpty(p.EpgUrl))
+            catch (Exception) { }
+            bool failed = p == null, soon = failed;
+            var urls = M3U.GuideUrls(p?.EpgUrl);
+            // Adresse d'une autre sorte (« ftp:// ») : essayée telle quelle, pour que l'erreur soit dite
+            if (urls.Count == 0 && !string.IsNullOrEmpty(p?.EpgUrl)) urls.Add(p.EpgUrl);
+            if (urls.Count > GuideFilesMax) urls.RemoveRange(GuideFilesMax, urls.Count - GuideFilesMax);
+            if (urls.Count > 0)
             {
-                var wanted = new HashSet<string>(p.Live.Where(c => c.TvgId != null).Select(c => c.TvgId), StringComparer.Ordinal);
-                const string name = "epg.xml";
-                if (NeedsDownload(name, GuideMaxAge, false))
+                // Chaînes cherchées par leur identifiant, et par leur nom pour celles qui n'en ont pas (ou pas le même)
+                HashSet<string> wanted = null, names = null;
+                await Task.Run(() =>
                 {
-                    // Écrit directement sur le disque, puis vérifié : une page d'erreur reçue à la place du
-                    // guide ne remplace pas celui qui marche. Un seul téléchargement du guide à la fois.
-                    using (await FileGate.EnterAsync(cache.PathOf(name), CancellationToken.None))
+                    wanted = new HashSet<string>(p.Live.Where(c => c.TvgId != null).Select(c => c.TvgId), StringComparer.Ordinal);
+                    names = new HashSet<string>(p.Live.Select(c => XmlTv.NameKey(c.RawName)).Where(n => n.Length > 0), StringComparer.Ordinal);
+                });
+                var files = new List<GuideFile>();
+                for (int i = 0; i < urls.Count; i++) files.Add(await FetchGuideFileAsync(GuideFileName(i), urls[i], wanted, names, now));
+                failed = files.All(f => f.Failed);
+                soon = files.All(f => f.Offline);
+                // Échec : le guide déjà en mémoire, encore récent, sert en attendant (pas relu pour rien)
+                if (failed && xmltv != null && IsCurrent(gen) && now - xmltvParsedAt < GuideMaxAge)
+                    guide = xmltv;
+                else
+                    foreach (var f in files)
                     {
-                        var fresh = cache.PathOf("epg.new");
-                        try
+                        var read = f.Read;
+                        if (read == null && cache.Exists(f.Name))
                         {
-                            await HttpLoader.DownloadAsync(p.EpgUrl, fresh, TimeSpan.FromSeconds(180));
-                            var read = await Task.Run(() => XmlTv.ParseFile(fresh, wanted, now));
-                            if (read.Count > 0 || !cache.Exists(name))
-                            {
-                                cache.Replace(name, fresh);
-                                guide = read;
-                            }
-                            else
-                            {
-                                // Rien d'utile dans la réponse : l'ancien guide reste, nouvel essai dans une demi-heure
-                                cache.Touch(name, RetrySoon(GuideMaxAge));
-                                error = NoProgrammesMessage();
-                                failed = true;
-                            }
+                            var file = cache.PathOf(f.Name);
+                            read = await Task.Run(() => XmlTv.ParseFile(file, wanted, now, names));
                         }
-                        catch (FluxException e)
-                        {
-                            error = e.Kind == FluxError.BadAddress
-                                ? Tr.T("L’adresse du guide TV n’est pas valide (exemple : http://mon-fournisseur.com/guide.xml).",
-                                       "The TV guide address isn't valid (example: http://my-provider.com/guide.xml).")
-                                : Tr.T("Le guide TV n’a pas pu être téléchargé. ", "The TV guide couldn't be downloaded. ") + FluxException.MessageOf(e);
-                            failed = true;
-                        }
-                        finally
-                        {
-                            cache.Delete("epg.new");
-                            MarkAttempted(name);
-                        }
+                        if (read == null) continue;
+                        // Une chaîne garde le programme du premier guide qui la connaît
+                        if (guide == null) guide = read;
+                        else
+                            foreach (var kv in read)
+                                if (!guide.ContainsKey(kv.Key)) guide[kv.Key] = kv.Value;
                     }
-                }
-                if (guide == null)
-                {
-                    // Échec : le guide déjà en mémoire, encore récent, sert en attendant (pas relu pour rien)
-                    if (failed && xmltv != null && IsCurrent(gen) && now - xmltvParsedAt < GuideMaxAge)
-                        guide = xmltv;
-                    else if (cache.Exists(name))
-                    {
-                        var file = cache.PathOf(name);
-                        guide = await Task.Run(() => XmlTv.ParseFile(file, wanted, now));
-                    }
-                }
+                if (failed) error = files.Select(f => f.Error).FirstOrDefault(e => e != null);
                 if (error == null && (guide == null || guide.Count == 0)) error = NoProgrammesMessage();
             }
             if (!IsCurrent(gen)) return;
+            // Guides retirés de la playlist (ou de la source) : leurs copies aussi
+            if (p != null)
+                for (int i = urls.Count; i < GuideFilesMax; i++)
+                {
+                    cache.Delete(GuideFileName(i));
+                    cache.Delete(GuideFileName(i) + ".src");
+                }
             if (guide != null && !ReferenceEquals(guide, xmltv))
             {
                 xmltv = guide;
                 xmltvParsedAt = now;
             }
-            if (xmltv == null) xmltv = new Dictionary<string, List<Programme>>(StringComparer.Ordinal);
+            if (xmltv == null || (p != null && urls.Count == 0)) xmltv = new Dictionary<string, List<Programme>>(StringComparer.Ordinal);
+            NoGuide = p != null && urls.Count == 0;
             LastGuideError = error;
-            xmltvNext = now + (failed ? RetryDelay : GuideMaxAge);
+            xmltvFailed = failed;
+            // Pas de connexion : l'échec est immédiat, le nouvel essai peut l'être presque autant
+            xmltvNext = now + (!failed ? GuideMaxAge : soon ? GuideRetry : RetryDelay);
+        }
+
+        /// <summary>Un des guides de la playlist, après son téléchargement s'il en fallait un.</summary>
+        sealed class GuideFile
+        {
+            public string Name;
+            /// <summary>Programmes de la réponse ; null : à lire dans la copie du cache (encore valable, ou ancienne après un échec).</summary>
+            public Dictionary<string, List<Programme>> Read;
+            public string Error;
+            /// <summary>Pas de réponse utile ; <see cref="Offline"/> : pas de connexion du tout.</summary>
+            public bool Failed, Offline;
+        }
+
+        static string GuideFileName(int index) => index == 0 ? "epg.xml" : "epg-" + (index + 1) + ".xml";
+
+        /// <summary>
+        /// Télécharge un guide si sa copie est absente ou trop vieille, ou si elle vient d'une autre adresse (guide ajouté
+        /// ou corrigé avec « Changer de source » : la playlist, et donc le cache, sont les mêmes).
+        /// </summary>
+        async Task<GuideFile> FetchGuideFileAsync(string name, string url, ISet<string> wanted, ISet<string> names, DateTimeOffset now)
+        {
+            var result = new GuideFile { Name = name };
+            var origin = Hash.Fnv1a64Hex(url);
+            var known = cache.ReadAny(name + ".src");
+            if (!NeedsDownload(name, GuideMaxAge, known == null || Encoding.ASCII.GetString(known) != origin)) return result;
+            // Écrit directement sur le disque, puis vérifié : une page d'erreur reçue à la place du
+            // guide ne remplace pas celui qui marche. Un seul téléchargement du guide à la fois.
+            using (await FileGate.EnterAsync(cache.PathOf(name), CancellationToken.None))
+            {
+                var part = name.Replace(".xml", ".new");
+                var fresh = cache.PathOf(part);
+                try
+                {
+                    await HttpLoader.DownloadAsync(url, fresh, TimeSpan.FromSeconds(180));
+                    var read = await Task.Run(() => XmlTv.ParseFile(fresh, wanted, now, names));
+                    if (read.Count > 0 || !cache.Exists(name))
+                    {
+                        cache.Replace(name, fresh);
+                        cache.Write(name + ".src", Encoding.ASCII.GetBytes(origin));
+                        result.Read = read;
+                    }
+                    else
+                    {
+                        // Rien d'utile dans la réponse : l'ancien guide reste, nouvel essai dans une demi-heure
+                        cache.Touch(name, RetrySoon(GuideMaxAge));
+                        result.Error = NoProgrammesMessage();
+                        result.Failed = true;
+                    }
+                }
+                catch (FluxException e)
+                {
+                    result.Error = e.Kind == FluxError.BadAddress
+                        ? Tr.T("L’adresse du guide TV n’est pas valide (exemple : http://mon-fournisseur.com/guide.xml).",
+                               "The TV guide address isn't valid (example: http://my-provider.com/guide.xml).")
+                        : Tr.T("Le guide TV n’a pas pu être téléchargé. ", "The TV guide couldn't be downloaded. ") + FluxException.MessageOf(e);
+                    result.Failed = true;
+                    result.Offline = e.Kind == FluxError.Offline || e.Kind == FluxError.Network;
+                }
+                finally
+                {
+                    cache.Delete(part);
+                    MarkAttempted(name);
+                }
+            }
+            return result;
         }
 
         static string NoProgrammesMessage() =>

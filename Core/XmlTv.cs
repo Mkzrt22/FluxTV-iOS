@@ -24,6 +24,18 @@ namespace FluxTV.Core
         /// </summary>
         public static string Key(string id) => (id ?? "").Trim().ToLowerInvariant();
 
+        /// <summary>
+        /// Clé d'une chaîne d'après son nom, pour une playlist sans « tvg-id » (ou dont l'identifiant n'est pas celui du
+        /// guide) : « FR| TF1 FHD » dans la playlist et « TF1 HD » dans le guide désignent la même chaîne ; « Canal » et
+        /// « Canal+ » non. Vide si le nom ne dit rien. Ne ressemble jamais à un identifiant (voir <see cref="Key"/>).
+        /// </summary>
+        public static string NameKey(string name)
+        {
+            var folded = TextTools.Fold(TextTools.CleanChannel(name).Name);
+            var letters = new string(folded.Where(c => char.IsLetterOrDigit(c) || c == '+').ToArray());
+            return letters.Length == 0 ? "" : "\u0001" + letters;
+        }
+
         /// <summary>Durée de vie d'un guide lu : il est relu (ou retéléchargé) au plus tard après ce délai.</summary>
         public static readonly TimeSpan Lifetime = TimeSpan.FromHours(6);
 
@@ -52,24 +64,27 @@ namespace FluxTV.Core
             return (from, to);
         }
 
-        /// <summary>Le résultat est indexé par <see cref="Key"/>.</summary>
-        public static Dictionary<string, List<Programme>> Parse(byte[] data, ISet<string> wanted, DateTimeOffset now)
+        /// <summary>
+        /// Programmes des chaînes voulues, indexés par <see cref="Key"/> ; avec <paramref name="names"/> (clés
+        /// <see cref="NameKey"/>), aussi ceux des chaînes du guide qui portent ces noms, indexés par la clé du nom.
+        /// </summary>
+        public static Dictionary<string, List<Programme>> Parse(byte[] data, ISet<string> wanted, DateTimeOffset now, ISet<string> names = null)
         {
             using (var memory = new MemoryStream(data ?? new byte[0]))
             using (var stream = Gzip.IsGzip(data) ? Gzip.Reading(memory) : memory)
-                return Parse(stream, wanted, now);
+                return Parse(stream, wanted, now, names);
         }
 
         /// <summary>
         /// Guide lu en flux depuis le disque, décompressé au fil de la lecture : un guide de plusieurs
         /// centaines de Mo ne passe jamais en entier par la mémoire.
         /// </summary>
-        public static Dictionary<string, List<Programme>> ParseFile(string path, ISet<string> wanted, DateTimeOffset now)
+        public static Dictionary<string, List<Programme>> ParseFile(string path, ISet<string> wanted, DateTimeOffset now, ISet<string> names = null)
         {
             try
             {
                 using (var stream = Gzip.OpenFile(path))
-                    return Parse(stream, wanted, now);
+                    return Parse(stream, wanted, now, names);
             }
             catch (IOException) { return new Dictionary<string, List<Programme>>(StringComparer.Ordinal); }
             catch (UnauthorizedAccessException) { return new Dictionary<string, List<Programme>>(StringComparer.Ordinal); }
@@ -84,7 +99,7 @@ namespace FluxTV.Core
             public string Desc;
         }
 
-        public static Dictionary<string, List<Programme>> Parse(Stream stream, ISet<string> wanted, DateTimeOffset now)
+        public static Dictionary<string, List<Programme>> Parse(Stream stream, ISet<string> wanted, DateTimeOffset now, ISet<string> names = null)
         {
             var (from, to) = Window(now);
             // Sans « stop » (attribut facultatif), la fin est le début du programme suivant : on lit un peu
@@ -93,6 +108,11 @@ namespace FluxTV.Core
             var looseTo = to.AddHours(6);
             var keys = new HashSet<string>(wanted.Select(Key), StringComparer.Ordinal);
             var pending = new Dictionary<string, List<Pending>>(StringComparer.Ordinal);
+            // Chaînes du guide choisies par leur nom (« display-name »), annoncées avant les programmes : la première
+            // déclarée sous un nom le garde
+            var named = new Dictionary<string, List<string>>(StringComparer.Ordinal);
+            var taken = new HashSet<string>(StringComparer.Ordinal);
+            string declared = null;
             // Une seule copie des titres répétés (« Journal », « Météo »…)
             var titles = new Dictionary<string, string>(StringComparer.Ordinal);
             var settings = new XmlReaderSettings
@@ -118,15 +138,29 @@ namespace FluxTV.Core
                     r.MoveToContent();
                     while (!r.EOF)
                     {
+                        if (r.NodeType == XmlNodeType.Element && names != null && r.Name == "display-name" && !string.IsNullOrEmpty(declared))
+                        {
+                            string shown;
+                            try { shown = r.ReadElementContentAsString(); }
+                            catch (XmlException) { shown = null; r.Skip(); }
+                            var name = NameKey(shown);
+                            if (name.Length > 0 && names.Contains(name) && taken.Add(name))
+                            {
+                                if (!named.TryGetValue(declared, out var under)) named[declared] = under = new List<string>();
+                                under.Add(name);
+                            }
+                            continue;
+                        }
                         if (r.NodeType != XmlNodeType.Element || r.Name != "programme")
                         {
+                            if (r.NodeType == XmlNodeType.Element && r.Name == "channel") declared = Key(r.GetAttribute("id"));
                             r.Read();
                             continue;
                         }
                         var channel = Key(r.GetAttribute("channel"));
                         var start = Date(r.GetAttribute("start"));
                         var stop = Date(r.GetAttribute("stop"));
-                        bool keep = channel.Length > 0 && keys.Contains(channel) && start.HasValue
+                        bool keep = channel.Length > 0 && (keys.Contains(channel) || named.ContainsKey(channel)) && start.HasValue
                                     && (stop.HasValue
                                         ? stop > start && stop >= from && start <= to
                                         : start >= looseFrom && start <= looseTo);
@@ -198,7 +232,10 @@ namespace FluxTV.Core
                     if (end.Value <= p.Start || end.Value < from || p.Start > to) continue;
                     output.Add(new Programme(p.Start, end.Value, p.Title, p.Desc));
                 }
-                if (output.Count > 0) result[kv.Key] = output;
+                if (output.Count == 0) continue;
+                if (keys.Contains(kv.Key)) result[kv.Key] = output;
+                if (named.TryGetValue(kv.Key, out var shownNames))
+                    foreach (var name in shownNames) result[name] = output;
             }
             return result;
         }

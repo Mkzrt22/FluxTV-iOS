@@ -22,6 +22,7 @@ namespace FluxTV.Core
     /// <summary>Contenu d'une playlist, réparti comme avec un compte Xtream.</summary>
     public sealed class M3UCatalog
     {
+        /// <summary>Adresse du guide TV, ou plusieurs séparées par des virgules (voir <see cref="M3U.GuideUrls"/>). Null : aucun guide.</summary>
         public string EpgUrl;
         public List<Category> LiveCategories = new List<Category>();
         public List<LiveChannel> Live = new List<LiveChannel>();
@@ -50,7 +51,7 @@ namespace FluxTV.Core
         public static (List<M3UEntry> Entries, string EpgUrl) ParseLines(TextReader reader)
         {
             var entries = new List<M3UEntry>();
-            string epg = null;
+            var guides = new List<string>();
             string name = "", logo = null, group = Tr.T("Autres", "Other"), tvgId = null, ua = null;
             int num = 0;
             bool pending = false;
@@ -71,8 +72,8 @@ namespace FluxTV.Core
                     {
                         var a = Attributes(line);
                         if (!a.TryGetValue("x-tvg-url", out var u)) a.TryGetValue("url-tvg", out u);
-                        u = u?.Split(',').FirstOrDefault()?.Trim();
-                        if (u != null && u.StartsWith("http", StringComparison.OrdinalIgnoreCase)) epg = u;
+                        foreach (var g in GuideUrls(u))
+                            if (!guides.Contains(g)) guides.Add(g);
                     }
                     else if (upper.StartsWith("#EXTINF", StringComparison.Ordinal))
                     {
@@ -123,8 +124,23 @@ namespace FluxTV.Core
                 group = Tr.T("Autres", "Other");
                 num = 0;
             }
-            return (entries, epg);
+            return (entries, guides.Count == 0 ? null : string.Join(",", guides));
         }
+
+        /// <summary>
+        /// Adresses du guide TV d'une playlist (« x-tvg-url ») ou d'une saisie : une ou plusieurs, séparées par une virgule,
+        /// un point-virgule ou une espace. Une virgule à l'intérieur d'une adresse en fait partie (« ?ids=1,2 »).
+        /// </summary>
+        public static List<string> GuideUrls(string text)
+        {
+            var list = new List<string>();
+            foreach (Match m in GuideAddresses.Matches(text ?? ""))
+                if (!list.Contains(m.Value)) list.Add(m.Value);
+            return list;
+        }
+
+        /// <summary>De « http » à l'espace suivante, ou à un séparateur suivi d'une autre adresse.</summary>
+        static readonly Regex GuideAddresses = new Regex(@"(?<![^\s,;])https?://\S+?(?=[,;]+https?://|[,;]*(?:\s|$))", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
 
         /// <summary>
         /// Options collées à l'adresse, à la manière de Kodi : « http://…/flux.m3u8|User-Agent=VLC&amp;Referer=… ».

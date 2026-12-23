@@ -1562,7 +1562,7 @@ namespace FluxTV.Views
             SubtitleText.Text = ch != null ? app.CategoryName(ch.CategoryId) ?? "" : current.Subtitle ?? "";
             if (ch != null) app.RequestProgrammes(ch);
             var (now, next) = app.NowNext(ch);
-            LiveNow.Text = now?.Title ?? Tr.T("Programme non communiqué", "No programme info");
+            LiveNow.Text = now?.Title ?? GuideText.Missing(app.ProgrammeGap(ch));
             // Sans guide : le message reste discret (gris), un vrai titre de programme est en blanc
             LiveNow.Foreground = now != null ? Palette.Text : Palette.TextDim;
             LiveProgress.Visibility = now != null ? Visibility.Visible : Visibility.Collapsed;
@@ -2436,10 +2436,12 @@ namespace FluxTV.Views
             PanelTitle.Text = Tr.T("Chaînes", "Channels");
             PanelAcceptHint.Text = Tr.T("Regarder", "Watch");
             PanelFavoriteHint.Visibility = Visibility.Visible;
+            var numberWidth = ChannelItem.NumberWidthOf(request.Channels);
             panelChannels = request.Channels.Select(ch =>
             {
                 var c = new ChannelItem(ch)
                 {
+                    NumberWidth = numberWidth,
                     IsFavorite = app.Library.IsFavorite(ch.Id),
                     IsPlaying = IsCurrentChannel(ch),
                 };

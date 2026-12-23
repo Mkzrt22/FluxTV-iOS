@@ -77,6 +77,8 @@ namespace FluxTV.Views
                            "Your current source stays in place until the new one works. Press Ⓑ to cancel.")
                     : Tr.T("Ta source actuelle reste en place tant que la nouvelle ne fonctionne pas. Appuie sur Échap pour annuler.",
                            "Your current source stays in place until the new one works. Press Esc to cancel.");
+                // Guide TV ajouté à la playlist en place : pas besoin de retaper son adresse
+                if (KeepsPlaylist) PlaylistBox.PlaceholderText = Tr.T("Laisse vide pour garder ta playlist", "Leave empty to keep your playlist");
             }
             ShowChoices();
         }
@@ -207,9 +209,22 @@ namespace FluxTV.Views
             await ConnectAsync(Source.Xtream(account), XtreamConnect);
         }
 
+        /// <summary>Changement de source depuis une playlist : son adresse laissée vide la garde, avec un autre guide TV.</summary>
+        bool KeepsPlaylist => adding && app.Source?.Kind == SourceKind.Playlist;
+
         async void OnConnectPlaylist(object sender, RoutedEventArgs e)
         {
             var url = (PlaylistBox.Text ?? "").Trim();
+            if (url.Length == 0 && KeepsPlaylist)
+            {
+                if (string.IsNullOrWhiteSpace(EpgBox.Text))
+                {
+                    ShowError(Tr.T("Indique l’adresse de la playlist, ou celle du guide TV.", "Enter the playlist URL, or the TV guide URL."));
+                    return;
+                }
+                await ConnectAsync(Source.Playlist(app.Source.PlaylistUrl, EpgBox.Text), PlaylistConnect);
+                return;
+            }
             if (url.Length == 0)
             {
                 ShowError(Tr.T("Indique l’adresse de la playlist.", "Enter the playlist URL."));

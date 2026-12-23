@@ -61,11 +61,16 @@ namespace FluxTV.Views
             categoryTimer.Tick += (s, e) =>
             {
                 categoryTimer.Stop();
-                if (pending != null && pending != current) ShowCategory(pending, null);
+                if (pending == null || pending == current) return;
+                // ➡ juste avant : le focus est déjà dans la liste remplacée, il va sur la première chaîne de la nouvelle
+                var inChannels = Tv.IsInside(FocusManager.GetFocusedElement() as DependencyObject, Channels);
+                ShowCategory(pending, null);
+                if (inChannels) RefocusChannel(null, 0);
             };
             tick.Tick += (s, e) =>
             {
                 foreach (var c in channels) ApplyProgramme(c);
+                RequestVisible();
                 ShowDetails(detail);
                 // Programme ouvert : en cours, passé (replay), à venir remis à l'heure
                 var items = programmeItems;
@@ -119,7 +124,7 @@ namespace FluxTV.Views
             {
                 _ = Tv.FocusItemAsync(Categories, current ?? categories[0]);
             }
-            else if (RetryButton.Visibility == Visibility.Visible)
+            else if (StateActions.Visibility == Visibility.Visible)
             {
                 RetryButton.Focus(FocusState.Keyboard);
             }
@@ -223,11 +228,14 @@ namespace FluxTV.Views
                 ShowState();
                 return;
             }
+            // Chaînes arrivées après « Réessayer » : le focus, resté sur ses boutons, passe à la liste
+            var onActions = Tv.IsInside(FocusManager.GetFocusedElement() as DependencyObject, StateActions);
             StatePanel.Visibility = Visibility.Collapsed;
             StateRing.IsActive = false;
             if (ReferenceEquals(builtFor, live))
             {
                 RefreshSpecial();
+                if (onActions) FocusDefault();
                 return;
             }
             // Listes remplacées (actualisation, mise à jour en arrière-plan, filtre adultes) : la catégorie affichée et la
@@ -260,6 +268,7 @@ namespace FluxTV.Views
                 CloseProgramme();
             if (index >= 0) RefocusChannel(keepChannel, index);
             else if (categoryFocused && current != null) _ = Tv.FocusItemAsync(Categories, current);
+            else if (onActions) FocusDefault();
         }
 
         List<CategoryItem> MakeCategories()
@@ -289,7 +298,7 @@ namespace FluxTV.Views
                 StateRing.Visibility = Visibility.Collapsed;
                 StateTitle.Text = Tr.T("Impossible de charger tes chaînes", "Couldn’t load your channels");
                 StateText.Text = app.LiveError;
-                RetryButton.Visibility = Visibility.Visible;
+                StateActions.Visibility = Visibility.Visible;
             }
             else
             {
@@ -297,12 +306,16 @@ namespace FluxTV.Views
                 StateRing.IsActive = true;
                 StateTitle.Text = Tr.T("Chargement des chaînes…", "Loading channels…");
                 StateText.Text = Tr.T("La première fois, cela peut prendre quelques secondes.", "The first time, this can take a few seconds.");
-                RetryButton.Visibility = Visibility.Collapsed;
+                // « Réessayer » : les boutons restent pendant le chargement, et le focus avec eux (comme sur l'accueil)
+                if (!Tv.IsInside(FocusManager.GetFocusedElement() as DependencyObject, StateActions)) StateActions.Visibility = Visibility.Collapsed;
                 if (!app.LiveLoading) _ = app.LoadLiveAsync();
             }
         }
 
         void OnRetry(object sender, RoutedEventArgs e) => _ = app.LoadLiveAsync(true);
+
+        /// <summary>Abonnement expiré, fournisseur changé : une autre source, sans passer par les réglages.</summary>
+        void OnChangeSource(object sender, RoutedEventArgs e) => ShellPage.Current?.ShowAddSource();
 
         List<LiveChannel> ChannelsOf(CategoryItem c)
         {
@@ -320,9 +333,11 @@ namespace FluxTV.Views
             current = c;
             c.IsCurrent = true;
             channelById.Clear();
-            channels = new ObservableCollection<ChannelItem>(ChannelsOf(c).Select(ch =>
+            var list = ChannelsOf(c);
+            var numberWidth = ChannelItem.NumberWidthOf(list);
+            channels = new ObservableCollection<ChannelItem>(list.Select(ch =>
             {
-                var item = new ChannelItem(ch) { IsFavorite = app.Library.IsFavorite(ch.Id) };
+                var item = new ChannelItem(ch) { IsFavorite = app.Library.IsFavorite(ch.Id), NumberWidth = numberWidth };
                 ApplyProgramme(item);
                 channelById[ch.Id] = item;
                 return item;
@@ -657,6 +672,7 @@ namespace FluxTV.Views
             UpdateHints();
             var repo = app.Repo;
             var (from, to) = DayOf(DateTimeOffset.UtcNow);
+            var gap = GuideGap.NotListed;
             List<Programme> list;
             try
             {
@@ -669,6 +685,7 @@ namespace FluxTV.Views
             catch (Exception)
             {
                 list = new List<Programme>();
+                gap = GuideGap.Unavailable;
             }
             finally
             {
@@ -685,8 +702,9 @@ namespace FluxTV.Views
             ProgrammeRing.Visibility = Visibility.Collapsed;
             if (items.Count == 0)
             {
-                ProgrammeStateText.Text = Tr.T("Ton fournisseur ne donne pas de programme pour cette chaîne.",
-                                               "Your provider doesn’t list a schedule for this channel.");
+                // Rien dans le guide, serveur qui ne répond pas ou playlist sans guide : ce n'est pas la même chose
+                if (repo != null && gap == GuideGap.NotListed) gap = repo.GuideGapOf(ch);
+                ProgrammeStateText.Text = GuideText.MissingDetail(gap, repo?.LastGuideError, true);
                 return;
             }
             ProgrammeState.Visibility = Visibility.Collapsed;
@@ -826,6 +844,14 @@ namespace FluxTV.Views
         }
 
         // ───────────────────────────── Guide TV ─────────────────────────────
+
+        /// <summary>Lignes à l'écran : programmes redemandés quand ils sont dépassés, ou après une panne du serveur.</summary>
+        void RequestVisible()
+        {
+            if (!(Channels.ItemsPanelRoot is ItemsStackPanel panel) || panel.FirstVisibleIndex < 0) return;
+            for (int i = panel.FirstVisibleIndex; i <= panel.LastVisibleIndex && i < channels.Count; i++)
+                app.RequestProgrammes(channels[i].Channel);
+        }
 
         void ApplyProgramme(ChannelItem item)
         {

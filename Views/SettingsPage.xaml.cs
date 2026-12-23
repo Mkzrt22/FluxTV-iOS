@@ -257,8 +257,13 @@ namespace FluxTV.Views
                 SetLine(AccountDetail, ExpiryLine());
                 SetLine(ConnectionsDetail, ConnectionsLine());
             }
-            GuideDetail.Text = guideError == null ? "" : Tr.T("Guide TV\u00A0: ", "TV guide: ") + guideError;
-            GuideDetail.Visibility = guideError == null ? Visibility.Collapsed : Visibility.Visible;
+            // Guide en panne, ou playlist qui n'en a pas : dit ici, avec quoi faire
+            var guideLine = guideError != null ? Tr.T("Guide TV\u00A0: ", "TV guide: ") + guideError
+                : s?.Kind == SourceKind.Playlist && app.Repo?.NoGuide == true
+                    ? Tr.T("Guide TV\u00A0: aucun. Ajoute son adresse avec «\u00A0Changer de source\u00A0».", "TV guide: none. Add its URL with “Change source”.")
+                : "";
+            GuideDetail.Text = guideLine;
+            GuideDetail.Visibility = guideLine.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
             // Abonnement expiré ou refusé : expliqué ici, « Changer de source » juste en dessous
             var problem = s == null ? null : app.AccountProblem;
             ProblemText.Text = problem ?? "";

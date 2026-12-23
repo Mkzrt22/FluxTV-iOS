@@ -24,6 +24,9 @@ namespace FluxTV.Core
         public string Detail { get; }
         /// <summary>Compte refusé (AccountInactive) : son état et son échéance. Null sinon.</summary>
         public AccountInfo Account { get; }
+        /// <summary>Serveur injoignable ou en panne : pas de connexion, pas de réponse à temps, code 5xx.</summary>
+        public bool Unreachable =>
+            Kind == FluxError.Offline || Kind == FluxError.Timeout || Kind == FluxError.Network || (Kind == FluxError.Http && Code >= 500);
 
         public FluxException(FluxError kind, string detail = null, int code = 0, AccountInfo account = null)
             : base(Describe(kind, detail, code, account))

@@ -47,8 +47,12 @@
                        HorizontalAlignment="Center" TextWrapping="WrapWholeWords" Margin="0,14,0,0" />
             <TextBlock x:Name="StateText" Style="{StaticResource BodyText}" TextAlignment="Center" HorizontalAlignment="Center"
                        Margin="0,6,0,0" MaxLines="4" />
-            <Button x:Name="RetryButton" Style="{StaticResource PrimaryButton}" HorizontalAlignment="Center" Margin="0,16,0,0"
-                    Click="OnRetry" Visibility="Collapsed" Content="{ui:T Fr='Réessayer', En='Retry'}" />
+            <!-- Chaînes impossibles à charger : les deux boutons côte à côte (⬅➡ de l'un à l'autre) -->
+            <StackPanel x:Name="StateActions" Orientation="Horizontal" HorizontalAlignment="Center" Margin="0,16,0,0" Visibility="Collapsed">
+                <Button x:Name="RetryButton" Style="{StaticResource PrimaryButton}" Click="OnRetry" Content="{ui:T Fr='Réessayer', En='Retry'}" />
+                <Button Style="{StaticResource FluxButton}" Click="OnChangeSource" Margin="14,0,0,0"
+                        Content="{ui:T Fr='Changer de source', En='Change source'}" />
+            </StackPanel>
         </StackPanel>
 
         <!-- Chaîne sous le focus : programme en cours et suivant -->
