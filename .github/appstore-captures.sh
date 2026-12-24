@@ -111,15 +111,12 @@ demarrer() {
   sleep 5
 }
 
-# Barre d'état propre (iPhone et iPad) du simulateur $1 : réseau plein, batterie pleine, et la vraie heure, celle du
-# « Bonsoir » de l'accueil et des programmes. Date et heure complètes : l'appareil les écrit dans sa langue (« 8:45 PM »).
+# Barre d'état propre (iPhone et iPad) du simulateur $1 : réseau et batterie pleins. L'heure est laissée au simulateur :
+# c'est celle du Mac, comme le « Bonsoir » de l'accueil et les programmes, écrite dans la langue de l'appareil (« 8:45 PM »).
 barre() {
-  local heure
-  heure="$(date +%Y-%m-%dT%H:%M:%S%z | sed -E 's/(..)$/:\1/')"
-  xcrun simctl status_bar "$1" override --time "$heure" --dataNetwork wifi --wifiMode active \
-    --wifiBars 3 --cellularMode active --cellularBars 4 --operatorName "" --batteryState charged \
-    --batteryLevel 100 >> "$OUT/journaux/barre.txt" 2>&1 ||
-  xcrun simctl status_bar "$1" override --time "$heure" --batteryState charged --batteryLevel 100 > /dev/null 2>&1
+  xcrun simctl status_bar "$1" override --dataNetwork wifi --wifiMode active --wifiBars 3 --cellularMode active \
+    --cellularBars 4 --operatorName "" --batteryState charged --batteryLevel 100 >> "$OUT/journaux/barre.txt" 2>&1 ||
+    log "  (barre d'état du simulateur)"
 }
 
 # Simulateur remis à neuf ($1), système dans la langue $2 (date de la barre d'état de l'iPad),
@@ -136,6 +133,7 @@ preparer() {
     xcrun simctl spawn "$1" defaults write -g AppleLocale -string "$loc" >> "$OUT/journaux/simulateur.txt" 2>&1
     xcrun simctl shutdown "$1" > /dev/null 2>&1
     demarrer "$1"
+    barre "$1"
   fi
   if ! xcrun simctl install "$1" "$3" >> "$OUT/journaux/simulateur.txt" 2>&1; then
     log "  ✘ installation"
@@ -189,7 +187,6 @@ essai() {
     log "  – $nom sauté"
     return
   fi
-  [ "$appareil_nom" != tv ] && barre "$udid"
   pid="$(lancer "$udid" "$nom" "$@" 2>> "$OUT/journal.txt")"
   if [ -z "$pid" ]; then
     log "  ✘ lancement impossible ($nom)"

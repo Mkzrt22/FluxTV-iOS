@@ -80,7 +80,7 @@ PUCES = {"fr": FORMATS + ["Sous-titres"], "en": FORMATS + ["Subtitles"], "pt": F
 # Apple TV : captures brutes, dans cet ordre
 ECRANS_TV = ["accueil", "direct", "guide", "lecture-film", "fiche-film", "fiche-serie"]
 # Plusieurs instants du film (captures -1, -2, -3) : celui retenu, par appareil et par langue
-INSTANT = {"iphone": {"fr": 2, "en": 2, "pt": 2}, "ipad": {"fr": 1, "en": 2, "pt": 2}, "tv": {"fr": 3, "en": 3, "pt": 3}}
+INSTANT = {"iphone": {"fr": 3, "en": 1, "pt": 3}, "ipad": {"fr": 2, "en": 2, "pt": 1}, "tv": {"fr": 3, "en": 3, "pt": 2}}
 
 
 def police(nom, taille):
