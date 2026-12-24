@@ -49,7 +49,7 @@ struct LiveView: View {
                              actionTitle: T("Réessayer", "Retry")) { Task { await app.loadLive(force: true) } }
             } else if app.live?.channels.isEmpty ?? true {
                 StateMessage(systemImage: "tv", title: T("Aucune chaîne", "No channels"),
-                             message: T("Ta source ne contient pas de chaînes en direct.", "Your source has no live channels."))
+                             message: app.countriesHint ?? T("Ta source ne contient pas de chaînes en direct.", "Your source has no live channels."))
             } else if useSidebar {
                 HStack(alignment: .top, spacing: Theme.s(18)) {
                     sidebar(chips)
@@ -139,24 +139,45 @@ struct LiveView: View {
 
     private func channelList(_ chips: [CategoryChips.Chip]) -> some View {
         let list = Self.channels(app, selection), favorites = selection == Self.favoritesId
-        return ScrollView {
+        let title = chips.first { $0.id == selection }?.title ?? T("Chaînes", "Channels")
+        #if os(tvOS)
+        // Le titre reste en place : une liste qui commence en haut de l'écran défile sous les onglets
+        return VStack(alignment: .leading, spacing: 0) {
+            listHeader(title, list, favorites).padding(.top, Theme.s(10)).padding(.horizontal, Theme.s(4))
+            channelRows(list, favorites)
+        }
+        .tvFocusSection()
+        #else
+        return channelRows(list, favorites, title: title)
+        #endif
+    }
+
+    private func listHeader(_ title: String, _ list: [LiveChannel], _ favorites: Bool) -> some View {
+        VStack(alignment: .leading, spacing: Theme.s(8)) {
+            HStack(alignment: .firstTextBaseline) {
+                Text(title).font(Theme.title(20)).foregroundStyle(Theme.text)
+                Spacer()
+                Text(Format.count(list.count, "chaîne", "chaînes", "channel", "channels", "canal", "canais"))
+                    .font(Theme.label(13)).foregroundStyle(Theme.textFaint)
+            }
+            if list.isEmpty {
+                Text(T("Aucune chaîne dans cette catégorie.", "No channels in this category."))
+                    .font(Theme.body(14)).foregroundStyle(Theme.textDim)
+                    .padding(.vertical, Theme.s(30))
+            } else {
+                Text(favorites ? T("Appui long sur une chaîne\u{A0}: programme, ordre des favoris.", "Press and hold a channel: schedule, order of favorites.")
+                     : T("Appui long sur une chaîne\u{A0}: favori, programme.", "Press and hold a channel: favorite, schedule."))
+                    .font(Theme.body(13)).foregroundStyle(Theme.textFaint)
+                    .padding(.bottom, Theme.s(4))
+            }
+        }
+    }
+
+    /// `title` : le titre défile avec la liste.
+    private func channelRows(_ list: [LiveChannel], _ favorites: Bool, title: String? = nil) -> some View {
+        ScrollView {
             LazyVStack(alignment: .leading, spacing: Theme.s(8)) {
-                HStack(alignment: .firstTextBaseline) {
-                    Text(chips.first { $0.id == selection }?.title ?? T("Chaînes", "Channels")).font(Theme.title(20)).foregroundStyle(Theme.text)
-                    Spacer()
-                    Text(Format.count(list.count, "chaîne", "chaînes", "channel", "channels", "canal", "canais"))
-                        .font(Theme.label(13)).foregroundStyle(Theme.textFaint)
-                }
-                if list.isEmpty {
-                    Text(T("Aucune chaîne dans cette catégorie.", "No channels in this category."))
-                        .font(Theme.body(14)).foregroundStyle(Theme.textDim)
-                        .padding(.vertical, Theme.s(30))
-                } else {
-                    Text(favorites ? T("Appui long sur une chaîne\u{A0}: programme, ordre des favoris.", "Press and hold a channel: schedule, order of favorites.")
-                         : T("Appui long sur une chaîne\u{A0}: favori, programme.", "Press and hold a channel: favorite, schedule."))
-                        .font(Theme.body(13)).foregroundStyle(Theme.textFaint)
-                        .padding(.bottom, Theme.s(4))
-                }
+                if let title { listHeader(title, list, favorites) }
                 ForEach(list) { ch in
                     HStack(spacing: 4) {
                         Button { app.play(channel: ch, in: list) } label: { ChannelRow(channel: ch) }
@@ -173,7 +194,6 @@ struct LiveView: View {
             .padding(.vertical, Theme.s(10))
         }
         .id(selection)
-        .tvFocusSection()
     }
 }
 
@@ -189,7 +209,7 @@ struct ScheduleView: View {
             .frame(maxWidth: .infinity)
             .fluxScreen()
             .screenTitle(channel.name)
-            .tvFullPage()
+            .tvFullPage(fillsTop: true)
     }
 }
 

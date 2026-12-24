@@ -61,7 +61,7 @@ struct SettingsView: View {
                 Button(role: .destructive) { app.withCode(T("Pour retirer la source.", "To remove the source.")) { confirmRemoval = true } } label: {
                     Label(T("Retirer cette source", "Remove this source"), systemImage: "rectangle.portrait.and.arrow.right")
                 }
-            } header: { Text(T("Source", "Source")) }
+            } header: { ListHeader(T("Source", "Source")) }
 
             // Titre dans les trois langues, pour s'y retrouver même dans une autre
             Section {
@@ -69,7 +69,7 @@ struct SettingsView: View {
                     ForEach(Tr.Language.allCases, id: \.self) { Text(verbatim: Lang.name($0)).tag($0) }
                 } label: { Label(T("Langue de l’app", "App language"), systemImage: "globe") }
                 .tvPickerStyle()
-            } header: { Text(verbatim: "Langue · Language · Idioma") }
+            } header: { ListHeader("Langue · Language · Idioma") }
 
             Section {
                 Toggle(isOn: autoplay) { Label(T("Enchaîner les épisodes", "Autoplay next episode"), systemImage: "forward.end") }
@@ -86,8 +86,8 @@ struct SettingsView: View {
                     Text(T("Très longue (6 s)", "Very long (6 s)")).tag(6000)
                 } label: { Label(T("Mémoire tampon", "Buffer"), systemImage: "timer") }
                 .tvPickerStyle()
-            } header: { Text(T("Lecture", "Playback")) } footer: {
-                Text(T("Si le direct coupe souvent, choisis une mémoire tampon plus longue.", "If live TV often cuts out, choose a longer buffer."))
+            } header: { ListHeader(T("Lecture", "Playback")) } footer: {
+                ListFooter(T("Si le direct coupe souvent, choisis une mémoire tampon plus longue.", "If live TV often cuts out, choose a longer buffer."))
             }
 
             Section {
@@ -107,8 +107,8 @@ struct SettingsView: View {
                 } label: { Label(T("Taille des sous-titres", "Subtitle size"), systemImage: "textformat.size") }
                 .tvPickerStyle()
                 Toggle(isOn: subtitleBackground) { Label(T("Fond sombre derrière les sous-titres", "Dark background behind subtitles"), systemImage: "rectangle.fill") }
-            } header: { Text(T("Son et sous-titres", "Audio and subtitles")) } footer: {
-                Text(T("La langue choisie dans le lecteur est retenue ici.", "The language you choose in the player is remembered here."))
+            } header: { ListHeader(T("Son et sous-titres", "Audio and subtitles")) } footer: {
+                ListFooter(T("La langue choisie dans le lecteur est retenue ici.", "The language you choose in the player is remembered here."))
             }
 
             Section {
@@ -126,8 +126,8 @@ struct SettingsView: View {
                         Text(app.settings.parentalCode == nil ? T("Sans code", "No PIN") : T("Code en place", "PIN set")).foregroundStyle(.secondary)
                     }
                 }
-            } header: { Text(T("Contenus", "Content")) } footer: {
-                Text(T("Contenus pour adultes et catégories masquées\u{A0}: dans Contrôle parental.", "Adult content and hidden categories: under Parental controls."))
+            } header: { ListHeader(T("Contenus", "Content")) } footer: {
+                ListFooter(T("Contenus pour adultes et catégories masquées\u{A0}: dans Contrôle parental.", "Adult content and hidden categories: under Parental controls."))
             }
 
             Section {
@@ -137,8 +137,8 @@ struct SettingsView: View {
                 Button(role: .destructive) { confirmClear = true } label: {
                     Label(T("Effacer l’historique, les reprises et les favoris", "Clear history, resume points and favorites"), systemImage: "trash")
                 }
-            } header: { Text(T("Mes données", "My data")) } footer: {
-                Text(T("Favoris, reprises et historique restent uniquement sur cet appareil.", "Favorites, resume points and history stay on this device only."))
+            } header: { ListHeader(T("Mes données", "My data")) } footer: {
+                ListFooter(T("Favoris, reprises et historique restent uniquement sur cet appareil.", "Favorites, resume points and history stay on this device only."))
             }
 
             Section {
@@ -157,8 +157,8 @@ struct SettingsView: View {
                     Label(T("Politique de confidentialité", "Privacy policy"), systemImage: "hand.raised")
                 }
                 #endif
-            } header: { Text(T("À propos", "About")) } footer: {
-                Text(T("FluxTV est un lecteur\u{A0}: il ne fournit aucune chaîne ni aucun contenu. Utilise uniquement les contenus auxquels tu as légalement accès.",
+            } header: { ListHeader(T("À propos", "About")) } footer: {
+                ListFooter(T("FluxTV est un lecteur\u{A0}: il ne fournit aucune chaîne ni aucun contenu. Utilise uniquement les contenus auxquels tu as légalement accès.",
                        "FluxTV is a player: it provides no channels or content. Only use content you have legal access to."))
             }
         }
@@ -236,7 +236,7 @@ private struct LicenseNoticesView: View {
             }
             .font(Theme.bodyRegular(14))
             .foregroundStyle(Theme.text)
-            .padding(Theme.pagePadding)
+            .padding(Theme.readableMargin)
             .frame(maxWidth: Theme.s(820), alignment: .leading)
         }
         .fluxScreen()
@@ -321,7 +321,7 @@ struct LegalView: View {
                 Sora © The Sora Project Authors, Manrope © The Manrope Project Authors. Licença SIL Open Font License 1.1.
                 """))
             }
-            .padding(Theme.pagePadding)
+            .padding(Theme.readableMargin)
             .frame(maxWidth: Theme.s(820), alignment: .leading)
         }
         .fluxScreen()

@@ -127,7 +127,7 @@ struct SearchView: View {
                         WideCard(title: ch.name, image: ch.logo, subtitle: app.categoryName(ch.categoryId),
                                  number: ch.num, fitImage: true, width: 190)
                     }
-                    .buttonStyle(FluxButtonStyle())
+                    .buttonStyle(FluxButtonStyle.card)
                 }
             }
             if !results.movies.isEmpty {

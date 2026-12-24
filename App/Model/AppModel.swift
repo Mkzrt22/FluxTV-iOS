@@ -480,6 +480,13 @@ final class AppModel: ObservableObject {
         return filter.shown(all, kind)
     }
 
+    /// À dire sur une page vide quand seuls certains pays sont gardés : la source, elle, n'est peut-être pas vide.
+    var countriesHint: String? {
+        let kept = library.data.choices.countries
+        return kept.isEmpty ? nil : T("Rien pour les pays que tu as gardés\u{A0}: ", "Nothing for the countries you kept: ") + ChoicesView.summary(kept) + ". "
+            + T("Change-les dans Réglages › Mes pays et catégories.", "Change them in Settings › My countries and categories.")
+    }
+
     /// Toutes les catégories du fournisseur, masquées comprises (réglages).
     func allCategories(_ kind: ContentKind) async throws -> [Category] {
         guard let repo else { return [] }

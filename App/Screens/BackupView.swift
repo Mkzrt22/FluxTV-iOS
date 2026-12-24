@@ -18,7 +18,7 @@ struct BackupView: View {
                 } label: { Label(T("Enregistrer une sauvegarde", "Save a backup"), systemImage: "square.and.arrow.down") }
                 Button { choosing = true } label: { Label(T("Restaurer une sauvegarde", "Restore a backup"), systemImage: "clock.arrow.circlepath") }
             } footer: {
-                Text(T("Tes favoris, ton historique, tes reprises et les épisodes vus, sans aucun identifiant de compte. Le même fichier se restaure dans FluxTV sur un autre appareil. Il s’ajoute à ce qui est déjà là\u{A0}: rien n’est perdu.",
+                ListFooter(T("Tes favoris, ton historique, tes reprises et les épisodes vus, sans aucun identifiant de compte. Le même fichier se restaure dans FluxTV sur un autre appareil. Il s’ajoute à ce qui est déjà là\u{A0}: rien n’est perdu.",
                        "Your favorites, history, watch progress and watched episodes, without any login details. The same file can be restored in FluxTV on another device. It’s added to what’s already there: nothing is lost."))
             }
         }

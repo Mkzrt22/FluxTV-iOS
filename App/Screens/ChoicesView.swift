@@ -13,7 +13,7 @@ struct ChoicesView: View {
                     CategoryOrderView()
                 } label: { Label(T("Ordre des catégories", "Category order"), systemImage: "arrow.up.arrow.down") }
             } footer: {
-                Text(T("Garde les pays qui t’intéressent et range tes catégories\u{A0}: listes, guide et zapping suivent.",
+                ListFooter(T("Garde les pays qui t’intéressent et range tes catégories\u{A0}: listes, guide et zapping suivent.",
                        "Keep the countries you care about and arrange your categories: lists, guide and channel surfing follow."))
             }
             Section {
@@ -35,7 +35,7 @@ struct ChoicesView: View {
                 } else {
                     HStack { Spacer(); ProgressView(); Spacer() }
                 }
-            } header: { Text(T("Pays", "Countries")) }
+            } header: { ListHeader(T("Pays", "Countries")) }
         }
         .fluxList()
         .screenTitle(T("Mes pays et catégories", "My countries and categories"))
@@ -94,11 +94,19 @@ private struct OrderRows: View {
                     }
                 } label: {
                     HStack(spacing: Theme.s(14)) {
-                        Text("\(at + 1)").foregroundStyle(.secondary).monospacedDigit()
-                        Text(c.name)
+                        Text("\(at + 1)").foregroundStyle(Theme.textDim).monospacedDigit()
+                        Text(c.name).foregroundStyle(Theme.text)
                         Spacer(minLength: 0)
                     }
+                    .font(Theme.label(15))
+                    .padding(.horizontal, Theme.s(16)).padding(.vertical, Theme.s(10))
+                    .background(RoundedRectangle(cornerRadius: Theme.s(14), style: .continuous).fill(Theme.glass))
+                    .contentShape(Rectangle())
                 }
+                .menuStyle(.button)
+                .buttonStyle(FluxButtonStyle(focusScale: 1.02))
+                .listRowInsets(EdgeInsets(top: Theme.s(3), leading: Theme.s(8), bottom: Theme.s(3), trailing: Theme.s(8)))
+                .listRowBackground(Color.clear)
             }
             #else
             ForEach(list) { Text($0.name) }
@@ -118,7 +126,7 @@ private struct OrderRows: View {
                 #endif
             }
         } footer: {
-            Text(list.isEmpty ? T("Pas encore de catégories ici.", "No categories here yet.")
+            ListFooter(list.isEmpty ? T("Pas encore de catégories ici.", "No categories here yet.")
                  : T("Monte ou descends une catégorie\u{A0}: elle garde cette place partout dans l’app.", "Move a category up or down: it keeps that place everywhere in the app."))
         }
     }

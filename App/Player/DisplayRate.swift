@@ -12,8 +12,13 @@ final class DisplayRate {
     private weak var manager: AVDisplayManager?
     private var current: Float = 0
 
+    /// AVKit ne sert ici qu'à la propriété qu'il ajoute à UIWindow. Sans l'une de ses classes, l'app est construite sans lui,
+    /// et la première vidéo la faisait planter.
+    private static let isAvailable = AVPlayerViewController.isSubclass(of: UIViewController.self)
+        && UIWindow.instancesRespond(to: #selector(getter: UIWindow.avDisplayManager))
+
     func match(_ info: MediaInfo, in window: UIWindow?) {
-        guard let manager = window?.avDisplayManager, manager.isDisplayCriteriaMatchingEnabled, info.width > 0, info.height > 0,
+        guard Self.isAvailable, let manager = window?.avDisplayManager, manager.isDisplayCriteriaMatchingEnabled, info.width > 0, info.height > 0,
               let rate = Self.rate(info.frameRate), abs(rate - current) > 0.05 else { return }
         var format: CMFormatDescription?
         CMVideoFormatDescriptionCreate(allocator: kCFAllocatorDefault, codecType: kCMVideoCodecType_H264, width: Int32(info.width),

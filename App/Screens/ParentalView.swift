@@ -23,8 +23,8 @@ struct ParentalView: View {
                         ask(.create) { app.showToast(T("Code créé", "PIN created")) }
                     } label: { Label(T("Créer un code", "Create a PIN"), systemImage: "lock") }
                 }
-            } header: { Text(T("Code parental", "Parental PIN")) } footer: {
-                Text(hasCode
+            } header: { ListHeader(T("Code parental", "Parental PIN")) } footer: {
+                ListFooter(hasCode
                      ? T("Il est demandé pour changer ou retirer la source, et pour ouvrir cet écran. Il n’existe pas de code de secours\u{A0}: oublié, il faut supprimer FluxTV de l’appareil et recommencer à zéro.",
                          "It’s required to change or remove the source, and to open this screen. There’s no backup PIN: if you forget it, you have to delete FluxTV from the device and start over.")
                      : T("Sans code, n’importe qui peut réafficher ce qui est masqué, ou changer de source.",
@@ -40,8 +40,8 @@ struct ParentalView: View {
                         Text(hidden == 0 ? T("Aucune", "None") : String(hidden))
                     } label: { Label(T("Catégories masquées", "Hidden categories"), systemImage: "rectangle.stack.badge.minus") }
                 }
-            } header: { Text(T("Contenus", "Content")) } footer: {
-                Text(T("Ce qui est masqué n’apparaît nulle part\u{A0}: listes, accueil, guide, recherche, favoris, historique.",
+            } header: { ListHeader(T("Contenus", "Content")) } footer: {
+                ListFooter(T("Ce qui est masqué n’apparaît nulle part\u{A0}: listes, accueil, guide, recherche, favoris, historique.",
                        "What’s hidden doesn’t appear anywhere: lists, home, guide, search, favorites, history."))
             }
         }
@@ -69,7 +69,7 @@ struct HiddenCategoriesView: View {
                         CheckRow(title: c.name, checked: hidden) { app.library.setChoices { $0.setHidden(!hidden, c, kind) } }
                     }
                 } footer: {
-                    Text(list.isEmpty ? T("Pas encore de catégories ici.", "No categories here yet.") : T("Coche une catégorie pour la masquer partout.", "Check a category to hide it everywhere."))
+                    ListFooter(list.isEmpty ? T("Pas encore de catégories ici.", "No categories here yet.") : T("Coche une catégorie pour la masquer partout.", "Check a category to hide it everywhere."))
                 }
             }
         }
@@ -172,7 +172,72 @@ extension View {
             #if os(iOS)
             .listStyle(.insetGrouped)
             .scrollContentBackground(.hidden)
+            #else
+            .labelStyle(ListLabelStyle())
+            .toggleStyle(ListToggleStyle())
             #endif
             .fluxScreen()
     }
 }
+
+/// Titre d'une rubrique. L'Apple TV l'écrit en gris sombre, illisible du canapé.
+struct ListHeader: View {
+    let text: String
+    init(_ text: String) { self.text = text }
+
+    var body: some View {
+        #if os(tvOS)
+        Text(text).font(Theme.title(16)).foregroundStyle(Theme.accentBright)
+        #else
+        Text(text)
+        #endif
+    }
+}
+
+/// Note sous une rubrique : sur Apple TV, elle se distingue des lignes à choisir.
+struct ListFooter: View {
+    let text: String
+    init(_ text: String) { self.text = text }
+
+    var body: some View {
+        #if os(tvOS)
+        Text(text).font(Theme.body(13)).foregroundStyle(Theme.textDim)
+        #else
+        Text(text)
+        #endif
+    }
+}
+
+#if os(tvOS)
+/// L'Apple TV colle l'icône au texte.
+private struct ListLabelStyle: LabelStyle {
+    func makeBody(configuration: Configuration) -> some View { Row(configuration: configuration) }
+
+    private struct Row: View {
+        @Environment(\.isFocused) private var focused
+        let configuration: LabelStyleConfiguration
+
+        var body: some View {
+            HStack(spacing: Theme.s(12)) {
+                // Ligne choisie : fond blanc, l'icône fonce
+                configuration.icon.foregroundStyle(focused ? Theme.accent : Theme.accentBright).frame(width: Theme.s(24))
+                configuration.title
+            }
+        }
+    }
+}
+
+/// Oui ou non : le système l'écrirait dans la langue de l'Apple TV, pas dans celle de l'app.
+private struct ListToggleStyle: ToggleStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        Button { configuration.isOn.toggle() } label: {
+            HStack {
+                configuration.label
+                Spacer(minLength: Theme.s(12))
+                Text(configuration.isOn ? T("Activé", "On") : T("Désactivé", "Off")).foregroundStyle(.secondary)
+            }
+        }
+        .accessibilityAddTraits(configuration.isOn ? .isSelected : [])
+    }
+}
+#endif

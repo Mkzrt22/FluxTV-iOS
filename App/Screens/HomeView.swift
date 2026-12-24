@@ -69,7 +69,7 @@ struct HomeView: View {
                      subtitle: subtitle(for: ref),
                      progress: app.library.resume(ref.id)?.fraction)
         }
-        .buttonStyle(FluxButtonStyle())
+        .buttonStyle(FluxButtonStyle.card)
         .contextMenu {
             Button(role: .destructive) { app.library.removeHistory(ref.id) } label: {
                 Label(T("Retirer de la liste", "Remove from list"), systemImage: "xmark.circle")
@@ -248,7 +248,7 @@ private struct ChannelCard: View {
             WideCard(title: channel.name, image: channel.logo, subtitle: now?.title, progress: now?.progress(),
                      progressColor: Theme.onAir, live: false, number: channel.num, fitImage: true, width: 200)
         }
-        .buttonStyle(FluxButtonStyle())
+        .buttonStyle(FluxButtonStyle.card)
         .onAppear { guide.request(for: channel) }
     }
 }

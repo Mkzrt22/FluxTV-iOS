@@ -56,7 +56,7 @@ struct GuideGridView: View {
         .overlay { detailPanel }
         .fluxScreen()
         .screenTitle(T("Guide TV", "TV guide"))
-        .tvFullPage()
+        .tvFullPage(fillsTop: true)
         #if os(iOS)
         .sheet(item: $opened, onDismiss: runAfterDetail) { o in
             ScrollView { card(o).padding(20) }
@@ -106,6 +106,9 @@ struct GuideGridView: View {
         let layout = compact ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8)) : AnyLayout(HStackLayout(spacing: Theme.s(16)))
         return layout {
             HStack(spacing: Theme.s(8)) {
+                #if os(tvOS)
+                Text(T("Guide TV", "TV guide")).font(Theme.title(20)).foregroundStyle(Theme.text).padding(.trailing, Theme.s(8))
+                #endif
                 ChoiceMenu(label: T("Catégorie", "Category"), icon: "square.grid.2x2", values: LiveView.chips(app).map { ($0.id, $0.title) }, selection: $category)
                 ChoiceMenu(label: T("Jour", "Day"), icon: "calendar", values: days.map { ($0, Format.dayTitle($0)) }, selection: day)
                 if !compact { Spacer(minLength: 0) }
@@ -173,6 +176,7 @@ struct GuideGridView: View {
             .padding(.vertical, Theme.s(6))
         }
         .id(category)
+        .tvFocusSection()
         .overlay(alignment: .topLeading) {
             if let x = window.place(now) {
                 Rectangle().fill(Theme.onAir).frame(width: 2).frame(maxHeight: .infinity)

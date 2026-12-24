@@ -2,23 +2,24 @@ import SwiftUI
 
 extension View {
     /// Messages brefs et rappels de programmes, par-dessus l'écran. Le lecteur, présenté à part, a les siens.
-    func messages() -> some View { modifier(Messages()) }
+    func messages(at edge: Edge = .top) -> some View { modifier(Messages(edge: edge)) }
 }
 
 private struct Messages: ViewModifier {
     @EnvironmentObject private var app: AppModel
+    let edge: Edge
 
     func body(content: Content) -> some View {
-        content.overlay(alignment: .top) {
+        content.overlay(alignment: edge == .top ? .top : .bottom) {
             VStack(spacing: Theme.s(8)) {
                 if let toast = app.toast {
-                    ToastView(toast: toast).transition(.move(edge: .top).combined(with: .opacity))
+                    ToastView(toast: toast).transition(.move(edge: edge).combined(with: .opacity))
                 }
                 if let reminder = app.reminder {
-                    ReminderBanner(reminder: reminder).transition(.move(edge: .top).combined(with: .opacity))
+                    ReminderBanner(reminder: reminder).transition(.move(edge: edge).combined(with: .opacity))
                 }
             }
-            .padding(.top, Theme.s(12))
+            .padding(Edge.Set(edge), Theme.s(12))
             .animation(.spring(response: 0.35, dampingFraction: 0.8), value: app.reminder)
         }
     }

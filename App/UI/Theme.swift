@@ -33,6 +33,8 @@ enum Theme {
     /// Marge et bords des écrans dont l'image va jusqu'au bout de la télé (fiches).
     static let bleedPadding: CGFloat = 80
     static let bleedEdges: Edge.Set = .all
+    /// Marge des pages de texte : le fond du texte choisi (`tvReadable`) y tient.
+    static let readableMargin: CGFloat = 20
     /// Plus petit texte lisible à cette distance ; en capitales, un peu moins suffit.
     private static let smallest: CGFloat = 26, smallestCaps: CGFloat = 23
     #else
@@ -40,6 +42,7 @@ enum Theme {
     static let pagePadding: CGFloat = 20
     static let bleedPadding: CGFloat = 20
     static let bleedEdges: Edge.Set = .top
+    static let readableMargin: CGFloat = pagePadding
     private static let smallest: CGFloat = 11, smallestCaps: CGFloat = 10
     #endif
 
@@ -176,9 +179,13 @@ struct FluxButtonStyle: ButtonStyle {
     var focusScale: CGFloat = 1.06
     var cornerRadius: CGFloat = 14
     var showsRing = true
+    var glows = true
+
+    /// Carte dont le titre est sous l'image : l'image porte elle-même le contour et la lueur (`cardFocus`).
+    static let card = FluxButtonStyle(showsRing: false, glows: false)
 
     func makeBody(configuration: Configuration) -> some View {
-        FluxButtonBody(configuration: configuration, focusScale: focusScale, cornerRadius: cornerRadius, showsRing: showsRing)
+        FluxButtonBody(configuration: configuration, focusScale: focusScale, cornerRadius: cornerRadius, showsRing: showsRing, glows: glows)
     }
 }
 
@@ -188,18 +195,39 @@ private struct FluxButtonBody: View {
     let focusScale: CGFloat
     let cornerRadius: CGFloat
     let showsRing: Bool
+    let glows: Bool
 
     var body: some View {
         configuration.label
-            .overlay(
-                RoundedRectangle(cornerRadius: Theme.s(cornerRadius), style: .continuous)
-                    .strokeBorder(Color.white, lineWidth: focused && showsRing ? Theme.s(3) : 0)
-            )
+            .focusRing(focused && showsRing, cornerRadius)
             .scaleEffect(configuration.isPressed ? 0.97 : (focused ? focusScale : 1))
-            .shadow(color: focused ? Theme.accent.opacity(0.55) : .clear, radius: focused ? Theme.s(18) : 0, y: focused ? Theme.s(8) : 0)
+            .focusGlow(focused && glows)
             .brightness(configuration.isPressed ? -0.05 : 0)
             .animation(.spring(response: 0.28, dampingFraction: 0.78), value: focused)
             .animation(.easeOut(duration: 0.12), value: configuration.isPressed)
+    }
+}
+
+/// Focus d'une carte : contour et lueur autour de son image seule.
+private struct CardFocus: ViewModifier {
+    @Environment(\.isFocused) private var focused
+    let cornerRadius: CGFloat
+
+    func body(content: Content) -> some View {
+        content.focusRing(focused, cornerRadius).focusGlow(focused)
+    }
+}
+
+extension View {
+    /// Image d'une carte (bouton de style `FluxButtonStyle.card`).
+    func cardFocus(_ cornerRadius: CGFloat) -> some View { modifier(CardFocus(cornerRadius: cornerRadius)) }
+
+    fileprivate func focusRing(_ on: Bool, _ cornerRadius: CGFloat) -> some View {
+        overlay(RoundedRectangle(cornerRadius: Theme.s(cornerRadius), style: .continuous).strokeBorder(Color.white, lineWidth: on ? Theme.s(3) : 0))
+    }
+
+    fileprivate func focusGlow(_ on: Bool) -> some View {
+        shadow(color: on ? Theme.accent.opacity(0.55) : .clear, radius: on ? Theme.s(18) : 0, y: on ? Theme.s(8) : 0)
     }
 }
 
@@ -344,6 +372,7 @@ private struct Readable: ViewModifier {
 
 extension View {
     /// Apple TV : un écran ne défile que si la télécommande a où s'arrêter. Pour les longs textes ; sans effet ailleurs.
+    /// Son fond dépasse un peu le texte : il lui faut `readableMargin` autour.
     @ViewBuilder func tvReadable() -> some View {
         #if os(tvOS)
         modifier(Readable())
@@ -361,10 +390,13 @@ extension View {
         #endif
     }
 
-    /// Apple TV : page ouverte en plein écran, sans la barre d'onglets par-dessus.
-    @ViewBuilder func tvFullPage() -> some View {
+    /// Apple TV : page ouverte en plein écran, sans la barre d'onglets. `fillsTop` : ni la place qu'elle garde en haut
+    /// (les fiches, dont l'image va jusqu'au bord, la prennent déjà).
+    @ViewBuilder func tvFullPage(fillsTop: Bool = false) -> some View {
         #if os(tvOS)
-        toolbar(.hidden, for: .tabBar)
+        padding(.top, fillsTop ? 60 : 0)
+            .ignoresSafeArea(.container, edges: fillsTop ? .top : [])
+            .toolbar(.hidden, for: .tabBar)
         #else
         self
         #endif

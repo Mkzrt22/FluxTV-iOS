@@ -95,10 +95,13 @@ struct RootView: View {
         .animation(.easeInOut(duration: 0.35), value: app.phase)
         .disabled(intro)
         .overlay { if intro { IntroView { intro = false } } }
-        .messages()
         #if os(tvOS)
+        // En bas : en haut, les messages couvriraient les onglets
+        .messages(at: .bottom)
         // Rappel d'un programme : ⏯ l'ouvre, où que soit la télécommande
         .onPlayPauseCommand { app.watchReminder() }
+        #else
+        .messages()
         #endif
         #if os(tvOS)
         .fullScreenCover(item: $app.codeRequest, onDismiss: app.codeClosed) { PinPad(request: $0).environmentObject(app) }

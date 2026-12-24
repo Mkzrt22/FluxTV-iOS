@@ -34,6 +34,7 @@ struct PosterCard: View {
             }
             .clipShape(RoundedRectangle(cornerRadius: Theme.s(12), style: .continuous))
             .overlay(RoundedRectangle(cornerRadius: Theme.s(12), style: .continuous).strokeBorder(Theme.stroke, lineWidth: 1))
+            .cardFocus(12)
 
             Text(title)
                 .font(Theme.label(13))
@@ -93,6 +94,7 @@ struct WideCard: View {
             }
             .clipShape(RoundedRectangle(cornerRadius: Theme.s(14), style: .continuous))
             .overlay(RoundedRectangle(cornerRadius: Theme.s(14), style: .continuous).strokeBorder(Theme.stroke, lineWidth: 1))
+            .cardFocus(14)
 
             Text(title).font(Theme.label(13)).foregroundStyle(Theme.text).lineLimit(1)
             if let subtitle {

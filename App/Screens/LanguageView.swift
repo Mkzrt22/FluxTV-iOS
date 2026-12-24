@@ -7,25 +7,29 @@ struct LanguageView: View {
 
     @FocusState private var focused: Tr.Language?
 
+    #if os(tvOS)
+    /// Deux colonnes : tout tient à l'écran.
+    var body: some View {
+        HStack(spacing: Theme.s(70)) {
+            VStack(alignment: .leading, spacing: Theme.s(22)) {
+                titles
+                note
+            }
+            .frame(width: Theme.s(340), alignment: .leading)
+            options.frame(width: Theme.s(330))
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .defaultFocus($focused, Lang.device)
+        // Menu : la langue de l'appareil est gardée
+        .onExitCommand { onChoose(Lang.device) }
+    }
+    #else
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: Theme.s(18)) {
-                BrandLogo(size: 44)
-                    .padding(.bottom, Theme.s(4))
-                VStack(alignment: .leading, spacing: Theme.s(6)) {
-                    Text(verbatim: "Choisis ta langue").font(Theme.display(30)).foregroundStyle(Theme.text)
-                    Text(verbatim: "Choose your language\nEscolha seu idioma").font(Theme.title(19)).foregroundStyle(Theme.textDim)
-                }
-                VStack(spacing: Theme.s(12)) {
-                    option(.fr, "Interface en français")
-                    option(.en, "English interface")
-                    option(.pt, "Interface em português")
-                }
-                Text(verbatim: "Modifiable à tout moment dans les réglages\nYou can change it anytime in Settings\nVocê pode mudar a qualquer momento nas Configurações")
-                    .font(Theme.bodyRegular(12))
-                    .foregroundStyle(Theme.textFaint)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .padding(.top, Theme.s(4))
+                titles
+                options
+                note.padding(.top, Theme.s(4))
             }
             .padding(Theme.s(28))
             .frame(maxWidth: Theme.s(560))
@@ -36,10 +40,31 @@ struct LanguageView: View {
             .frame(maxWidth: .infinity)
         }
         .defaultFocus($focused, Lang.device)
-        #if os(tvOS)
-        // Menu : la langue de l'appareil est gardée
-        .onExitCommand { onChoose(Lang.device) }
-        #endif
+    }
+    #endif
+
+    private var titles: some View {
+        VStack(alignment: .leading, spacing: Theme.s(6)) {
+            BrandLogo(size: 44).padding(.bottom, Theme.s(16))
+            Text(verbatim: "Choisis ta langue").font(Theme.display(30)).foregroundStyle(Theme.text)
+            Text(verbatim: "Choose your language\nEscolha seu idioma").font(Theme.title(19)).foregroundStyle(Theme.textDim)
+        }
+        .fixedSize(horizontal: false, vertical: true)
+    }
+
+    private var options: some View {
+        VStack(spacing: Theme.s(12)) {
+            option(.fr, "Interface en français")
+            option(.en, "English interface")
+            option(.pt, "Interface em português")
+        }
+    }
+
+    private var note: some View {
+        Text(verbatim: "Modifiable à tout moment dans les réglages\nYou can change it anytime in Settings\nVocê pode mudar a qualquer momento nas Configurações")
+            .font(Theme.bodyRegular(12))
+            .foregroundStyle(Theme.textFaint)
+            .fixedSize(horizontal: false, vertical: true)
     }
 
     /// Langue proposée d'office : liseré de couleur.

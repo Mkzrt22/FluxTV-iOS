@@ -56,12 +56,12 @@ struct PosterLink: View {
                            badges: m.badges, progress: app.library.resume(m.id)?.fraction,
                            watched: app.library.isWatched(m.id), width: width)
             }
-            .buttonStyle(FluxButtonStyle())
+            .buttonStyle(FluxButtonStyle.card)
         case .series(let s):
             NavigationLink(value: s) {
                 PosterCard(title: s.name, image: s.cover, subtitle: s.yearText, rating: s.rating, width: width)
             }
-            .buttonStyle(FluxButtonStyle())
+            .buttonStyle(FluxButtonStyle.card)
         }
     }
 }
@@ -145,8 +145,8 @@ struct CatalogView: View {
         let icon = isMovies ? "film" : "rectangle.stack"
         return categories.isEmpty
             ? StateMessage(systemImage: icon, title: isMovies ? T("Aucun film", "No movies") : T("Aucune série", "No series"),
-                           message: isMovies ? T("Ta source ne propose pas de films.", "Your source has no movies.")
-                                             : T("Ta source ne propose pas de séries.", "Your source has no series."))
+                           message: app.countriesHint ?? (isMovies ? T("Ta source ne propose pas de films.", "Your source has no movies.")
+                                                                   : T("Ta source ne propose pas de séries.", "Your source has no series.")))
             : StateMessage(systemImage: icon, title: T("Catégorie vide", "Empty category"))
     }
 

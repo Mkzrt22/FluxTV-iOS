@@ -9,6 +9,19 @@ import XCTest
 class Parcours: XCTestCase {
     static let server = "http://127.0.0.1:8099"
     let app = XCUIApplication()
+    /// L'app n'est plus à l'écran : les gestes suivants iraient dans les réglages du simulateur.
+    private var left = false
+
+    var isOpen: Bool {
+        if left { return false }
+        switch app.state {
+        case .runningForeground: return true
+        case .notRunning: XCTFail("l'app s'est arrêtée toute seule")
+        default: print("▸ sortie de l'app")
+        }
+        left = true
+        return false
+    }
 
     override func setUp() { continueAfterFailure = true }
 
@@ -16,6 +29,7 @@ class Parcours: XCTestCase {
         app.terminate()
         app.launchArguments = args
         app.launch()
+        left = false
         Thread.sleep(forTimeInterval: wait)
         print("▸ ouverture \(args.joined(separator: " "))")
     }
@@ -47,6 +61,7 @@ final class ParcoursTV: Parcours {
     }
 
     private func press(_ word: String) {
+        guard isOpen else { return }
         guard let key = Self.keys[word] else { return XCTFail("touche inconnue : \(word)") }
         if word == "long" { XCUIRemote.shared.press(key, forDuration: 1.3) } else { XCUIRemote.shared.press(key) }
         Thread.sleep(forTimeInterval: 0.6)
@@ -67,6 +82,7 @@ final class ParcoursTV: Parcours {
     /// Avance jusqu'à l'élément voulu.
     @discardableResult private func reach(_ text: String, _ key: String, max: Int = 18) -> Bool {
         for _ in 0...max {
+            guard isOpen else { return false }
             if focus.localizedCaseInsensitiveContains(text) { return true }
             press(key)
         }
@@ -131,14 +147,16 @@ final class ParcoursTV: Parcours {
         open("-FluxTVLang", "fr", "-lastTab", "live", wait: 8)
         remote("photo:11-direct down 3 right photo:12-direct-chaines down 4 long photo:13-direct-menu-chaine menu left long photo:14-direct-menu-categorie menu")
         reach("Guide TV", "up")
-        remote("select wait:3 photo:15-guide down 2 right 3 photo:16-guide-case select wait:1 photo:17-guide-programme menu wait:1 menu wait:1 photo:18-direct-retour")
+        remote("select wait:3 photo:15-guide down 2 photo:16-guide-case right 3 photo:16-guide-suite long photo:16-guide-menu menu select wait:1 photo:17-guide-programme menu wait:1")
+        remote("left 9 wait:1 photo:18-guide-passe select wait:1 photo:18-guide-revoir menu wait:1 menu wait:1 photo:19-direct-retour")
     }
 
     func test4Reglages() {
         open("-FluxTVLang", "fr", "-lastTab", "settings", wait: 8)
         remote("photo:20-reglages down 9 photo:21-reglages-milieu down 9 photo:22-reglages-bas")
         if reach("Mes pays", "up") {
-            remote("select wait:3 photo:23-pays down 4 select photo:24-pays-choisi")
+            remote("select wait:3 photo:23-pays")
+            if reach("France", "down") { remote("select photo:24-pays-choisi") }
             if reach("Ordre des catégories", "up") { remote("select wait:2 photo:25-ordre down 3 photo:26-ordre-focus select wait:1 photo:27-ordre-menu menu menu wait:1") }
             remote("menu wait:1")
         }
@@ -157,6 +175,17 @@ final class ParcoursTV: Parcours {
         if reach("Assistance", "down") { remote("select wait:2 photo:40-assistance down 4 photo:41-assistance-bas menu wait:1") }
         if reach("Licences", "down") { remote("select wait:2 photo:42-licences down 6 photo:43-licences-bas menu wait:1") }
         remote("photo:44-reglages-retour")
+        // Tout est remis comme avant pour les essais suivants
+        if reach("Contrôle parental", "up") {
+            remote("select wait:2 select 4 wait:2")
+            if reach("Catégories masquées", "down") { remote("select wait:2 down 3 select wait:1 menu wait:1") }
+            if reach("Supprimer le code", "up") { remote("select wait:1 photo:45-code-supprime") }
+            remote("menu wait:1")
+        }
+        if reach("Mes pays", "up") {
+            remote("select wait:3")
+            if reach("Tous les pays", "down") { remote("select wait:1 photo:46-tous-les-pays") }
+        }
     }
 
     func test5Film() {
@@ -314,6 +343,15 @@ final class ParcoursMobile: Parcours {
         if tap("Assistance", wait: 2) { photo("41-assistance"); back() }
         app.swipeUp()
         photo("44-reglages-bas")
+        // Tout est remis comme avant pour les essais suivants
+        open("-FluxTVLang", "fr", "-lastTab", "home", "-FluxTVSettings", "YES", wait: 7)
+        if tap("Mes pays", wait: 3) { tap("Tous les pays"); photo("45-tous-les-pays"); back() }
+        if tap("Contrôle parental", wait: 2) {
+            code("1234")
+            if tap("Catégories masquées", wait: 2) { tap("SPORT"); back() }
+            tap("Supprimer le code")
+            photo("46-code-supprime")
+        }
     }
 
     func test4Film() {

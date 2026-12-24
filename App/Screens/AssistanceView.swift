@@ -8,20 +8,40 @@ struct AssistanceView: View {
     private static let help = "https://getfluxtv.com/assistance/"
     private static let email = "fluxtv.support@gmail.com"
 
+    #if os(tvOS)
+    /// Deux colonnes : tout tient à l'écran (une liste où il n'y a rien à choisir ne défile pas).
+    var body: some View {
+        HStack(alignment: .top, spacing: Theme.s(56)) {
+            VStack(alignment: .leading, spacing: Theme.s(10)) {
+                QRCode(text: Self.help, size: 190).padding(.bottom, Theme.s(8))
+                Text(T("Aide et questions fréquentes", "Help and FAQ")).font(Theme.title(20)).foregroundStyle(Theme.text)
+                Text(T("Scanne ce QR code avec ton téléphone, ou écris-nous\u{A0}:", "Scan this QR code with your phone, or email us:")).font(Theme.body(15)).foregroundStyle(Theme.textDim)
+                Text(verbatim: "getfluxtv.com/assistance\n" + Self.email).font(Theme.label(15)).foregroundStyle(Theme.accentBright)
+            }
+            .frame(width: Theme.s(320), alignment: .leading)
+            VStack(alignment: .leading, spacing: Theme.s(14)) {
+                Text(T("Infos techniques", "Technical info")).font(Theme.title(20)).foregroundStyle(Theme.text)
+                ForEach(details, id: \.0) { title, value in
+                    HStack(alignment: .firstTextBaseline) {
+                        Text(title).foregroundStyle(Theme.textDim)
+                        Spacer(minLength: Theme.s(12))
+                        Text(value).foregroundStyle(Theme.text)
+                    }
+                    .font(Theme.label(15))
+                    .accessibilityElement(children: .combine)
+                }
+                Text(Self.privacy).font(Theme.body(13)).foregroundStyle(Theme.textFaint)
+            }
+        }
+        .fixedSize(horizontal: false, vertical: true)
+        .tvReadable()
+        .padding(Theme.readableMargin)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+        .fluxScreen()
+    }
+    #else
     var body: some View {
         List {
-            #if os(tvOS)
-            HStack(spacing: Theme.s(28)) {
-                QRCode(text: Self.help, size: 150)
-                VStack(alignment: .leading, spacing: Theme.s(8)) {
-                    Text(T("Aide et questions fréquentes", "Help and FAQ")).font(Theme.title(19)).foregroundStyle(Theme.text)
-                    Text(T("Scanne ce QR code avec ton téléphone, ou écris-nous\u{A0}:", "Scan this QR code with your phone, or email us:")).font(Theme.body(15)).foregroundStyle(Theme.textDim)
-                    Text(verbatim: "getfluxtv.com/assistance\n" + Self.email).font(Theme.label(15)).foregroundStyle(Theme.accentBright)
-                }
-            }
-            .listRowBackground(Color.clear)
-            .tvReadable()
-            #else
             Section {
                 if let help = URL(string: Self.help) {
                     Link(destination: help) { Label(T("Aide et questions fréquentes", "Help and FAQ"), systemImage: "questionmark.circle") }
@@ -30,7 +50,6 @@ struct AssistanceView: View {
                     Link(destination: mail) { Label(T("Écrire à l’assistance", "Email support"), systemImage: "envelope") }
                 }
             } footer: { Text(verbatim: Self.email) }
-            #endif
 
             Section {
                 ForEach(details, id: \.0) { title, value in
@@ -40,18 +59,21 @@ struct AssistanceView: View {
                         Text(value).foregroundStyle(Theme.textDim).multilineTextAlignment(.trailing)
                     }
                 }
-                #if os(iOS)
                 Button {
                     UIPasteboard.general.string = report
                     app.showToast(T("Infos copiées", "Info copied"))
                 } label: { Label(T("Copier ces infos", "Copy this info"), systemImage: "doc.on.doc") }
-                #endif
-            } header: { Text(T("Infos techniques", "Technical info")) } footer: {
-                Text(T("Ni ton serveur ni tes identifiants n’y figurent\u{A0}: tu peux les envoyer sans crainte.", "Your server and login details aren’t included: you can send this safely."))
+            } header: { ListHeader(T("Infos techniques", "Technical info")) } footer: {
+                ListFooter(Self.privacy)
             }
         }
         .fluxList()
         .screenTitle(T("Assistance", "Support"))
+    }
+    #endif
+
+    private static var privacy: String {
+        T("Ni ton serveur ni tes identifiants n’y figurent\u{A0}: tu peux les envoyer sans crainte.", "Your server and login details aren’t included: you can send this safely.")
     }
 
     /// « 1.3 (17) »
