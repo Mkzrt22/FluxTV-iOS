@@ -110,7 +110,7 @@ AJOUTEZ VOTRE SOURCE
 TV EN DIRECT
 • Guide TV en grille, et programme de la journée pour chaque chaîne
 • Replay et retour au début, si votre fournisseur les propose
-• Rappel quand un programme commence, l'app ouverte
+• Rappel quand un programme commence : notification sur iPhone et iPad, message dans l'app sur Apple TV
 • Chaînes favorites et récentes, zapping rapide, liste des chaînes pendant la lecture
 • Radios, avec un écran adapté
 
@@ -163,7 +163,7 @@ ADD YOUR SOURCE
 LIVE TV
 • TV guide in a grid, and the day's schedule for each channel
 • Replay and restart from the beginning, if your provider offers them
-• Reminder when a program starts, while the app is open
+• Reminder when a program starts: a notification on iPhone and iPad, a message in the app on Apple TV
 • Favorite and recent channels, fast channel surfing, channel list during playback
 • Radio stations, with their own screen
 
@@ -216,7 +216,7 @@ ADICIONE SUA FONTE
 TV AO VIVO
 • Guia de TV em grade e a programação do dia de cada canal
 • Replay e volta ao início, se o seu provedor oferecer
-• Lembrete quando um programa começa, com o app aberto
+• Lembrete quando um programa começa: notificação no iPhone e iPad, mensagem no app na Apple TV
 • Canais favoritos e recentes, troca rápida de canal, lista de canais durante a reprodução
 • Rádios, com uma tela própria
 
