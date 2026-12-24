@@ -1,0 +1,71 @@
+<UserControl
+    x:Class="FluxTV.UI.DayGuide"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:ui="using:FluxTV.UI"
+    UseSystemFocusVisuals="False" Visibility="Collapsed">
+
+    <!-- Programme d'une chaîne, jour par jour : panneau à droite, par-dessus toute la page qui l'accueille (marges de la zone
+         sûre : 27 en haut, 48 à droite ; la liste s'arrête 58 epx au-dessus du bas, aides manette) -->
+    <Grid>
+        <!-- Souris (PC) : un clic à côté du panneau le referme -->
+        <Rectangle Fill="Transparent" Tapped="OnOutsideTapped" />
+        <!-- Fond opaque sous le programme (rien de la page ne transparaît), bord gauche en fondu -->
+        <Rectangle Width="500" HorizontalAlignment="Right" Fill="{StaticResource AbyssBrush}" Opacity="0.97" />
+        <Rectangle Width="72" HorizontalAlignment="Right" Margin="0,0,500,0" IsHitTestVisible="False">
+            <Rectangle.Fill>
+                <LinearGradientBrush StartPoint="1,0" EndPoint="0,0">
+                    <GradientStop Color="#F704040D" Offset="0" />
+                    <GradientStop Color="#0004040D" Offset="1" />
+                </LinearGradientBrush>
+            </Rectangle.Fill>
+        </Rectangle>
+
+        <Grid Width="400" HorizontalAlignment="Right" Margin="0,27,48,58">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="*" />
+            </Grid.RowDefinitions>
+            <StackPanel Margin="12,0,0,10">
+                <TextBlock Text="{ui:T Fr='PROGRAMME', En='SCHEDULE'}" Style="{StaticResource EyebrowText}" />
+                <TextBlock x:Name="ChannelName" Style="{StaticResource TitleText}" FontSize="20" Margin="0,5,0,0" />
+                <TextBlock x:Name="ChannelInfo" Style="{StaticResource FaintText}" Margin="0,3,0,0" />
+            </StackPanel>
+            <!-- Autres jours en chemin : la journée connue est déjà là -->
+            <ProgressRing x:Name="MoreRing" Width="18" Height="18" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,2,6,0"
+                          Foreground="{StaticResource AccentBrightBrush}" />
+
+            <!-- Jour montré, entre celui d'avant et celui d'après (⬅➡ ou LB/RB ; un clic à la souris). Le focus reste dans la liste -->
+            <Grid x:Name="DayBar" Grid.Row="1" Height="32" Margin="4,0,4,6" Visibility="Collapsed">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <Border Grid.ColumnSpan="3" CornerRadius="16" Background="{StaticResource GlassBrush}" />
+                <Button x:Name="BeforeButton" Style="{StaticResource DayButton}" Click="OnBefore" />
+                <TextBlock x:Name="DayText" Grid.Column="1" Style="{StaticResource StrongText}" HorizontalAlignment="Center"
+                           VerticalAlignment="Center" />
+                <Button x:Name="AfterButton" Grid.Column="2" Style="{StaticResource DayButton}" Click="OnAfter" />
+            </Grid>
+
+            <ListView x:Name="Rows" Grid.Row="2" Style="{StaticResource ColumnListStyle}"
+                      ItemContainerStyle="{StaticResource RowItemStyle}" ItemTemplate="{StaticResource ProgrammeRowTemplate}"
+                      ItemClick="OnItemClick" Padding="4,2,4,2" ui:TvScroll.Margins="0,60,0,60" />
+            <StackPanel x:Name="State" Grid.Row="2" VerticalAlignment="Center" HorizontalAlignment="Center" MaxWidth="320">
+                <ProgressRing x:Name="StateRing" Width="30" Height="30" Foreground="{StaticResource AccentBrightBrush}" />
+                <TextBlock x:Name="StateText" Style="{StaticResource BodyText}" TextAlignment="Center" HorizontalAlignment="Center"
+                           Margin="0,12,0,0" />
+            </StackPanel>
+        </Grid>
+
+        <!-- Aides manette, à la place de celles de la page : Ⓐ selon le programme (direct, replay, fiche) -->
+        <StackPanel Orientation="Horizontal" VerticalAlignment="Bottom" HorizontalAlignment="Left" Margin="0,0,0,32" IsHitTestVisible="False">
+            <ui:Hint x:Name="OpenHint" Key="A" />
+            <ui:Hint x:Name="DayHint" Key="←→" Text="{ui:T Fr='Jour', En='Day'}" />
+            <ui:Hint x:Name="DetailHint" Key="Menu" Text="{ui:T Fr='Détails', En='Details'}" />
+            <ui:Hint Key="B" Text="{ui:T Fr='Fermer', En='Close'}" />
+        </StackPanel>
+    </Grid>
+</UserControl>

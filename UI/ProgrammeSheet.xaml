@@ -1,0 +1,62 @@
+<ui:Modal
+    x:Class="FluxTV.UI.ProgrammeSheet"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:ui="using:FluxTV.UI">
+
+    <!-- Fiche d'un programme : état, titre, chaîne, jour et horaire, résumé (il défile avec ⬆⬇), puis ce qu'on peut en faire
+         (⬅➡ d'un bouton à l'autre) -->
+    <Grid Background="{StaticResource ModalShadeBrush}">
+        <Border Style="{StaticResource ModalCard}">
+            <Grid>
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="*" />
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
+                </Grid.RowDefinitions>
+
+                <StackPanel>
+                    <TextBlock x:Name="StateLine" Style="{StaticResource EyebrowText}" />
+                    <TextBlock x:Name="TitleText" Style="{StaticResource TitleText}" TextWrapping="WrapWholeWords" MaxLines="2" Margin="0,6,0,0" />
+                    <TextBlock x:Name="InfoText" Style="{StaticResource DimText}" Margin="0,6,0,0" />
+                    <ProgressBar x:Name="Progress" Style="{StaticResource ThinProgress}" Width="220" HorizontalAlignment="Left"
+                                 Foreground="{StaticResource OnAirBrush}" Margin="0,10,0,0" Visibility="Collapsed"
+                                 AutomationProperties.AccessibilityView="Raw" />
+                </StackPanel>
+
+                <ScrollViewer x:Name="Scroller" Grid.Row="1" Margin="0,14,0,0" VerticalScrollBarVisibility="Hidden" HorizontalScrollMode="Disabled"
+                              HorizontalScrollBarVisibility="Disabled" ZoomMode="Disabled" IsTabStop="False">
+                    <StackPanel x:Name="Texts">
+                        <TextBlock x:Name="DescText" Style="{StaticResource BodyText}" FontSize="17" LineHeight="27" Foreground="{StaticResource TextBrush}" />
+                        <TextBlock x:Name="NoteText" Text="{ui:T Fr='Pas de replay pour ce programme', En='No replay for this programme'}"
+                                   Style="{StaticResource BodyText}" Margin="0,10,0,0" Visibility="Collapsed" />
+                    </StackPanel>
+                </ScrollViewer>
+                <Rectangle x:Name="Fade" Grid.Row="1" Height="28" VerticalAlignment="Bottom" IsHitTestVisible="False" Visibility="Collapsed">
+                    <Rectangle.Fill>
+                        <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
+                            <GradientStop Color="#00121230" Offset="0" />
+                            <GradientStop Color="#FF121230" Offset="1" />
+                        </LinearGradientBrush>
+                    </Rectangle.Fill>
+                </Rectangle>
+
+                <StackPanel Grid.Row="2" Orientation="Horizontal" Margin="0,20,0,0">
+                    <Button x:Name="WatchButton" Style="{StaticResource PrimaryButton}" Margin="0,0,14,0" Click="OnWatch"
+                            Content="{ui:T Fr='Regarder', En='Watch'}" />
+                    <Button x:Name="ReplayButton" Style="{StaticResource PrimaryButton}" Margin="0,0,14,0" Click="OnReplay" />
+                    <Button x:Name="ChannelButton" Style="{StaticResource FluxButton}" Margin="0,0,14,0" Click="OnWatch"
+                            Content="{ui:T Fr='Regarder la chaîne', En='Watch the channel'}" />
+                    <Button x:Name="CloseButton" Style="{StaticResource FluxButton}" Click="OnClose" Content="{ui:T Fr='Fermer', En='Close'}" />
+                </StackPanel>
+
+                <StackPanel Grid.Row="3" Orientation="Horizontal" Margin="0,18,0,0" IsHitTestVisible="False">
+                    <ui:Hint Key="A" Text="{ui:T Fr='Choisir', En='Select'}" />
+                    <ui:Hint x:Name="ScrollHint" Key="↑↓" Text="{ui:T Fr='Faire défiler', En='Scroll'}" Visibility="Collapsed" />
+                    <ui:Hint Key="B" Text="{ui:T Fr='Fermer', En='Close'}" />
+                </StackPanel>
+            </Grid>
+        </Border>
+    </Grid>
+</ui:Modal>

@@ -120,13 +120,13 @@
             </Grid>
         </Grid>
 
-        <!-- Aides manette, en bas à gauche comme partout : Ⓐ selon la case (direct, replay), Ⓧ seulement sur un programme en
-             cours qui se revoit depuis le début ; LB/RB (catégorie précédente / suivante) et ☰ (leur liste), LT/RT (plus tôt /
-             plus tard) : plusieurs pastilles pour un seul libellé ; ⧉ quand l'heure actuelle n'est plus à l'écran. En
-             français, tout tient de justesse dans la largeur : ⧉ laisse sa place à Ⓧ. -->
-        <StackPanel Grid.Row="2" Orientation="Horizontal" VerticalAlignment="Bottom" Margin="0,0,0,32" IsHitTestVisible="False">
+        <!-- Aides manette, en bas à gauche comme partout : Ⓐ selon la case (direct, replay, fiche), Ⓧ : programme en cours qui se
+             revoit depuis le début, sinon tous les jours de la chaîne ; LB/RB (catégorie précédente / suivante) et ☰ (leur
+             liste), LT/RT (plus tôt / plus tard) : plusieurs pastilles pour un seul libellé ; ⧉ quand l'heure actuelle n'est plus
+             à l'écran. En français, tout tient de justesse dans la largeur : Ⓨ laisse alors sa place à ⧉. -->
+        <StackPanel x:Name="HintBar" Grid.Row="2" Orientation="Horizontal" VerticalAlignment="Bottom" Margin="0,0,0,32" IsHitTestVisible="False">
             <ui:Hint x:Name="OpenHint" Key="A" Text="{ui:T Fr='Regarder', En='Watch'}" />
-            <ui:Hint x:Name="StartOverHint" Key="X" Text="{ui:T Fr='Depuis le début', En='From the start'}" Visibility="Collapsed" />
+            <ui:Hint x:Name="ProgrammeHint" Key="X" Text="{ui:T Fr='Programme', En='Schedule'}" Visibility="Collapsed" />
             <ui:Hint x:Name="FavoriteHint" Key="Y" Text="{ui:T Fr='Favori', En='Favorite'}" Visibility="Collapsed" />
             <StackPanel x:Name="CategoryHint" Orientation="Horizontal" Visibility="Collapsed">
                 <ui:Hint Key="LB" Margin="0,0,-2,0" />
@@ -140,5 +140,8 @@
             <ui:Hint x:Name="NowHint" Key="Vue" Text="{ui:T Fr='Maintenant', En='Now'}" Visibility="Collapsed" />
             <ui:Hint x:Name="BackHint" Key="B" Text="Menu" />
         </StackPanel>
+
+        <!-- Programme de la chaîne, jour par jour (Ⓧ), avec ses propres aides (jusqu'aux bords de la page) -->
+        <ui:DayGuide x:Name="Days" Grid.RowSpan="3" Margin="0,-27,-48,0" />
     </Grid>
 </local:TvPage>

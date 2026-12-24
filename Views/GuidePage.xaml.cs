@@ -23,10 +23,11 @@ namespace FluxTV.Views
     /// (fenêtre de 2 h avant à 12 h après maintenant, 2 h 30 à l'écran), un bloc par programme, large selon sa durée,
     /// et un trait rouge à l'heure actuelle. Manette : ⬅➡ programme précédent / suivant (un programme qui dépasse le bord
     /// fait d'abord défiler l'heure), ⬆⬇ chaîne d'avant / d'après à la même heure, LT/RT 2 h 30 plus tôt / plus tard,
-    /// ⧉ retour à maintenant, LB/RB catégorie précédente / suivante, ☰ liste des catégories ; Ⓐ regarder le direct ou
-    /// revoir un programme passé (replay, ↺), Ⓧ programme en cours depuis le début, Ⓨ favori. Les programmes ne sont
-    /// demandés que pour les lignes à l'écran, une à la fois ; la demande d'une ligne qui quitte l'écran est annulée, celle
-    /// restée sans réponse est refaite 2 min plus tard.
+    /// ⧉ retour à maintenant, LB/RB catégorie précédente / suivante, ☰ liste des catégories ; Ⓐ regarder le direct,
+    /// revoir un programme passé (replay, ↺) ou lire la fiche d'un programme, Ⓧ programme en cours depuis le début s'il se
+    /// revoit, sinon tous les jours de la chaîne (<see cref="DayGuide"/>), Ⓨ favori. Les programmes ne sont demandés que pour
+    /// les lignes à l'écran, une à la fois ; la demande d'une ligne qui quitte l'écran est annulée, celle restée sans réponse
+    /// est refaite 2 min plus tard.
     /// </summary>
     public sealed partial class GuidePage : TvPage
     {
@@ -134,12 +135,16 @@ namespace FluxTV.Views
                 tick.Stop();
                 loadingCancel?.Cancel();
                 CloseCategories(false);
+                Days.Close(false);
             };
+            Days.Closed += OnDaysClosed;
+            Days.Watch += Watch;
             PreviewKeyDown += OnPagePreviewKeyDown;
-            // Catégories ouvertes : le focus ne quitte pas leur liste pour la grille, derrière
+            // Catégories ou programme d'une chaîne ouverts : le focus ne les quitte pas pour la grille, derrière
             GettingFocus += (s, e) =>
             {
-                if (categoryOpen && e.NewFocusedElement is DependencyObject target && !Tv.IsInside(target, CategoryPanel)) e.TryCancel();
+                var panel = Days.IsOpen ? Days : categoryOpen ? CategoryPanel : (DependencyObject)null;
+                if (panel != null && e.NewFocusedElement is DependencyObject target && !Tv.IsInside(target, panel)) e.TryCancel();
             };
             // Aides du bas : elles suivent le focus (case de la grille, bouton « Réessayer »)
             GotFocus += (s, e) => UpdateHints();
@@ -147,7 +152,11 @@ namespace FluxTV.Views
 
         public override void FocusDefault()
         {
-            if (categoryOpen)
+            if (Days.IsOpen)
+            {
+                Days.FocusCurrent();
+            }
+            else if (categoryOpen)
             {
                 _ = Tv.FocusItemAsync(CategoryList, current);
             }
@@ -187,6 +196,8 @@ namespace FluxTV.Views
             CloseCategories();
             var live = app.Live;
             var now = DateTimeOffset.UtcNow;
+            // Programme ouvert d'une chaîne disparue (catégorie masquée, nouvelle source) : il se ferme
+            if (Days.IsOpen && (!(app.Channel(Days.Channel.Id) is LiveChannel open) || app.IsHidden(open))) Days.Close();
             if (live == null)
             {
                 builtFor = null;
@@ -434,9 +445,23 @@ namespace FluxTV.Views
             CloseCategories();
         }
 
-        /// <summary>Ⓑ : la liste des catégories se referme d'abord.</summary>
+        /// <summary>Lecteur refermé : le programme d'une chaîne, resté ouvert, reprend le focus là où il était.</summary>
+        public override bool Refocus((object Element, object Item) saved)
+        {
+            if (base.Refocus(saved)) return true;
+            if (!Days.IsOpen) return false;
+            Days.FocusCurrent();
+            return true;
+        }
+
+        /// <summary>Ⓑ : le programme d'une chaîne ou la liste des catégories se referme d'abord.</summary>
         public override bool HandleBack()
         {
+            if (Days.IsOpen)
+            {
+                Days.Close();
+                return true;
+            }
             if (!categoryOpen) return false;
             CloseCategories();
             return true;
@@ -1007,6 +1032,11 @@ namespace FluxTV.Views
         /// </summary>
         void OnPagePreviewKeyDown(object sender, KeyRoutedEventArgs e)
         {
+            if (Days.IsOpen)
+            {
+                Days.HandleKey(e);
+                return;
+            }
             var k = e.Key;
             var repeat = e.KeyStatus.WasKeyDown;
             if (categoryOpen)
@@ -1063,7 +1093,7 @@ namespace FluxTV.Views
             else if (Keys.IsX(k))
             {
                 e.Handled = true;
-                if (!repeat) StartOver();
+                if (!repeat && !StartOver()) OpenDays();
             }
             else if (Keys.IsFavorite(k))
             {
@@ -1178,7 +1208,7 @@ namespace FluxTV.Views
 
         /// <summary>
         /// Ⓐ : programme en cours (ou ligne encore en chargement) → le direct, avec les chaînes de la catégorie pour
-        /// zapper ; programme passé → son replay s'il existe ; à venir → l'heure à laquelle il commence.
+        /// zapper ; programme passé → son replay s'il existe ; sinon, et à venir → sa fiche.
         /// </summary>
         void OnCellClick(object sender, RoutedEventArgs e)
         {
@@ -1193,31 +1223,49 @@ namespace FluxTV.Views
             var ch = v.Row.Channel;
             var now = DateTimeOffset.UtcNow;
             if (c.Refresh(now, app.Repo)) Look((Button)sender);
-            if (c.IsLoading || c.IsNow)
-            {
-                app.Play(ch, rows.Select(r => r.Channel).ToList());
-                return;
-            }
-            if (c.IsPast)
-            {
-                if (c.CanReplay && app.PlayReplay(ch, c.Programme)) return;
-                app.Toast(c.HasProgramme ? Tr.T("Pas de replay pour ce programme", "No replay for this programme")
-                                         : Tr.T("Rien à revoir sur ce créneau", "Nothing to replay in this slot"));
-                return;
-            }
-            app.Toast(GuideText.StartsAt(c, now));
+            if (c.IsLoading || c.IsNow) Watch(ch);
+            else if (c.IsPast && c.CanReplay && app.PlayReplay(ch, c.Programme)) return;
+            else if (c.HasProgramme) ProgrammeSheet.Show(c, Watch);
+            else app.Toast(c.IsPast ? Tr.T("Rien à revoir sur ce créneau", "Nothing to replay in this slot")
+                                    : Tr.T("Pas encore de programme pour ce créneau", "No programme listed for this slot yet"));
         }
 
-        /// <summary>Ⓧ sur le programme en cours d'une chaîne avec replay : il reprend depuis son début.</summary>
-        void StartOver()
+        void Watch(LiveChannel ch) => app.Play(ch, rows.Select(r => r.Channel).ToList());
+
+        /// <summary>
+        /// Ⓧ sur le programme en cours d'une chaîne avec replay : il reprend depuis son début. Faux sur une autre case (Ⓧ y ouvre
+        /// alors le programme de la chaîne).
+        /// </summary>
+        bool StartOver()
         {
             var c = focusCell;
             var ch = focusRow?.Channel;
-            if (c == null || ch == null || !c.HasProgramme) return;
+            if (c == null || ch == null || !c.HasProgramme) return false;
             c.Refresh(DateTimeOffset.UtcNow, app.Repo);
-            if (!c.IsNow || !c.CanReplay) return;
+            if (!c.IsNow || !c.CanReplay) return false;
             if (!app.PlayReplay(ch, c.Programme))
                 app.Toast(Tr.T("Impossible de reprendre ce programme au début", "Couldn’t play this programme from the start"));
+            return true;
+        }
+
+        // ───────────────────────────── Programme d'une chaîne, jour par jour (Ⓧ) ─────────────────────────────
+
+        /// <summary>Tous les jours de la chaîne de la ligne, ouverts à l'heure de la case ; la grille s'efface derrière.</summary>
+        void OpenDays()
+        {
+            var ch = focusRow?.Channel;
+            if (ch == null) return;
+            Board.Opacity = 0.35;
+            HintBar.Visibility = Visibility.Collapsed;
+            Days.Open(ch, focusCell != null && focusCell.IsNow ? DateTimeOffset.UtcNow : focusTime);
+        }
+
+        void OnDaysClosed(bool focus)
+        {
+            Board.Opacity = 1;
+            HintBar.Visibility = Visibility.Visible;
+            if (focus) FocusDefault();
+            UpdateHints();
         }
 
         /// <summary>Ⓨ : chaîne de la ligne ajoutée aux favoris ou retirée.</summary>
@@ -1265,9 +1313,10 @@ namespace FluxTV.Views
         }
 
         /// <summary>
-        /// Aides selon la case du focus : Ⓐ Regarder (en cours) ou Revoir (passé avec replay), Ⓧ Depuis le début (en
-        /// cours, avec replay), Ⓨ Favori, LB/RB et ☰ s'il y a plusieurs catégories, LT/RT, ⧉ si l'heure actuelle n'est pas
-        /// à l'écran ; Ⓐ Choisir ailleurs (« Réessayer ») et dans la liste des catégories, que Ⓑ referme.
+        /// Aides selon la case du focus : Ⓐ Regarder (en cours), Revoir (passé avec replay) ou Détails, Ⓧ Depuis le début (en
+        /// cours, avec replay) ou Programme (tous les jours), Ⓨ Favori, LB/RB et ☰ s'il y a plusieurs catégories, LT/RT, ⧉ si
+        /// l'heure actuelle n'est pas à l'écran (à la place de Ⓨ, faute de largeur) ; Ⓐ Choisir ailleurs (« Réessayer ») et dans
+        /// la liste des catégories, que Ⓑ referme.
         /// </summary>
         void UpdateHints()
         {
@@ -1275,14 +1324,17 @@ namespace FluxTV.Views
             var c = focusCell;
             var watch = inGrid && c != null && (c.IsLoading || c.IsNow);
             var replay = inGrid && c != null && !watch && c.IsPast && c.CanReplay;
-            OpenHint.Text = replay ? Tr.T("Revoir", "Replay") : inGrid ? Tr.T("Regarder", "Watch") : Tr.T("Choisir", "Select");
-            OpenHint.Visibility = !inGrid || watch || replay ? Visibility.Visible : Visibility.Collapsed;
-            var startOver = inGrid && c != null && c.HasProgramme && c.IsNow && c.CanReplay;
-            StartOverHint.Visibility = startOver ? Visibility.Visible : Visibility.Collapsed;
-            FavoriteHint.Visibility = inGrid && focusRow != null ? Visibility.Visible : Visibility.Collapsed;
+            OpenHint.Text = replay ? Tr.T("Revoir", "Replay") : watch ? Tr.T("Regarder", "Watch")
+                : inGrid ? Tr.T("Détails", "Details") : Tr.T("Choisir", "Select");
+            OpenHint.Visibility = !inGrid || watch || replay || (c != null && c.HasProgramme) ? Visibility.Visible : Visibility.Collapsed;
+            ProgrammeHint.Visibility = inGrid && focusRow != null ? Visibility.Visible : Visibility.Collapsed;
+            ProgrammeHint.Text = c != null && c.HasProgramme && c.IsNow && c.CanReplay
+                ? Tr.T("Depuis le début", "From the start") : Tr.T("Programme", "Schedule");
+            var away = NowLine.Visibility == Visibility.Collapsed;
+            FavoriteHint.Visibility = inGrid && focusRow != null && !away ? Visibility.Visible : Visibility.Collapsed;
             CategoryHint.Visibility = inGrid && categories.Count > 1 ? Visibility.Visible : Visibility.Collapsed;
             TimeHint.Visibility = inGrid ? Visibility.Visible : Visibility.Collapsed;
-            NowHint.Visibility = inGrid && !startOver && NowLine.Visibility == Visibility.Collapsed ? Visibility.Visible : Visibility.Collapsed;
+            NowHint.Visibility = inGrid && away ? Visibility.Visible : Visibility.Collapsed;
             BackHint.Text = categoryOpen ? Tr.T("Fermer", "Close") : "Menu";
         }
     }

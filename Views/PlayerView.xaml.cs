@@ -325,7 +325,8 @@ namespace FluxTV.Views
             Back10Button.Visibility = live ? Visibility.Collapsed : Visibility.Visible;
             Forward30Button.Visibility = live ? Visibility.Collapsed : Visibility.Visible;
             UpdateChannelButtons();
-            FavoriteButton.Visibility = live ? Visibility.Visible : Visibility.Collapsed;
+            // Pendant un replay, le favori est celui de la chaîne (un replay ne se garde pas en favori)
+            FavoriteButton.Visibility = live || app.Channel(req.Item.ChannelId) != null ? Visibility.Visible : Visibility.Collapsed;
             LiveHints.Visibility = live ? Visibility.Visible : Visibility.Collapsed;
             // « Depuis le début » : en direct seulement, selon le programme en cours (UpdateLiveInfo)
             RestartButton.Visibility = Visibility.Collapsed;
@@ -1546,6 +1547,7 @@ namespace FluxTV.Views
             if (current == null) return;
             if (current.IsLive) UpdateLiveInfo();
             else UpdateVodInfo();
+            if (current.IsReplay) UpdateFavorite();
         }
 
         LiveChannel CurrentChannel =>
@@ -1574,10 +1576,17 @@ namespace FluxTV.Views
             LiveDesc.Text = desc ?? "";
             LiveDesc.Visibility = string.IsNullOrEmpty(desc) ? Visibility.Collapsed : Visibility.Visible;
             BottomShade.Height = LiveDesc.Visibility == Visibility.Visible ? 400 : 340;
-            var fav = app.Library.IsFavorite(current.Ref.Id);
+            UpdateFavorite();
+            UpdateRestartButton();
+        }
+
+        /// <summary>Étoile de la chaîne en direct, ou de celle dont le replay est lu.</summary>
+        void UpdateFavorite()
+        {
+            var id = current.IsReplay ? current.ChannelId : current.Ref.Id;
+            var fav = app.Library.IsFavorite(id);
             FavoriteGlyph.Text = fav ? "" : "";
             FavoriteGlyph.Foreground = fav ? Palette.Gold : Palette.Text;
-            UpdateRestartButton();
         }
 
         /// <summary>Programme en cours de la chaîne, s'il peut être rejoué depuis son début (« Depuis le début ») ; sinon null.</summary>
@@ -2013,10 +2022,10 @@ namespace FluxTV.Views
 
         void OnFavorite(object sender, RoutedEventArgs e)
         {
-            var ch = CurrentChannel;
+            var ch = current?.IsReplay == true ? app.Channel(current.ChannelId) : CurrentChannel;
             if (ch == null) return;
             app.ToggleFavorite(ch.Ref(app.CategoryName(ch.CategoryId)));
-            UpdateLiveInfo();
+            UpdateInfo();
         }
 
         void Skip(int delta)

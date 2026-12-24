@@ -122,6 +122,34 @@ http://h/live/3.m3u8
             Assert.Equal(360, Catchup.Minutes(ReplayStart, ReplayStart.AddHours(30)), "6 h au plus");
         }
 
+        /// <summary>Programme d'une chaîne rangé par jour : jours montrés, page d'un jour, place de l'heure visée.</summary>
+        public static void TestGuideDays()
+        {
+            var today = new DateTime(2025, 3, 18);
+            DateTimeOffset At(int day, double hour) => Repository.Midnight(today.AddDays(day)).AddHours(hour);
+            Programme P(string title, int day, double hour, double hours = 1) => new Programme(At(day, hour), At(day, hour + hours), title);
+            var list = new List<Programme> { P("Avant-hier", -2, 10), P("Tard", -1, 23.5), P("Matin", 0, 8), P("Soir", 0, 20), P("Dans 3 jours", 3, 9) };
+            var noon = At(0, 12);
+            Assert.Seq(new[] { today.AddDays(-2), today.AddDays(-1), today, today.AddDays(3) }, GuideDays.Of(list, true, noon), "avec replay");
+            Assert.Seq(new[] { today, today.AddDays(3) }, GuideDays.Of(list, false, noon), "sans replay : rien des jours passés");
+            Assert.Seq(new[] { today.AddDays(-2), today.AddDays(-1), today, today.AddDays(1), today.AddDays(3) }, GuideDays.Of(list, true, At(1, 5)), "aujourd'hui, même vide");
+            Assert.Seq(new[] { today }, GuideDays.Of(null, true, noon), "rien de connu");
+
+            Assert.Seq(new[] { "Tard" }, GuideDays.On(list, today.AddDays(-1), noon).Select(p => p.Title), "hier");
+            Assert.Seq(new[] { "Tard", "Matin", "Soir" }, GuideDays.On(list, today, noon).Select(p => p.Title), "à cheval sur minuit : aux deux jours");
+            Assert.Equal(0, GuideDays.On(list, today.AddDays(1), noon).Count, "jour vide");
+            // Au petit matin, aujourd'hui commence 6 h plus tôt
+            Assert.Seq(new[] { "Soir", "Nuit" }, GuideDays.On(new List<Programme> { P("Soir", 0, 20), P("Nuit", 1, 1) }, today.AddDays(1), At(1, 2)).Select(p => p.Title), "la soirée reste");
+            Assert.Seq(new[] { "Nuit" }, GuideDays.On(new List<Programme> { P("Soir", 0, 20), P("Nuit", 1, 1) }, today.AddDays(1), At(0, 21)).Select(p => p.Title), "la veille");
+
+            var day = GuideDays.On(list, today, noon);
+            Assert.Equal(1, GuideDays.IndexAt(day, At(0, 8.5)), "en cours");
+            Assert.Equal(2, GuideDays.IndexAt(day, noon), "le prochain");
+            Assert.Equal(2, GuideDays.IndexAt(day, At(0, 23)), "le dernier");
+            Assert.Equal(-1, GuideDays.IndexAt(new List<Programme>(), noon), "liste vide");
+            Assert.Equal(At(3, 12), GuideDays.SameTime(noon, today.AddDays(3)), "même heure, un autre jour");
+        }
+
         /// <summary>
         /// Playlist : programme passé (lu sur plusieurs jours dans le guide du cache, sans grossir celui de la grille) et son replay ;
         /// rien n'est retenu par la bibliothèque.

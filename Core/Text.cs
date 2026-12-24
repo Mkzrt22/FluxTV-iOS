@@ -612,6 +612,9 @@ namespace FluxTV.Core
         /// « Quinta-feira, 2 de outubro de 2025 ».</summary>
         public static string Day(DateTimeOffset d) => Capitalize(d.ToLocalTime().ToString(Tr.T("dddd d MMMM yyyy", "dddd, MMMM d, yyyy"), Tr.Culture));
 
+        /// <summary>« Jeudi 2 octobre » ; en anglais « Thursday, October 2 » ; en portugais « Quinta-feira, 2 de outubro ».</summary>
+        public static string WeekDay(DateTimeOffset d) => Capitalize(d.ToLocalTime().ToString(Tr.T("dddd d MMMM", "dddd, MMMM d"), Tr.Culture));
+
         /// <summary>« 2 octobre 2025 » ; en anglais « October 2, 2025 » ; en portugais « 2 de outubro de 2025 ».</summary>
         public static string Date(DateTimeOffset d) => d.ToLocalTime().ToString(Tr.T("d MMMM yyyy", "MMMM d, yyyy"), Tr.Culture);
 

@@ -491,6 +491,14 @@ namespace FluxTV.Core
             ["Le code n’a pas pu être enregistré. Réessaie."] = "Não foi possível salvar o PIN. Tente de novo.",
             // ── UI/Reader.xaml ──
             ["Faire défiler"] = "Rolar",
+            // ── UI/DayGuide.xaml ──
+            ["Jour"] = "Dia",
+            ["Détails"] = "Detalhes",
+            // ── UI/DayGuide.xaml.cs ──
+            ["Pas de programme ce jour-là."] = "Sem programação neste dia.",
+            // ── UI/ProgrammeSheet.xaml ──
+            ["Regarder la chaîne"] = "Assistir ao canal",
+            ["Pas de résumé pour ce programme."] = "Sem sinopse para este programa.",
             // ── Services/AppState.cs ──
             ["Compte non vérifié\u00A0: "] = "Conta não verificada: ",
             ["Actualisation des listes…"] = "Atualizando listas…",
@@ -585,6 +593,7 @@ namespace FluxTV.Core
             ["Reprendre à "] = "Continuar de ",
             ["dddd d MMMM yyyy"] = "dddd, d 'de' MMMM 'de' yyyy",
             ["d MMMM yyyy"] = "d 'de' MMMM 'de' yyyy",
+            ["dddd d MMMM"] = "dddd, d 'de' MMMM",
         };
     }
 }

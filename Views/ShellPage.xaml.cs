@@ -505,8 +505,8 @@ namespace FluxTV.Views
 
         public bool Back()
         {
-            // Pavé du code parental ou résumé en entier, ouvert (ou refermé par ce même appui) : Ⓑ est pour lui
-            if (PinPad.HandleBack() || Reader.HandleBack()) return true;
+            // Pavé du code parental ou panneau par-dessus tout l'écran, ouvert (ou refermé par ce même appui) : Ⓑ est pour lui
+            if (PinPad.HandleBack() || Modal.HandleBack()) return true;
             if (introBlocking)
             {
                 // Ⓑ pendant l'intro : elle se termine dès que l'app est prête
@@ -596,7 +596,7 @@ namespace FluxTV.Views
         /// </summary>
         public void RecoverFocus()
         {
-            if (introBlocking || FocusManager.GetFocusedElement() != null) return;
+            if (introBlocking || FocusManager.GetFocusedElement() != null || Modal.Recover()) return;
             if (rateOpen) RateLaterButton.Focus(FocusState.Keyboard);
             else if (player != null) player.Focus(FocusState.Programmatic);
             else if (!Tv.FocusControl(lastContentFocus)) (ContentFrame.Content as TvPage)?.FocusDefault();
@@ -608,7 +608,7 @@ namespace FluxTV.Views
         /// </summary>
         public bool RouteKeyToPlayer(Windows.System.VirtualKey key, bool repeat)
         {
-            if (player == null || introBlocking || rateOpen || PinPad.IsOpen) return false;
+            if (player == null || introBlocking || rateOpen || PinPad.IsOpen || Modal.IsAnyOpen) return false;
             player.OnWindowKey(key, repeat);
             return true;
         }
@@ -809,10 +809,16 @@ namespace FluxTV.Views
                     (ContentFrame.Content as GuidePage)?.ShowCategoriesForTest();
                     break;
                 case "programme":
-                    // Programme d'une chaîne (Ⓧ sur le Direct), ouvert sur la première chaîne affichée
+                case "programme-demain":
+                case "programme-fiche":
+                    // Programme d'une chaîne (Ⓧ sur le Direct), ouvert sur la première chaîne affichée ; puis le lendemain, ou la
+                    // fiche du programme en cours
                     Navigate("live");
                     await Task.Delay(1200);
                     (ContentFrame.Content as LivePage)?.ShowProgrammeForTest();
+                    if (screen == "programme") break;
+                    await Task.Delay(1000);
+                    (ContentFrame.Content as LivePage)?.ShowProgrammeForTest(screen == "programme-fiche");
                     break;
                 case "pin":
                     // Création du code parental (deux chiffres déjà tapés, rien n'est enregistré), par-dessus les réglages

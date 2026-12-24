@@ -329,6 +329,13 @@ namespace FluxTV.UI
             return d.Length > 0 ? d : Tr.T("Aujourd’hui", "Today");
         }
 
+        /// <summary>Jour en entier : « Hier », « Aujourd’hui », « Demain », « Lundi 3 novembre ».</summary>
+        public static string LongDay(DateTimeOffset t, DateTimeOffset now)
+        {
+            var days = (t.ToLocalTime().Date - now.ToLocalTime().Date).Days;
+            return days >= -1 && days <= 1 ? DayOrToday(t, now) : Format.WeekDay(t);
+        }
+
         /// <summary>
         /// Titre d'un créneau sans programme (<see cref="Repository.GuideGapOf"/>) : un serveur qui ne répond pas ne se
         /// lit pas « Programme non communiqué ».
@@ -402,7 +409,8 @@ namespace FluxTV.UI
     public sealed class ProgrammeItem : Bindable
     {
         public LiveChannel Channel { get; }
-        public Programme Programme { get; }
+        /// <summary>Remplaçable par le même programme, au résumé plus long.</summary>
+        public Programme Programme { get; set; }
         /// <summary>Début et fin affichés (bornés à la fenêtre du guide pour une case de la grille).</summary>
         public DateTimeOffset Start { get; }
         public DateTimeOffset Stop { get; }
@@ -410,6 +418,8 @@ namespace FluxTV.UI
         public bool IsLoading { get; }
         /// <summary>Créneau sans programme : pourquoi.</summary>
         public GuideGap Gap { get; }
+        /// <summary>Jour de la page où il est montré (programme d'une chaîne, jour par jour) : seul un autre jour est écrit à côté de l'heure.</summary>
+        public DateTime? PageDay { get; set; }
 
         public ProgrammeItem(LiveChannel channel, Programme programme, DateTimeOffset start, DateTimeOffset stop, bool loading = false,
                              GuideGap gap = GuideGap.NotListed)
@@ -482,7 +492,7 @@ namespace FluxTV.UI
             var changed = s != state || r != canReplay;
             state = s;
             canReplay = r;
-            day = GuideText.Day(start, now);
+            day = PageDay == null ? GuideText.Day(start, now) : GuideDays.Day(start) == PageDay ? "" : GuideText.DayOrToday(start, now);
             progress = Programme != null && s == ProgrammeState.Now ? Programme.Progress(now) : 0;
             if (Programme == null) detail = s == ProgrammeState.Now ? Tr.T("En direct", "Live") : "";
             else if (s == ProgrammeState.Now) detail = Tr.T("En direct · ", "Live · ") + Format.Remaining((stop - now).TotalSeconds);
@@ -512,7 +522,7 @@ namespace FluxTV.UI
         public override string ToString() => Spoken.Join(
             Channel?.Name,
             Title,
-            day,
+            GuideText.Day(Programme?.Start ?? Start, DateTimeOffset.UtcNow),
             Programme != null ? Format.Hour(Programme.Start) + Tr.T(" à ", " to ") + Format.Hour(Programme.Stop) : null,
             StateText);
     }
