@@ -44,6 +44,22 @@ class Parcours: XCTestCase {
         print("▸ photo \(name)")
     }
 
+    /// Contrôle d'accessibilité d'Apple sur l'écran affiché : noms des boutons, contraste, texte coupé, zones trop petites… Les
+    /// remarques vont au journal, elles ne font pas échouer l'essai.
+    func audit(_ screen: String) {
+        guard isOpen else { return }
+        var notes: [String: Int] = [:]
+        do {
+            try app.performAccessibilityAudit { issue in
+                let e = issue.element
+                notes["\(issue.compactDescription) — \(e?.label.prefix(50) ?? "?") [\(e?.elementType.rawValue ?? 0)]", default: 0] += 1
+                return true
+            }
+        } catch { print("▸ accessibilité \(screen) : contrôle impossible, \(error.localizedDescription)") }
+        for (note, n) in notes.sorted(by: { $0.key < $1.key }).prefix(40) { print("▸ accessibilité \(screen) : \(note) ×\(n)") }
+        print("▸ accessibilité \(screen) : \(notes.count) remarque(s)")
+    }
+
     func element(_ text: String, _ type: XCUIElement.ElementType = .any) -> XCUIElement {
         app.descendants(matching: type).matching(NSPredicate(format: "label CONTAINS[c] %@", text)).firstMatch
     }
@@ -396,6 +412,45 @@ final class ParcoursMobile: Parcours {
             photo("81-\(l)-reglages-bas")
             open("-FluxTVLang", l, "-lastTab", "live", wait: 7)
             photo("82-\(l)-direct")
+        }
+    }
+
+    /// Contrôle d'accessibilité des écrans principaux.
+    func test6Accessibilite() {
+        for tab in ["home", "live", "movies", "series", "search"] {
+            open("-FluxTVLang", "fr", "-lastTab", tab, wait: 7)
+            audit(tab)
+        }
+        open("-FluxTVLang", "fr", "-lastTab", "home", "-FluxTVSettings", "YES", wait: 7)
+        audit("réglages")
+        open("-FluxTVLang", "fr", "-lastTab", "movies", wait: 7)
+        if tap("Film d’essai 1", wait: 3) { audit("fiche d'un film") }
+        open("-FluxTVLang", "fr", "-lastTab", "live", wait: 7)
+        if tap("Guide TV", wait: 4) { audit("guide") }
+        open("-FluxTVLang", "fr", "-lastTab", "live", wait: 7)
+        if tap("Essai Un", wait: 8) {
+            app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+            Thread.sleep(forTimeInterval: 1)
+            audit("lecteur")
+        }
+    }
+
+    /// Textes de l'iPhone réglés en très grand : rien ne doit être coupé ni se recouvrir.
+    func test7GrandTexte() {
+        let big = ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityM", "-FluxTVLang", "fr"]
+        for tab in ["home", "live", "movies"] {
+            launch(big + ["-lastTab", tab], wait: 7)
+            photo("90-grand-\(tab)")
+        }
+        if tap("Film d’essai 1", wait: 3) { photo("91-grand-fiche") }
+        launch(big + ["-lastTab", "home", "-FluxTVSettings", "YES"], wait: 7)
+        photo("92-grand-reglages")
+        launch(big + ["-lastTab", "live"], wait: 7)
+        if tap("Guide TV", wait: 4) { photo("93-grand-guide"); back() }
+        if tap("Essai Un", wait: 8) {
+            app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+            Thread.sleep(forTimeInterval: 1)
+            photo("94-grand-lecteur")
         }
     }
 }

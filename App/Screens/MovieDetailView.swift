@@ -80,7 +80,7 @@ struct MovieDetailView: View {
                 Badge(text: String(g).trimmingCharacters(in: .whitespaces))
             }
             ForEach(movie.badges, id: \.self) { Badge(text: $0, style: .accent) }
-            if let r = info?.rating ?? movie.rating { Badge(text: "★ " + String(format: "%.1f", r), style: .gold) }
+            if let r = info?.rating ?? movie.rating { Badge(text: "★ " + RatingLabel.text(r), style: .gold).accessibilityLabel(RatingLabel.spoken(r)) }
         }
     }
 

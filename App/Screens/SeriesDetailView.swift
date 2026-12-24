@@ -72,7 +72,7 @@ struct SeriesDetailView: View {
                         if let d = details, !d.seasons.isEmpty {
                             Badge(text: Format.count(d.seasons.count, "saison", "saisons", "season", "seasons", "temporada", "temporadas"))
                         }
-                        if let r = details?.rating ?? series.rating { Badge(text: "★ " + String(format: "%.1f", r), style: .gold) }
+                        if let r = details?.rating ?? series.rating { Badge(text: "★ " + RatingLabel.text(r), style: .gold).accessibilityLabel(RatingLabel.spoken(r)) }
                     }
                 }
             }

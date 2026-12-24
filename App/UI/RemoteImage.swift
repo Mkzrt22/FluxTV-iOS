@@ -99,6 +99,8 @@ struct RemoteImage: View {
                 Placeholder(title: placeholderTitle, icon: placeholderIcon, loading: url != nil && !failed)
             }
         }
+        // Le nom est toujours écrit à côté : VoiceOver ne lit ni l'image ni ses initiales
+        .accessibilityHidden(true)
         .task(id: url) {
             guard let url, !url.isEmpty else { image = nil; return }
             if let hit = ImageLoader.shared.cached(url, maxPixel: maxPixel) { image = hit; return }

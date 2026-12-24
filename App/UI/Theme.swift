@@ -93,6 +93,8 @@ struct Eyebrow: View {
             .font(Theme.eyebrow())
             .tracking(Theme.s(1.6))
             .foregroundStyle(color)
+            // En capitales, VoiceOver épelle parfois le mot
+            .accessibilityLabel(text)
     }
 }
 
@@ -112,6 +114,7 @@ struct Badge: View {
             Text(text.uppercased())
                 .font(Theme.eyebrow(10))
                 .tracking(Theme.s(0.8))
+                .accessibilityLabel(text)
         }
         .padding(.horizontal, Theme.s(7))
         .padding(.vertical, Theme.s(3))
@@ -164,6 +167,8 @@ struct ProgressLine: View {
             }
         }
         .frame(height: Theme.s(height))
+        .accessibilityElement()
+        .accessibilityLabel("\(Int(max(0, min(1, value)) * 100)) %")
     }
 }
 
@@ -171,9 +176,17 @@ struct ProgressLine: View {
 struct RatingLabel: View {
     let rating: Double
     var body: some View {
-        Text("★ " + String(format: "%.1f", rating))
+        Text("★ " + Self.text(rating))
             .font(Theme.label(13))
             .foregroundStyle(Theme.gold)
+            .accessibilityLabel(Self.spoken(rating))
+    }
+
+    static func text(_ rating: Double) -> String { String(format: "%.1f", rating) }
+
+    /// Ce que lit VoiceOver.
+    static func spoken(_ rating: Double) -> String {
+        T("Note \(text(rating)) sur 10", "Rated \(text(rating)) out of 10", "Nota \(text(rating)) de 10")
     }
 }
 

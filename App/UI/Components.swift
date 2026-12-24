@@ -40,6 +40,8 @@ struct PosterCard: View {
                 .font(Theme.label(13))
                 .foregroundStyle(Theme.text)
                 .lineLimit(1)
+                // VoiceOver commence par le titre, avant « Vu », « MULTI »…
+                .accessibilitySortPriority(1)
             HStack(spacing: Theme.s(6)) {
                 if let subtitle { Text(subtitle).foregroundStyle(Theme.textFaint) }
                 if let rating { RatingLabel(rating: rating) }
@@ -87,6 +89,7 @@ struct WideCard: View {
                             .font(Theme.mono(10)).foregroundStyle(Theme.text)
                             .padding(.horizontal, Theme.s(6)).padding(.vertical, Theme.s(2))
                             .background(RoundedRectangle(cornerRadius: Theme.s(5)).fill(Color.black.opacity(0.45)))
+                            .accessibilityLabel(String(number))
                     }
                     if live { Badge(text: T("Direct", "Live"), style: .live) }
                 }
@@ -96,7 +99,7 @@ struct WideCard: View {
             .overlay(RoundedRectangle(cornerRadius: Theme.s(14), style: .continuous).strokeBorder(Theme.stroke, lineWidth: 1))
             .cardFocus(14)
 
-            Text(title).font(Theme.label(13)).foregroundStyle(Theme.text).lineLimit(1)
+            Text(title).font(Theme.label(13)).foregroundStyle(Theme.text).lineLimit(1).accessibilitySortPriority(1)
             if let subtitle {
                 Text(subtitle).font(Theme.body(11)).foregroundStyle(Theme.textFaint).lineLimit(1)
             }
@@ -126,6 +129,7 @@ struct ChannelRow: View {
             Text(channel.num > 0 ? String(format: "%03d", channel.num) : "")
                 .font(Theme.mono(12)).foregroundStyle(Theme.textFaint)
                 .frame(width: Theme.s(34), alignment: .trailing)
+                .accessibilityLabel(channel.num > 0 ? String(channel.num) : "")
             RemoteImage(url: channel.logo, contentMode: .fit, maxSize: 80, placeholderTitle: channel.name, placeholderIcon: "tv")
                 .padding(Theme.s(6))
                 .frame(width: Theme.s(Self.logo.width), height: Theme.s(Self.logo.height))
@@ -136,7 +140,7 @@ struct ChannelRow: View {
                     Text(channel.name).font(Theme.label(15)).foregroundStyle(playing ? Theme.accentBright : Theme.text).lineLimit(1)
                     ForEach(channel.badges.prefix(2), id: \.self) { Badge(text: $0) }
                     if app.library.isFavorite(channel.id) {
-                        Image(systemName: "star.fill").font(.system(size: Theme.s(10))).foregroundStyle(Theme.gold)
+                        Image(systemName: "star.fill").font(.system(size: Theme.s(10))).foregroundStyle(Theme.gold).accessibilityLabel(T("Favori", "Favorite"))
                     }
                 }
                 if let now = nn.now {
@@ -378,6 +382,7 @@ struct FluxField: View {
             .foregroundStyle(Theme.text)
             .textInputAutocapitalization(.never)
             .autocorrectionDisabled(true)
+            .accessibilityLabel(label)
             #if os(iOS)
             .keyboardType(keyboard)
             .padding(.horizontal, Theme.s(14))
