@@ -38,6 +38,8 @@ struct HomeView: View {
         .detailDestinations()
         #if os(iOS)
         .navigationDestination(for: AppRoute.self) { _ in SettingsView() }
+        // Barre cachée ici, mais le bouton de retour des réglages reprend ce nom
+        .screenTitle(T("Accueil", "Home"))
         .toolbar(.hidden, for: .navigationBar)
         #endif
         .task(id: app.listsKey) { await loadRows() }

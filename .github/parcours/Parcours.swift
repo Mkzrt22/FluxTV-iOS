@@ -218,7 +218,8 @@ final class ParcoursTV: Parcours {
         start("-FluxTVLang", "fr", "-lastTab", "movies", photo: "50-films")
         guard reach("Film d", "down") else { return }
         remote("right 2 photo:51-films-focus select wait:3 photo:52-fiche down photo:53-fiche-bas")
-        guard reach("Lecture", "up") else { return }
+        remote("up")
+        guard reach("Lecture", "left", max: 2) else { return }
         remote("select wait:12 photo:54-film select wait:1 photo:55-film-pause select right 3 wait:1 photo:56-film-avance wait:3 down wait:1 photo:57-film-options")
         if reach("Português", "down") { remote("photo:58-film-son select wait:3 photo:58-film-son-choisi") }
         remote("down 6 photo:58-film-options-bas menu wait:1 photo:59-film-ferme-options wait:6 photo:60-film-seul menu wait:3 photo:61-fiche-retour")
@@ -237,6 +238,13 @@ final class ParcoursTV: Parcours {
     func test7Recherche() {
         start("-FluxTVLang", "fr", "-lastTab", "search", photo: "71-recherche")
         remote("down photo:72-recherche-bas")
+    }
+
+    func test9Serie() {
+        start("-FluxTVLang", "fr", "-lastTab", "series", photo: "73-series")
+        guard reach("Série d", "down") else { return }
+        remote("select wait:3 photo:74-serie down 2 photo:75-serie-episodes")
+        if reach("Épisode 2", "down", max: 6) { remote("select wait:10 photo:76-episode menu wait:6 menu wait:3 photo:77-serie-retour") }
     }
 
     func test8Langues() {
@@ -267,6 +275,35 @@ final class ParcoursMobile: Parcours {
         photo("introuvable-\(text.prefix(12))")
         XCTFail("« \(text) » introuvable")
         return false
+    }
+
+    /// Touche une commande du lecteur, en faisant revenir les commandes si elles se sont cachées.
+    private func command(_ text: String, wait: Double = 1.5) {
+        for _ in 0..<4 {
+            let e = element(text, .button)
+            if e.exists, e.isHittable {
+                e.tap()
+                Thread.sleep(forTimeInterval: wait)
+                return print("▸ commande : \(text)")
+            }
+            controls()
+        }
+        photo("introuvable-\(text.prefix(12))")
+        XCTFail("commande « \(text) » introuvable")
+    }
+
+    /// Fait venir les commandes du lecteur : un appui en haut de l'image, loin de Pause.
+    private func controls() {
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.25)).tap()
+        Thread.sleep(forTimeInterval: 0.8)
+    }
+
+    /// Le système propose d'enregistrer le mot de passe : non.
+    private func declinePassword() {
+        for owner in [app, XCUIApplication(bundleIdentifier: "com.apple.springboard")] {
+            let no = owner.buttons["Not Now"].firstMatch
+            if no.waitForExistence(timeout: 2) { no.tap(); Thread.sleep(forTimeInterval: 1); return print("▸ mot de passe : pas maintenant") }
+        }
     }
 
     private func back() {
@@ -301,6 +338,7 @@ final class ParcoursMobile: Parcours {
         let secret = app.secureTextFields.firstMatch
         type(secret, String(repeating: XCUIKeyboardKey.delete.rawValue, count: 8) + "essai\n")
         tap("Se connecter", wait: 12)
+        declinePassword()
         photo("06-accueil")
         app.swipeUp()
         photo("07-accueil-bas")
@@ -312,19 +350,24 @@ final class ParcoursMobile: Parcours {
         element("Essai Deux", .button).press(forDuration: 1.3)
         Thread.sleep(forTimeInterval: 1)
         photo("11-menu-chaine")
-        app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.06)).tap()
-        Thread.sleep(forTimeInterval: 1)
-        tap("Guide TV", wait: 4)
-        photo("12-guide")
-        app.swipeLeft()
-        photo("13-guide-suite")
-        back()
+        if tap("Programme du jour", wait: 3) { photo("11-programme-chaine"); back() }
+        if tap("Guide TV", wait: 4) {
+            photo("12-guide")
+            app.swipeLeft()
+            Thread.sleep(forTimeInterval: 1)
+            photo("13-guide-suite")
+            // La fiche d'un programme se referme en la tirant vers le bas
+            if tap("Journal", wait: 2) { photo("13-guide-programme"); app.swipeDown(velocity: .fast); Thread.sleep(forTimeInterval: 1) }
+            back()
+        }
         tap("Essai Un", wait: 10)
         photo("14-chaine")
-        app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
-        Thread.sleep(forTimeInterval: 1)
+        controls()
         photo("15-chaine-commandes")
-        tap("Programme", wait: 2)
+        command("Chaînes")
+        photo("15-chaine-liste")
+        command("Fermer")
+        command("Programme", wait: 2)
         photo("16-programme")
         XCUIDevice.shared.orientation = .landscapeLeft
         Thread.sleep(forTimeInterval: 2)
@@ -368,7 +411,7 @@ final class ParcoursMobile: Parcours {
         if tap("Sauvegarde", wait: 2) {
             code("1234")
             photo("39-sauvegarde")
-            if tap("Enregistrer une sauvegarde", wait: 3) { photo("40-enregistrer") }
+            if tap("Enregistrer une sauvegarde", wait: 8) { photo("40-enregistrer") }
             app.terminate()
         }
         open("-FluxTVLang", "fr", "-lastTab", "home", "-FluxTVSettings", "YES", wait: 7)
@@ -393,15 +436,30 @@ final class ParcoursMobile: Parcours {
         photo("52-fiche")
         tap("Lecture", wait: 12)
         photo("54-film")
-        app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
-        Thread.sleep(forTimeInterval: 1)
+        controls()
         photo("55-film-commandes")
+        command("Options")
+        photo("55-film-options")
         XCUIDevice.shared.orientation = .landscapeLeft
         Thread.sleep(forTimeInterval: 2)
-        app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.4)).tap()
-        Thread.sleep(forTimeInterval: 1)
+        photo("56-film-options-couche")
+        command("Fermer")
         photo("56-film-couche")
         XCUIDevice.shared.orientation = .portrait
+    }
+
+    func test8SerieRecherche() {
+        open("-FluxTVLang", "fr", "-lastTab", "series", wait: 8)
+        photo("73-series")
+        if tap("Série d’essai 1", wait: 3) {
+            photo("74-serie")
+            app.swipeUp()
+            photo("75-serie-episodes")
+        }
+        open("-FluxTVLang", "fr", "-lastTab", "search", wait: 6)
+        photo("71-recherche")
+        let field = app.searchFields.firstMatch.exists ? app.searchFields.firstMatch : app.textFields.firstMatch
+        if field.exists { type(field, "essai 2"); Thread.sleep(forTimeInterval: 3); photo("72-recherche-resultats") }
     }
 
     func test5Langues() {
@@ -428,11 +486,7 @@ final class ParcoursMobile: Parcours {
         open("-FluxTVLang", "fr", "-lastTab", "live", wait: 7)
         if tap("Guide TV", wait: 4) { audit("guide") }
         open("-FluxTVLang", "fr", "-lastTab", "live", wait: 7)
-        if tap("Essai Un", wait: 8) {
-            app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
-            Thread.sleep(forTimeInterval: 1)
-            audit("lecteur")
-        }
+        if tap("Essai Un", wait: 8) { controls(); audit("lecteur") }
     }
 
     /// Textes de l'iPhone réglés en très grand : rien ne doit être coupé ni se recouvrir.
@@ -447,11 +501,7 @@ final class ParcoursMobile: Parcours {
         photo("92-grand-reglages")
         launch(big + ["-lastTab", "live"], wait: 7)
         if tap("Guide TV", wait: 4) { photo("93-grand-guide"); back() }
-        if tap("Essai Un", wait: 8) {
-            app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
-            Thread.sleep(forTimeInterval: 1)
-            photo("94-grand-lecteur")
-        }
+        if tap("Essai Un", wait: 8) { controls(); photo("94-grand-lecteur") }
     }
 }
 #endif

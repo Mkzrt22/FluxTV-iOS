@@ -19,6 +19,7 @@ touch "$OUT/.debut"
 log() { echo "$*" | tee -a "$OUT/journal.txt"; }
 
 ./Preparer.command --ci > /dev/null || { log "✘ préparation"; exit 1; }
+. .github/xcode.sh
 log "$(xcodebuild -version | head -1)"
 
 # Signature locale (« ad hoc », sans compte Apple) de l'app et de ses moteurs : les simulateurs

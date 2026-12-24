@@ -223,12 +223,11 @@ struct DetailDestinations: ViewModifier {
 extension View {
     func detailDestinations() -> some View { modifier(DetailDestinations()) }
 
-    /// Fond de l'app derrière un écran d'onglet, barre de navigation transparente.
+    /// Fond de l'app derrière un écran d'onglet. La barre de navigation reste transparente tant que rien ne passe dessous.
     func fluxScreen() -> some View {
         self
             .background(AppBackground())
             #if os(iOS)
-            .toolbarBackground(.hidden, for: .navigationBar)
             .toolbarColorScheme(.dark, for: .navigationBar)
             #endif
     }

@@ -5,6 +5,8 @@ set -uo pipefail
 cd "$(dirname "$0")/../.."
 out="$PWD/captures"
 rm -rf "$out"; mkdir -p "$out" build
+. .github/xcode.sh
+xcodebuild -version | head -1
 
 ./Preparer.command --ci > /dev/null || { echo "✘ préparation"; exit 1; }
 export HOMEBREW_NO_AUTO_UPDATE=1 HOMEBREW_NO_INSTALL_CLEANUP=1
