@@ -109,7 +109,11 @@ enum Backup {
         func ref(_ o: JSONObject) -> ContentRef? {
             guard var id = o.str("id") else { return nil }
             let url = o.str("url").flatMap { $0.contains("{") || $0.hasPrefix("fluxtv:") ? nil : $0 }
-            if id.hasPrefix("series:") { id = "ser:" + id.dropFirst("series:".count) }
+            // Série d'un compte (« ser:12 ») ou d'une playlist, dont l'identifiant n'est pas un nombre (« m3us:… »)
+            if id.hasPrefix("series:") {
+                let series = id.dropFirst("series:".count)
+                id = (series.allSatisfy(\.isNumber) ? "ser:" : "m3us:") + series
+            }
             if id.hasPrefix("u:"), let url {
                 let own = Ids.fromURL(url)
                 ids[id] = own

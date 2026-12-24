@@ -140,6 +140,15 @@ final class ConfortTests: XCTestCase {
         XCTAssertEqual(mine.favorites.count, 2)
     }
 
+    /// Série d'une playlist : son identifiant n'est pas un nombre, elle revient telle quelle (et non comme celle d'un compte).
+    func testSauvegardeDUneSerieDePlaylist() throws {
+        let playlist = Source.playlist(url: "http://liste.test/l.m3u", epg: nil)
+        var lib = LibraryData()
+        lib.toggleFavorite(ContentRef(id: "m3us:0a1b2c3d", kind: .series, name: "Une série", seriesId: "0a1b2c3d", seriesName: "Une série"))
+        let back = try XCTUnwrap(Backup.read(Backup.make(lib, source: playlist, live: [], tracks: .init(), now: now), source: playlist))
+        XCTAssertEqual(back.library.favorites, lib.favorites)
+    }
+
     func testSauvegardeDAndroid() throws {
         let mark = account.fingerprint
         let json = """
