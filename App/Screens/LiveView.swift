@@ -80,10 +80,17 @@ struct LiveView: View {
         .onChange(of: app.live?.channels.count ?? 0) { _, _ in fixSelection() }
         #if DEBUG
         .task {
-            // Essais sur simulateur : « -FluxTVGuide YES » ouvre le guide
+            // Essais sur simulateur : « -FluxTVGuide YES » ouvre le guide. Un simulateur très lent ignore parfois une ouverture
+            // faite pendant un changement d'écran : on recommence tant que le guide n'est pas là
             guard UserDefaults.standard.bool(forKey: "FluxTVGuide") else { return }
-            try? await Task.sleep(nanoseconds: 1_500_000_000)
-            showsGuide = true
+            for _ in 0..<5 {
+                showsGuide = false
+                try? await Task.sleep(nanoseconds: 1_500_000_000)
+                guard !Task.isCancelled, !GuideGridView.appeared else { return }
+                showsGuide = true
+                try? await Task.sleep(nanoseconds: 1_500_000_000)
+                guard !Task.isCancelled, !GuideGridView.appeared else { return }
+            }
         }
         #endif
     }

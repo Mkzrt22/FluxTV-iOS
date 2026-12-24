@@ -151,13 +151,24 @@ struct MainTabs: View {
     @State private var tab = "home"
     @State private var homePath = NavigationPath()
 
+    /// Sur Apple TV, le symbole « tv » reste blanc même sur la pastille blanche de l'onglet choisi. D'une seule couleur, il
+    /// suit celle du texte, comme les autres icônes.
+    private static let tvIcon: Image = {
+        #if os(tvOS)
+        if let icon = UIImage(systemName: "tv.fill", withConfiguration: UIImage.SymbolConfiguration.preferringMonochrome()) {
+            return Image(uiImage: icon.withRenderingMode(.alwaysTemplate))
+        }
+        #endif
+        return Image(systemName: "tv")
+    }()
+
     var body: some View {
         TabView(selection: $tab) {
             NavigationStack(path: $homePath) { HomeView() }
                 .tabItem { Label(T("Accueil", "Home"), systemImage: "house.fill") }
                 .tag("home")
             NavigationStack { LiveView() }
-                .tabItem { Label(T("TV", "Live TV"), systemImage: "tv") }
+                .tabItem { Label { Text(T("TV", "Live TV")) } icon: { Self.tvIcon } }
                 .tag("live")
             NavigationStack { MoviesView() }
                 .tabItem { Label(T("Films", "Movies"), systemImage: "film") }

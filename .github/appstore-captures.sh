@@ -214,7 +214,7 @@ serie() {
   essai "$u" "$p-$l-bienvenue" 8 "${L[@]}" ${O[@]+"${O[@]}"}
   # TV en direct avant toute lecture : catégorie « Toutes »
   essai "$u" "$p-$l-direct" 12 "${L[@]}" ${O[@]+"${O[@]}"} -FluxTVDemo YES -lastTab live
-  essai "$u" "$p-$l-guide" 14 "${L[@]}" ${O[@]+"${O[@]}"} -FluxTVDemo YES -lastTab live -FluxTVGuide YES
+  essai "$u" "$p-$l-guide" 18 "${L[@]}" ${O[@]+"${O[@]}"} -FluxTVDemo YES -lastTab live -FluxTVGuide YES
   # Lecteur, commandes affichées (iPhone et iPad à l'horizontale)
   essai "$u" "$p-$l-lecture-direct" 22 "${L[@]}" ${P[@]+"${P[@]}"} -FluxTVDemo YES -FluxTVKeepControls YES -FluxTVPlay demo:live2
   essai "$u" "$p-$l-lecture-film" "16 6 6" "${L[@]}" ${P[@]+"${P[@]}"} -FluxTVDemo YES -FluxTVKeepControls YES \

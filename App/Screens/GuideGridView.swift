@@ -33,6 +33,11 @@ struct GuideGridView: View {
 
     init(selection: String?) { _category = State(initialValue: selection ?? LiveView.allId) }
 
+    #if DEBUG
+    /// Essais automatiques : le guide s'est bien ouvert.
+    static var appeared = false
+    #endif
+
     var body: some View {
         let channels = LiveView.channels(app, category)
         let days = Self.days(channels)
@@ -59,6 +64,9 @@ struct GuideGridView: View {
         .fluxScreen()
         .screenTitle(T("Guide TV", "TV guide"))
         .tvFullPage(fillsTop: true)
+        #if DEBUG
+        .onAppear { Self.appeared = true }
+        #endif
         #if os(iOS)
         .sheet(item: $opened, onDismiss: runAfterDetail) { o in
             ScrollView { card(o).padding(20) }
