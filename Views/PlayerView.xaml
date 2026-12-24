@@ -38,21 +38,6 @@
             <Setter Property="FontSize" Value="15" />
             <Setter Property="Margin" Value="0,0,12,0" />
         </Style>
-        <Style x:Key="BareButton" TargetType="Button">
-            <Setter Property="UseSystemFocusVisuals" Value="False" />
-            <Setter Property="HorizontalAlignment" Value="Stretch" />
-            <Setter Property="HorizontalContentAlignment" Value="Stretch" />
-            <Setter Property="VerticalContentAlignment" Value="Center" />
-            <Setter Property="Template">
-                <Setter.Value>
-                    <ControlTemplate TargetType="Button">
-                        <ContentPresenter Content="{TemplateBinding Content}" Background="Transparent"
-                                          HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"
-                                          VerticalAlignment="{TemplateBinding VerticalContentAlignment}" />
-                    </ControlTemplate>
-                </Setter.Value>
-            </Setter>
-        </Style>
         <Style x:Key="PanelHeader" TargetType="TextBlock" BasedOn="{StaticResource EyebrowText}">
             <Setter Property="Margin" Value="12,14,0,6" />
         </Style>

@@ -300,7 +300,12 @@ namespace FluxTV.UI
         {
             if (p == null) return;
             wanted = p.Start;
-            ProgrammeSheet.Show(p, WatchChannel, FocusCurrent);
+            ProgrammeSheet.Show(p, WatchChannel, () =>
+            {
+                // Rappel posé ou annulé
+                p.Refresh(DateTimeOffset.UtcNow, app.Repo);
+                FocusCurrent();
+            });
         }
 
         void WatchChannel(LiveChannel ch)
@@ -315,10 +320,10 @@ namespace FluxTV.UI
             Close();
         }
 
-        /// <summary>Captures automatiques : le lendemain, ou la fiche du programme en cours.</summary>
+        /// <summary>Captures automatiques : le lendemain, ou la fiche du programme en cours (du premier, un autre jour).</summary>
         public void ShowForTest(bool details)
         {
-            if (details) ShowSheet(items.FirstOrDefault(p => p.IsNow));
+            if (details) ShowSheet(items.FirstOrDefault(p => p.IsNow) ?? items.FirstOrDefault());
             else MoveDay(1);
         }
 

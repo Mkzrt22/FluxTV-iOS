@@ -359,6 +359,21 @@ namespace FluxTV.Services
             Commit(true);
         }
 
+        /// <summary>Rappel d'un programme (silencieux : seul le guide les montre) ; faux : voir <see cref="LibraryData.AddReminder"/>.</summary>
+        public bool AddReminder(Reminder r)
+        {
+            if (!Data.AddReminder(r, DateTimeOffset.UtcNow)) return false;
+            Commit(false);
+            return true;
+        }
+
+        public bool RemoveReminder(string channelId, DateTimeOffset start)
+        {
+            if (!Data.RemoveReminder(channelId, start)) return false;
+            Commit(false);
+            return true;
+        }
+
         public void NotifyChanged() => Changed?.Invoke();
 
         /// <summary>Interface refaite (changement de langue) : les anciens écrans ne sont plus prévenus.</summary>

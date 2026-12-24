@@ -6,6 +6,7 @@ using FluxTV.Services;
 using FluxTV.UI;
 using Windows.UI.Core;
 using Windows.UI.Xaml;
+using Windows.UI.Xaml.Automation;
 using Windows.UI.Xaml.Automation.Peers;
 using Windows.UI.Xaml.Controls;
 using Windows.UI.Xaml.Input;
@@ -37,6 +38,16 @@ namespace FluxTV.Views
 
         readonly AppState app = AppState.Current;
         readonly DispatcherTimer toastTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(2.6) };
+        readonly DispatcherTimer reminderTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(10) };
+        /// <summary>Rappel affiché (null : aucun), et moment où il s'efface tout seul.</summary>
+        Reminder reminder;
+        DateTime reminderUntil;
+        /// <summary>Le bandeau ne répond qu'à partir de cette heure : un appui parti juste avant lui garde son effet habituel.</summary>
+        DateTime reminderReadyAt;
+        /// <summary>Dernier ⧉ pris par le bandeau : la fenêtre reçoit le même appui, il ne va pas aussi au lecteur.</summary>
+        DateTime reminderKeyAt;
+        /// <summary>Notification de Windows touchée : chaîne à ouvrir à la fin de l'intro.</summary>
+        string channelToOpen;
         string currentKey = "home";
         bool setupMode;
         /// <summary>Ajout d'une source depuis l'app : page où revenir si on annule (null sinon).</summary>
@@ -74,6 +85,8 @@ namespace FluxTV.Views
                 toastTimer.Stop();
                 ToastHide.Begin();
             };
+            reminderTimer.Tick += (s, e) => CheckReminders();
+            reminderTimer.Start();
             app.ToastRequested += ShowToast;
             app.PlayRequested += OpenPlayer;
             app.SourceChanged += OnSourceChanged;
@@ -158,6 +171,7 @@ namespace FluxTV.Views
         public void Detach()
         {
             toastTimer.Stop();
+            reminderTimer.Stop();
             app.ToastRequested -= ShowToast;
             app.PlayRequested -= OpenPlayer;
             app.SourceChanged -= OnSourceChanged;
@@ -223,17 +237,18 @@ namespace FluxTV.Views
             }
             v.Release();
             IntroHost.Children.Remove(v);
-            if (startChannelPending)
-            {
-                startChannelPending = false;
-                PlayLastChannelSoon();
-            }
+            if (channelToOpen != null) OpenChannel(channelToOpen);
+            else if (startChannelPending) PlayLastChannelSoon();
+            startChannelPending = false;
+            channelToOpen = null;
         }
 
         public bool IsPlaying => player != null;
 
         void OnSourceChanged()
         {
+            // Rappel de la source d'avant
+            HideReminder();
             if (app.Source == null)
             {
                 if (!setupMode || addingFrom != null) ShowSetup();
@@ -507,6 +522,12 @@ namespace FluxTV.Views
         {
             // Pavé du code parental ou panneau par-dessus tout l'écran, ouvert (ou refermé par ce même appui) : Ⓑ est pour lui
             if (PinPad.HandleBack() || Modal.HandleBack()) return true;
+            // Rappel affiché : « Plus tard »
+            if (reminder != null && DateTime.UtcNow >= reminderReadyAt)
+            {
+                HideReminder();
+                return true;
+            }
             if (introBlocking)
             {
                 // Ⓑ pendant l'intro : elle se termine dès que l'app est prête
@@ -608,6 +629,7 @@ namespace FluxTV.Views
         /// </summary>
         public bool RouteKeyToPlayer(Windows.System.VirtualKey key, bool repeat)
         {
+            if (TakeReminderKey(key, repeat)) return true;
             if (player == null || introBlocking || rateOpen || PinPad.IsOpen || Modal.IsAnyOpen) return false;
             player.OnWindowKey(key, repeat);
             return true;
@@ -672,6 +694,109 @@ namespace FluxTV.Views
             if (setupMode || app.TestMode) return;
             try { Windows.Storage.ApplicationData.Current.LocalSettings.Values[LastPageKey] = currentKey; }
             catch (Exception) { }
+        }
+
+        // ───────────────────────────── Rappels ─────────────────────────────
+
+        /// <summary>
+        /// Toutes les 10 s : le bandeau d'un programme qui commence dans la minute (« Me prévenir »), puis son retrait. Il attend
+        /// que rien ne passe devant lui : intro, choix de la source, code parental, fiche ouverte.
+        /// </summary>
+        void CheckReminders()
+        {
+            if (reminder != null)
+            {
+                if (DateTime.UtcNow >= reminderUntil) HideReminder();
+                return;
+            }
+            if (app.TestMode || app.Library.Data.Reminders.Count == 0) return;
+            if (introBlocking || setupMode || rateOpen || PinPad.IsOpen || Modal.IsAnyOpen) return;
+            var due = app.TakeDueReminder(player?.LiveChannelId);
+            if (due != null) ShowReminder(due);
+        }
+
+        /// <summary>Bandeau affiché jusqu'à 30 s après le début du programme (30 s au moins), par-dessus la page ou le lecteur.</summary>
+        void ShowReminder(Reminder r)
+        {
+            reminder = r;
+            var now = DateTime.UtcNow;
+            var start = r.Start.UtcDateTime;
+            reminderUntil = (start > now ? start : now).AddSeconds(30);
+            reminderReadyAt = now.AddMilliseconds(700);
+            ReminderTitle.Text = r.Title;
+            ReminderText.Text = Format.Hour(r.Start) + " · " + r.Channel.Name;
+            AutomationProperties.SetName(ReminderTitle, Spoken.Join(
+                Tr.T("Rappel", "Reminder"), r.Title, Format.Hour(r.Start), r.Channel.Name,
+                Tr.T("bouton Affichage pour regarder", "View button to watch")));
+            ReminderHost.Visibility = Visibility.Visible;
+            ReminderShow.Begin();
+            Announce(ReminderTitle);
+        }
+
+        void HideReminder()
+        {
+            reminder = null;
+            ReminderHost.Visibility = Visibility.Collapsed;
+        }
+
+        void OnReminderWatch(object sender, RoutedEventArgs e) => WatchReminder();
+
+        void OnReminderLater(object sender, RoutedEventArgs e) => HideReminder();
+
+        void WatchReminder()
+        {
+            var r = reminder;
+            if (r == null) return;
+            HideReminder();
+            OpenChannel(r.Channel.Id);
+        }
+
+        /// <summary>⧉ avant la page ou le lecteur, où que soit le focus.</summary>
+        void OnRootPreviewKeyDown(object sender, KeyRoutedEventArgs e)
+        {
+            if (TakeReminderKey(e.Key, e.KeyStatus.WasKeyDown)) e.Handled = true;
+        }
+
+        /// <summary>
+        /// ⧉ pendant qu'un rappel est affiché : sa chaîne s'ouvre. Vrai si la touche est pour lui, ou si elle vient de l'être (la
+        /// fenêtre et la page reçoivent le même appui). La lettre du clavier reste au champ où l'on écrit.
+        /// </summary>
+        bool TakeReminderKey(Windows.System.VirtualKey key, bool repeat)
+        {
+            if (!Keys.IsView(key)) return false;
+            var now = DateTime.UtcNow;
+            if (now - reminderKeyAt < TimeSpan.FromMilliseconds(300)) return true;
+            if (reminder == null || now < reminderReadyAt || introBlocking || rateOpen || PinPad.IsOpen || Modal.IsAnyOpen) return false;
+            if (key != Windows.System.VirtualKey.GamepadView && Tv.IsTyping) return false;
+            reminderKeyAt = now;
+            if (!repeat) WatchReminder();
+            return true;
+        }
+
+        /// <summary>
+        /// Chaîne d'un rappel (bandeau, ou notification de Windows touchée) : elle s'ouvre dès que le direct est chargé, après
+        /// l'intro au lancement.
+        /// </summary>
+        public async void OpenChannel(string id)
+        {
+            if (introBlocking)
+            {
+                channelToOpen = id;
+                return;
+            }
+            HideReminder();
+            var until = DateTime.UtcNow.AddSeconds(5);
+            while (app.LiveLoading && DateTime.UtcNow < until) await Task.Delay(150);
+            if (Current != this || setupMode || introBlocking || player?.LiveChannelId == id) return;
+            var ch = app.Channel(id);
+            if (ch == null || app.IsHidden(ch))
+            {
+                ShowToast(Tr.T("Cette chaîne n’est plus disponible", "This channel is no longer available"));
+                return;
+            }
+            if (rateOpen) CloseRate();
+            Modal.CloseAll();
+            app.Play(ch, app.VisibleChannels(ch.CategoryId));
         }
 
         // ───────────────────────────── Note de l'app ─────────────────────────────
@@ -763,6 +888,13 @@ namespace FluxTV.Views
 
         // ───────────────────────────── Essais automatiques ─────────────────────────────
 
+        void ShowReminderForTest()
+        {
+            var ch = Demo.Channels[1];
+            var start = DateTimeOffset.UtcNow.AddMinutes(1);
+            ShowReminder(new Reminder(ch.Ref(Demo.LiveCategory.Name), Demo.Movies[0].Name, start, start.AddHours(1)));
+        }
+
         /// <summary>
         /// Captures d'écran automatiques (serveur de compilation) : l'app s'ouvre sur la démonstration, sans
         /// rien enregistrer, puis affiche l'écran demandé.
@@ -811,14 +943,18 @@ namespace FluxTV.Views
                 case "programme":
                 case "programme-demain":
                 case "programme-fiche":
-                    // Programme d'une chaîne (Ⓧ sur le Direct), ouvert sur la première chaîne affichée ; puis le lendemain, ou la
-                    // fiche du programme en cours
+                case "programme-rappel":
+                    // Programme d'une chaîne (Ⓧ sur le Direct), ouvert sur la première chaîne affichée ; puis le lendemain, la
+                    // fiche du programme en cours, ou celle d'un programme du lendemain (« Me prévenir »)
                     Navigate("live");
                     await Task.Delay(1200);
                     (ContentFrame.Content as LivePage)?.ShowProgrammeForTest();
                     if (screen == "programme") break;
                     await Task.Delay(1000);
                     (ContentFrame.Content as LivePage)?.ShowProgrammeForTest(screen == "programme-fiche");
+                    if (screen != "programme-rappel") break;
+                    await Task.Delay(800);
+                    (ContentFrame.Content as LivePage)?.ShowProgrammeForTest(true);
                     break;
                 case "pin":
                     // Création du code parental (deux chiffres déjà tapés, rien n'est enregistré), par-dessus les réglages
@@ -878,6 +1014,15 @@ namespace FluxTV.Views
                     app.Play(channels[screen == "play-live" ? 0 : 1], channels);
                     await Task.Delay(6000);
                     player?.ShowForTest(screen == "play-channels" ? "channels" : "controls");
+                    break;
+                case "rappel":
+                    // Rappel d'un programme qui commence (« Me prévenir »), par-dessus l'accueil
+                    ShowReminderForTest();
+                    break;
+                case "rappel-lecture":
+                    app.Play(Demo.Movies[1], Demo.VodCategory.Name, true);
+                    await Task.Delay(6000);
+                    ShowReminderForTest();
                     break;
                 case "play-movie":
                 case "play-options":

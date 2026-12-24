@@ -79,6 +79,9 @@ namespace FluxTV.UI
             return new Viewbox { Stretch = Stretch.Uniform, Child = stage };
         }
 
+        /// <summary>Le focus est dans un champ où l'on écrit : les lettres du clavier sont pour lui.</summary>
+        public static bool IsTyping => FocusManager.GetFocusedElement() is Control c && (c is TextBox || c is PasswordBox || c is AutoSuggestBox);
+
         /// <summary>Premier élément focalisable dans un conteneur.</summary>
         public static bool FocusFirst(DependencyObject scope)
         {

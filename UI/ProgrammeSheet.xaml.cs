@@ -9,7 +9,7 @@ namespace FluxTV.UI
 {
     /// <summary>
     /// Fiche d'un programme du guide (<see cref="Modal"/>) : résumé en entier et ce qu'on peut en faire selon l'heure : regarder
-    /// le direct, le reprendre au début, le revoir (replay). Elle se referme avant de lancer quoi que ce soit.
+    /// le direct, le reprendre au début, le revoir (replay), être prévenu avant son début. Elle se referme avant d'agir.
     /// </summary>
     public sealed partial class ProgrammeSheet : Modal
     {
@@ -60,6 +60,8 @@ namespace FluxTV.UI
             ReplayButton.Content = item.IsNow ? Tr.T("Depuis le début", "From the start") : Tr.T("Revoir", "Replay");
             // Un seul bouton mis en avant : le direct, sinon le replay
             if (item.IsNow) ReplayButton.Style = (Style)Application.Current.Resources["FluxButton"];
+            RemindButton.Visibility = Shown(item.IsFuture);
+            RemindButton.Content = item.HasReminder ? Tr.T("Annuler le rappel", "Cancel the reminder") : Tr.T("Me prévenir", "Remind me");
             ChannelButton.Visibility = Shown(!item.IsNow);
         }
 
@@ -67,7 +69,7 @@ namespace FluxTV.UI
 
         protected override void FocusFirst()
         {
-            foreach (var b in new Button[] { WatchButton, ReplayButton, ChannelButton, CloseButton })
+            foreach (var b in new Button[] { WatchButton, ReplayButton, RemindButton, ChannelButton, CloseButton })
                 if (Tv.FocusControl(b)) return;
         }
 
@@ -79,6 +81,12 @@ namespace FluxTV.UI
         {
             Close();
             watch(item.Channel);
+        }
+
+        void OnRemind(object sender, RoutedEventArgs e)
+        {
+            app.ToggleReminder(item.Channel, item.Programme);
+            Close();
         }
 
         void OnReplay(object sender, RoutedEventArgs e)

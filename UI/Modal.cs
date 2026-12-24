@@ -55,6 +55,12 @@ namespace FluxTV.UI
             return true;
         }
 
+        /// <summary>Tous les panneaux refermés, le dernier ouvert d'abord (une chaîne s'ouvre depuis une notification).</summary>
+        public static void CloseAll()
+        {
+            for (int i = open.Count - 1; i >= 0; i--) open[i].Close();
+        }
+
         protected bool IsClosing { get; private set; }
 
         /// <summary>

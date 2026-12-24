@@ -4,6 +4,7 @@ using System.ComponentModel;
 using System.Runtime.CompilerServices;
 using System.Text;
 using FluxTV.Core;
+using FluxTV.Services;
 using Windows.UI.Xaml;
 using Windows.UI.Xaml.Media;
 
@@ -373,30 +374,6 @@ namespace FluxTV.UI
 
         /// <summary>« 20:00 – 21:30 ».</summary>
         public static string Range(DateTimeOffset start, DateTimeOffset stop) => Format.Hour(start) + " – " + Format.Hour(stop);
-
-        /// <summary>
-        /// Ⓐ sur un programme à venir : « « Sintel » commence à 20:30 », « … demain à 06:00 », « … le mercredi 3 à 21:00 » ;
-        /// en portugais « “Sintel” começa na quarta-feira, dia 3, às 21:00 » (« no » devant samedi et dimanche).
-        /// </summary>
-        public static string StartsAt(ProgrammeItem c, DateTimeOffset now)
-        {
-            if (c?.Programme == null) return Tr.T("Pas encore de programme pour ce créneau", "No programme listed for this slot yet");
-            var start = c.Programme.Start;
-            var local = start.ToLocalTime();
-            var days = (local.Date - now.ToLocalTime().Date).Days;
-            string day;
-            if (days <= 0) day = "";
-            else if (days == 1) day = Tr.T("demain ", "tomorrow ");
-            else
-            {
-                var weekend = local.DayOfWeek == DayOfWeek.Saturday || local.DayOfWeek == DayOfWeek.Sunday;
-                day = Tr.T("le " + local.ToString("dddd d", Tr.Culture) + " ", "on " + local.ToString("dddd d", Tr.Culture) + " ",
-                           (weekend ? "no " : "na ") + local.ToString("dddd, 'dia' d,", Tr.Culture) + " ");
-            }
-            var hour = Format.Hour(start);
-            return Tr.T("« " + c.Title + " » commence " + day + "à " + hour, "“" + c.Title + "” starts " + day + "at " + hour,
-                        "“" + c.Title + "” começa " + day + "às " + hour);
-        }
     }
 
     public enum ProgrammeState { Past, Now, Future }
@@ -457,6 +434,10 @@ namespace FluxTV.UI
         /// <summary>Programme passé (ou en cours) que le serveur peut rejouer (<see cref="Repository.CanReplay"/>).</summary>
         public bool CanReplay => canReplay;
 
+        bool hasReminder;
+        /// <summary>Programme à venir avec un rappel (« Me prévenir »).</summary>
+        public bool HasReminder => hasReminder;
+
         string day = "";
         /// <summary>« Hier », « Demain »… ; vide pour aujourd'hui.</summary>
         public string Day => day;
@@ -489,9 +470,11 @@ namespace FluxTV.UI
             var stop = Programme?.Stop ?? Stop;
             var s = stop <= now ? ProgrammeState.Past : start <= now ? ProgrammeState.Now : ProgrammeState.Future;
             var r = Programme != null && repo != null && repo.CanReplay(Channel, Programme);
-            var changed = s != state || r != canReplay;
+            var reminded = s == ProgrammeState.Future && Programme != null && Channel != null && AppState.Current.Library.Data.HasReminder(Channel.Id, start);
+            var changed = s != state || r != canReplay || reminded != hasReminder;
             state = s;
             canReplay = r;
+            hasReminder = reminded;
             day = PageDay == null ? GuideText.Day(start, now) : GuideDays.Day(start) == PageDay ? "" : GuideText.DayOrToday(start, now);
             progress = Programme != null && s == ProgrammeState.Now ? Programme.Progress(now) : 0;
             if (Programme == null) detail = s == ProgrammeState.Now ? Tr.T("En direct", "Live") : "";
@@ -501,6 +484,7 @@ namespace FluxTV.UI
             Notify(nameof(State));
             Notify(nameof(IsNow));
             Notify(nameof(CanReplay));
+            Notify(nameof(HasReminder));
             Notify(nameof(Day));
             Notify(nameof(HasDay));
             Notify(nameof(Progress));
@@ -516,7 +500,7 @@ namespace FluxTV.UI
             IsLoading ? Tr.T("Chargement", "Loading")
             : IsNow ? Tr.T("En direct", "Live")
             : IsPast ? (canReplay ? Tr.T("Replay disponible", "Replay available") : Tr.T("Terminé", "Ended"))
-            : Tr.T("À venir", "Upcoming");
+            : hasReminder ? Tr.T("À venir · rappel", "Upcoming · reminder") : Tr.T("À venir", "Upcoming");
 
         /// <summary>Nom lu par le Narrateur : chaîne, titre, jour, horaire, état.</summary>
         public override string ToString() => Spoken.Join(

@@ -25,7 +25,7 @@ namespace FluxTV.Core
     /// classe sont ceux de la source en place (<see cref="SourceId"/>) ; ceux des autres sont gardés à part et reviennent
     /// avec elles (<see cref="UseSource"/>).
     /// </summary>
-    public sealed class LibraryData
+    public sealed partial class LibraryData
     {
         /// <summary>Films et épisodes gardés dans l'historique.</summary>
         public const int HistoryMax = 60;
@@ -169,13 +169,16 @@ namespace FluxTV.Core
         {
             if (!Uri.TryCreate(from, UriKind.Absolute, out var old) || !Uri.TryCreate(to, UriKind.Absolute, out var now)
                 || (old.Scheme == now.Scheme && old.Authority == now.Authority)) return;
-            foreach (var r in Favorites.Concat(History).Concat(UpNext.Values))
+            foreach (var r in Refs())
             {
                 r.Url = Readdressed(r.Url, old, now);
                 r.Image = Readdressed(r.Image, old, now);
             }
             MigrateUrlIds();
         }
+
+        /// <summary>Tous les contenus enregistrés : favoris, historique, épisodes suivants, chaînes des rappels.</summary>
+        IEnumerable<ContentRef> Refs() => Favorites.Concat(History).Concat(UpNext.Values).Concat(Reminders.Select(r => r.Channel));
 
         /// <summary>Même adresse sur le nouveau serveur ; inchangée si elle n'est pas de l'ancien.</summary>
         static string Readdressed(string url, Uri from, Uri to)
@@ -215,7 +218,8 @@ namespace FluxTV.Core
             return data;
         }
 
-        bool IsEmpty => Favorites.Count == 0 && History.Count == 0 && Positions.Count == 0 && Watched.Count == 0 && UpNext.Count == 0 && LastLiveId == null;
+        bool IsEmpty => Favorites.Count == 0 && History.Count == 0 && Positions.Count == 0 && Watched.Count == 0 && UpNext.Count == 0 && LastLiveId == null
+                        && Reminders.Count == 0;
 
         /// <summary>Sort les données en place dans une autre bibliothèque ; celle-ci est vide ensuite.</summary>
         LibraryData Detach()
@@ -223,7 +227,7 @@ namespace FluxTV.Core
             var d = new LibraryData
             {
                 Favorites = Favorites, History = History, Positions = Positions, Watched = Watched, UpNext = UpNext, LastLiveId = LastLiveId,
-                AdultMarked = AdultMarked,
+                Reminders = Reminders, AdultMarked = AdultMarked,
             };
             var empty = new LibraryData();
             Favorites = empty.Favorites;
@@ -231,6 +235,7 @@ namespace FluxTV.Core
             Positions = empty.Positions;
             Watched = empty.Watched;
             UpNext = empty.UpNext;
+            Reminders = empty.Reminders;
             LastLiveId = null;
             AdultMarked = true;
             return d;
@@ -255,6 +260,7 @@ namespace FluxTV.Core
             foreach (var kv in more.UpNext)
                 if (!UpNext.ContainsKey(kv.Key)) UpNext[kv.Key] = kv.Value;
             LastLiveId = LastLiveId ?? more.LastLiveId;
+            foreach (var r in more.Reminders) AddReminder(r, DateTimeOffset.UtcNow);
             AdultMarked &= more.AdultMarked;
         }
 
@@ -282,6 +288,8 @@ namespace FluxTV.Core
                 demo.UpNext[kv.Key] = kv.Value;
                 UpNext.Remove(kv.Key);
             }
+            demo.Reminders = Reminders.Where(r => Demo.IsDemoId(r.Channel.Id)).ToList();
+            Reminders.RemoveAll(demo.Reminders.Contains);
             if (!Demo.IsDemoId(LastLiveId)) return demo;
             demo.LastLiveId = LastLiveId;
             LastLiveId = null;
@@ -589,6 +597,7 @@ namespace FluxTV.Core
             sb.Append("\"watched\":[").Append(string.Join(",", Watched.Select(Json.Quote))).Append("],");
             sb.Append("\"upNext\":[").Append(string.Join(",", UpNext.Values.Select(RefJson))).Append("],");
             sb.Append("\"lastLiveId\":").Append(Json.Quote(LastLiveId));
+            if (Reminders.Count > 0) sb.Append(",\"reminders\":[").Append(string.Join(",", Reminders.Select(r => r.ToJson(RefJson)))).Append(']');
         }
 
         /// <summary>Bibliothèque lue d'un JSON ; vide s'il est illisible (voir <see cref="TryFromJson"/>).</summary>
@@ -633,6 +642,7 @@ namespace FluxTV.Core
             foreach (var r in (o.Arr("upNext") ?? new List<object>()).OfType<Dictionary<string, object>>().Select(RefFrom))
                 if (r?.SeriesId != null && r.Kind == ContentKind.Episode) lib.UpNext[r.SeriesId] = r;
             lib.LastLiveId = o.Str("lastLiveId");
+            lib.Reminders = (o.Arr("reminders") ?? new List<object>()).OfType<Dictionary<string, object>>().Select(r => Reminder.From(r, RefFrom)).Where(r => r != null).ToList();
             lib.MigrateUrlIds();
             return lib;
         }
@@ -644,7 +654,7 @@ namespace FluxTV.Core
         /// </summary>
         void MigrateUrlIds()
         {
-            var refs = Favorites.Concat(History).Concat(UpNext.Values).ToList();
+            var refs = Refs().ToList();
             var map = new Dictionary<string, string>(StringComparer.Ordinal);
             var urlOf = new Dictionary<string, string>(StringComparer.Ordinal);
             var conflicts = new HashSet<string>(StringComparer.Ordinal);

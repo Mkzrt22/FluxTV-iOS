@@ -66,6 +66,16 @@
                 </DoubleAnimation.EasingFunction>
             </DoubleAnimation>
         </Storyboard>
+        <!-- Rappel d'un programme : le bandeau descend du haut de l'écran -->
+        <Storyboard x:Name="ReminderShow">
+            <DoubleAnimation Storyboard.TargetName="ReminderHost" Storyboard.TargetProperty="Opacity" From="0" To="1" Duration="0:0:0.25" />
+            <DoubleAnimation Storyboard.TargetName="ReminderHost" Storyboard.TargetProperty="(UIElement.RenderTransform).(TranslateTransform.Y)"
+                             From="-20" To="0" Duration="0:0:0.35">
+                <DoubleAnimation.EasingFunction>
+                    <CubicEase EasingMode="EaseOut" />
+                </DoubleAnimation.EasingFunction>
+            </DoubleAnimation>
+        </Storyboard>
         <!-- Fin de l'intro : l'app sort de l'éclair (comme sur PC) -->
         <Storyboard x:Name="RevealMain">
             <DoubleAnimation Storyboard.TargetName="Main" Storyboard.TargetProperty="Opacity" From="0" To="1" Duration="0:0:1">
@@ -105,7 +115,7 @@
         </Storyboard>
     </Page.Resources>
 
-    <Grid x:Name="Root" KeyDown="OnRootKeyDown">
+    <Grid x:Name="Root" KeyDown="OnRootKeyDown" PreviewKeyDown="OnRootPreviewKeyDown">
         <Grid x:Name="Main" RenderTransformOrigin="0.5,0.5">
             <Grid.RenderTransform>
                 <CompositeTransform x:Name="MainZoom" />
@@ -250,6 +260,34 @@
                 </StackPanel>
             </Border>
         </Grid>
+
+        <!-- Rappel (« Me prévenir »), une minute avant le programme, par-dessus la page ou le lecteur. Il ne prend jamais le
+             focus : ⧉ ouvre la chaîne et Ⓑ le referme, d'où que ce soit (à la souris : ses deux aides) -->
+        <Border x:Name="ReminderHost" HorizontalAlignment="Center" VerticalAlignment="Top" Margin="0,27,0,0" Padding="20,12,0,12"
+                CornerRadius="22" Background="#F7181838" BorderBrush="{StaticResource GoldBrush}" BorderThickness="1" Visibility="Collapsed">
+            <Border.RenderTransform>
+                <TranslateTransform />
+            </Border.RenderTransform>
+            <StackPanel Orientation="Horizontal">
+                <TextBlock Text="&#xEA8F;" Style="{StaticResource IconText}" FontSize="18" Foreground="{StaticResource GoldBrush}"
+                           AutomationProperties.AccessibilityView="Raw" />
+                <StackPanel Margin="14,0,26,0" VerticalAlignment="Center">
+                    <!-- Annoncé par le Narrateur, avec l'heure, la chaîne et les touches -->
+                    <TextBlock x:Name="ReminderTitle" Style="{StaticResource StrongText}" FontSize="15" MaxWidth="330" TextWrapping="NoWrap"
+                               AutomationProperties.LiveSetting="Assertive" />
+                    <TextBlock x:Name="ReminderText" Style="{StaticResource DimText}" FontSize="13" MaxWidth="330" TextWrapping="NoWrap"
+                               HorizontalAlignment="Left" Margin="0,2,0,0" />
+                </StackPanel>
+                <Button Style="{StaticResource BareButton}" IsTabStop="False" AllowFocusOnInteraction="False" Click="OnReminderWatch"
+                        AutomationProperties.Name="{ui:T Fr='Regarder', En='Watch'}">
+                    <ui:Hint Key="Vue" Text="{ui:T Fr='Regarder', En='Watch'}" />
+                </Button>
+                <Button Style="{StaticResource BareButton}" IsTabStop="False" AllowFocusOnInteraction="False" Click="OnReminderLater"
+                        AutomationProperties.Name="{ui:T Fr='Plus tard', En='Later'}">
+                    <ui:Hint Key="B" Text="{ui:T Fr='Plus tard', En='Later'}" />
+                </Button>
+            </StackPanel>
+        </Border>
 
         <!-- Message bref -->
         <Border x:Name="Toast" HorizontalAlignment="Center" VerticalAlignment="Bottom" Margin="0,0,0,40" Padding="20,11"

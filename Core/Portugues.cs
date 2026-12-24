@@ -435,6 +435,9 @@ namespace FluxTV.Core
             ["Appuie encore sur Ⓑ pour quitter"] = "Pressione Ⓑ de novo para sair",
             ["1,99 €"] = "R$ 9,90",
             ["Pour changer de source."] = "Para trocar de fonte.",
+            ["Rappel"] = "Lembrete",
+            ["bouton Affichage pour regarder"] = "botão Exibir para assistir",
+            ["Plus tard"] = "Depois",
             // ── UI/Hint.cs ──
             ["Affichage"] = "Exibir",
             // ── UI/Items.cs ──
@@ -452,7 +455,6 @@ namespace FluxTV.Core
             ["Demain"] = "Amanhã",
             ["Aujourd’hui"] = "Hoje",
             ["Pas encore de programme pour ce créneau"] = "Ainda não há programação para este horário",
-            ["demain "] = "amanhã ",
             ["Sans titre"] = "Sem título",
             ["En direct"] = "Ao vivo",
             ["En direct · "] = "Ao vivo · ",
@@ -471,6 +473,7 @@ namespace FluxTV.Core
             ["Ton fournisseur ne donne pas de programme pour cette chaîne."] = "Seu provedor não informa a programação deste canal.",
             ["Ton fournisseur ne donne pas de programme pour ce créneau."] = "Seu provedor não informa a programação deste horário.",
             ["Programme non communiqué"] = "Programação não informada",
+            ["À venir · rappel"] = "Em breve · lembrete",
             // ── UI/PinPad.xaml ──
             ["Chiffres"] = "Dígitos",
             // ── UI/PinPad.xaml.cs ──
@@ -499,6 +502,9 @@ namespace FluxTV.Core
             // ── UI/ProgrammeSheet.xaml ──
             ["Regarder la chaîne"] = "Assistir ao canal",
             ["Pas de résumé pour ce programme."] = "Sem sinopse para este programa.",
+            // ── UI/ProgrammeSheet.xaml.cs ──
+            ["Annuler le rappel"] = "Cancelar o lembrete",
+            ["Me prévenir"] = "Avise-me",
             // ── Services/AppState.cs ──
             ["Compte non vérifié\u00A0: "] = "Conta não verificada: ",
             ["Actualisation des listes…"] = "Atualizando listas…",
@@ -516,6 +522,8 @@ namespace FluxTV.Core
             ["Nouvelle source en place. Les favoris et les reprises de l’ancienne reviendront avec elle."] = "Nova fonte em uso. Os favoritos e o progresso da fonte anterior voltarão com ela.",
             ["Serveur injoignable\u00A0: anciennes listes gardées"] = "Servidor inacessível: listas antigas mantidas",
             ["Anciennes listes gardées\u00A0: "] = "Listas antigas mantidas: ",
+            ["Rappel annulé"] = "Lembrete cancelado",
+            ["Ce programme a déjà commencé"] = "Este programa já começou",
             // ── Services/Rating.cs ──
             ["Merci beaucoup pour ta note\u00A0!"] = "Muito obrigado pela sua avaliação!",
             ["Pas de connexion au Microsoft Store. Tu pourras noter FluxTV plus tard dans les réglages."] = "Sem conexão com a Microsoft Store. Você pode avaliar o FluxTV mais tarde nas Configurações.",

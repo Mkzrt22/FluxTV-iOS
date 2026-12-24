@@ -1257,6 +1257,58 @@ namespace FluxTV.Services
             }
         }
 
+        // ───────────────────────────── Rappels ─────────────────────────────
+
+        /// <summary>« Me prévenir » ou « Annuler le rappel » d'un programme à venir, avec un message.</summary>
+        public void ToggleReminder(LiveChannel ch, Programme p)
+        {
+            if (ch == null || p == null) return;
+            if (Library.RemoveReminder(ch.Id, p.Start))
+            {
+                Toast(Tr.T("Rappel annulé", "Reminder cancelled"));
+                return;
+            }
+            if (p.Start <= DateTimeOffset.UtcNow)
+            {
+                Toast(Tr.T("Ce programme a déjà commencé", "This programme has already started"));
+                return;
+            }
+            var title = string.IsNullOrWhiteSpace(p.Title) ? ch.Name : p.Title.Trim();
+            if (!Library.AddReminder(new Reminder(Marked(ch.Ref(CategoryName(ch.CategoryId))), title, p.Start, p.Stop)))
+            {
+                var max = LibraryData.RemindersMax;
+                Toast(Tr.T("Tu as déjà " + max + " rappels. Annules-en un d’abord.", "You already have " + max + " reminders. Cancel one first.",
+                           "Você já tem " + max + " lembretes. Cancele um primeiro."));
+                return;
+            }
+            Toast(Notices.Available
+                ? Tr.T("On te prévient avant «\u00A0" + title + "\u00A0»", "We’ll let you know before “" + title + "”", "Avisaremos antes de “" + title + "”")
+                : Tr.T("On te prévient avant «\u00A0" + title + "\u00A0», si FluxTV est ouvert", "We’ll let you know before “" + title + "”, if FluxTV is open",
+                       "Avisaremos antes de “" + title + "”, se o FluxTV estiver aberto"));
+        }
+
+        /// <summary>
+        /// Rappel à montrer maintenant (il est alors oublié), ou null. Ce qui est masqué n'est jamais annoncé ;
+        /// <paramref name="onScreen"/> : chaîne déjà regardée, rien à en dire.
+        /// </summary>
+        public Reminder TakeDueReminder(string onScreen)
+        {
+            foreach (var r in Library.Data.DueReminders(DateTimeOffset.UtcNow))
+            {
+                var ch = Channel(r.Channel.Id);
+                if (ch == null || IsHidden(ch)) continue;
+                Library.RemoveReminder(ch.Id, r.Start);
+                if (ch.Id != onScreen) return r;
+            }
+            return null;
+        }
+
+        /// <summary>App en arrière-plan : les rappels passent aux notifications de Windows (PC).</summary>
+        public void HandRemindersOver()
+        {
+            if (!TestMode) Notices.Schedule(Library.Data.Reminders.Where(r => Channel(r.Channel.Id) is LiveChannel ch && !IsHidden(ch)));
+        }
+
         // ───────────────────────────── Messages ─────────────────────────────
 
         public void Toast(string text) => ToastRequested?.Invoke(text);

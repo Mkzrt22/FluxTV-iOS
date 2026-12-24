@@ -34,7 +34,16 @@ namespace FluxTV
             TaskScheduler.UnobservedTaskException += OnUnobservedTaskException;
         }
 
-        protected override void OnLaunched(LaunchActivatedEventArgs e)
+        protected override void OnLaunched(LaunchActivatedEventArgs e) => Open(e.Arguments ?? "", e.PreviousExecutionState);
+
+        /// <summary>Notification d'un rappel touchée dans Windows (PC) : l'app s'ouvre, ou revient, sur la chaîne.</summary>
+        protected override void OnActivated(IActivatedEventArgs e)
+        {
+            Open("", e.PreviousExecutionState);
+            if (e is ToastNotificationActivatedEventArgs toast && Notices.ChannelOf(toast.Argument) is string channel) ShellPage.Current?.OpenChannel(channel);
+        }
+
+        void Open(string args, ApplicationExecutionState previous)
         {
             if (!started)
             {
@@ -47,11 +56,10 @@ namespace FluxTV
                 // Pack Soutien : thème Or dès le premier écran, puis à chaque changement
                 Accent.Apply(Support.GoldActive);
                 Support.Changed += () => Accent.Apply(Support.GoldActive);
-                var args = e.Arguments ?? "";
                 // Version du Store : les essais automatiques n'existent pas (« test:home-or » donnerait le thème Or sans achat)
                 if (args.StartsWith("test:", StringComparison.Ordinal) && Support.IsStorePackage) args = "";
                 // Relance après une fermeture par le système (mémoire) : intro courte, retour sur la dernière page
-                var restored = e.PreviousExecutionState == ApplicationExecutionState.Terminated;
+                var restored = previous == ApplicationExecutionState.Terminated;
                 if (args.StartsWith("test:", StringComparison.Ordinal))
                 {
                     // Captures d'écran automatiques du serveur de compilation : « test:home@en » en anglais,
@@ -139,8 +147,9 @@ namespace FluxTV
         }
 
         /// <summary>
-        /// App passée en arrière-plan : hors lecture, les grosses listes sont libérées (relues du disque à la demande),
-        /// pour que la console ne ferme pas l'app faute de mémoire. Fait sur le fil de l'interface, avant la mise en veille.
+        /// App passée en arrière-plan : les rappels sont confiés à Windows (PC) et, hors lecture, les grosses listes sont libérées
+        /// (relues du disque à la demande), pour que la console ne ferme pas l'app faute de mémoire. Fait sur le fil de
+        /// l'interface, avant la mise en veille.
         /// </summary>
         void OnEnteredBackground(object sender, EnteredBackgroundEventArgs e)
         {
@@ -153,6 +162,7 @@ namespace FluxTV
                 {
                     try
                     {
+                        AppState.Current.HandRemindersOver();
                         if (ShellPage.Current?.IsPlaying != true) AppState.Current.ReleaseMemory();
                     }
                     catch (Exception ex) { Journal.Write("Arrière-plan : " + Clean(ex.ToString())); }
@@ -169,6 +179,8 @@ namespace FluxTV
         /// <summary>Retour au premier plan (après la veille ou une autre app) : les listes périmées sont mises à jour en arrière-plan.</summary>
         void OnLeavingBackground(object sender, LeavingBackgroundEventArgs e)
         {
+            // App à l'écran : ses rappels y paraissent, plus besoin de ceux de Windows
+            Notices.Clear();
             // Au lancement, l'évènement arrive aussi : rien à mettre à jour
             if (!inBackground) return;
             inBackground = false;

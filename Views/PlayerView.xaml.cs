@@ -292,6 +292,9 @@ namespace FluxTV.Views
             });
         }
 
+        /// <summary>Chaîne regardée en direct (null pendant un film, une série ou un replay).</summary>
+        public string LiveChannelId => current != null && current.IsLive ? current.Ref?.Id : null;
+
         // ───────────────────────────── Ouverture ─────────────────────────────
 
         public void Load(PlayerRequest req)

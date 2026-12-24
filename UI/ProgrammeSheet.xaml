@@ -46,6 +46,7 @@
                     <Button x:Name="WatchButton" Style="{StaticResource PrimaryButton}" Margin="0,0,14,0" Click="OnWatch"
                             Content="{ui:T Fr='Regarder', En='Watch'}" />
                     <Button x:Name="ReplayButton" Style="{StaticResource PrimaryButton}" Margin="0,0,14,0" Click="OnReplay" />
+                    <Button x:Name="RemindButton" Style="{StaticResource PrimaryButton}" Margin="0,0,14,0" Click="OnRemind" />
                     <Button x:Name="ChannelButton" Style="{StaticResource FluxButton}" Margin="0,0,14,0" Click="OnWatch"
                             Content="{ui:T Fr='Regarder la chaîne', En='Watch the channel'}" />
                     <Button x:Name="CloseButton" Style="{StaticResource FluxButton}" Click="OnClose" Content="{ui:T Fr='Fermer', En='Close'}" />

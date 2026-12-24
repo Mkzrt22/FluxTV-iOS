@@ -342,6 +342,23 @@
         <Setter Property="Background" Value="{StaticResource GlassBrush}" />
     </Style>
 
+    <!-- Bouton sans décor : son contenu seul (barre de progression du lecteur, aides cliquables à la souris) -->
+    <Style x:Key="BareButton" TargetType="Button">
+        <Setter Property="UseSystemFocusVisuals" Value="False" />
+        <Setter Property="HorizontalAlignment" Value="Stretch" />
+        <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+        <Setter Property="VerticalContentAlignment" Value="Center" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="Button">
+                    <ContentPresenter Content="{TemplateBinding Content}" Background="Transparent"
+                                      HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"
+                                      VerticalAlignment="{TemplateBinding VerticalContentAlignment}" />
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
     <!-- Jour d'avant ou d'après (programme d'une chaîne) : pour la souris, la manette a ⬅➡ ; ne prend jamais le focus -->
     <Style x:Key="DayButton" TargetType="Button" BasedOn="{StaticResource ChipButton}">
         <Setter Property="Height" Value="32" />
@@ -1057,8 +1074,8 @@
         </Grid>
     </DataTemplate>
 
-    <!-- Programme d'une chaîne (Ⓧ sur le Direct) : heure (et jour s'il n'est pas aujourd'hui), ● en cours ou ↺ replay,
-         titre, état et durée ; programme en cours mis en avant (fond indigo, avancement). Première colonne : « 10:00 AM »
+    <!-- Programme d'une chaîne (Ⓧ sur le Direct) : heure (et jour s'il n'est pas celui montré), ● en cours, ↺ replay ou cloche
+         d'un rappel, titre, état et durée ; programme en cours mis en avant (fond indigo, avancement). Première colonne : « 10:00 AM »
          et « Tomorrow » tiennent en entier -->
     <DataTemplate x:Key="ProgrammeRowTemplate" x:DataType="ui:ProgrammeItem">
         <Grid Height="54">
@@ -1077,6 +1094,8 @@
             </StackPanel>
             <TextBlock Grid.Column="1" Text="{x:Bind Glyph, Mode=OneWay}" Style="{StaticResource StrongText}" FontSize="14"
                        Foreground="{x:Bind GlyphBrush, Mode=OneWay}" VerticalAlignment="Center" AutomationProperties.AccessibilityView="Raw" />
+            <TextBlock Grid.Column="1" Text="&#xEA8F;" Style="{StaticResource IconText}" FontSize="13" Foreground="{StaticResource GoldBrush}"
+                       HorizontalAlignment="Left" Visibility="{x:Bind HasReminder, Mode=OneWay}" AutomationProperties.AccessibilityView="Raw" />
             <StackPanel Grid.Column="2" VerticalAlignment="Center" Margin="0,0,6,0">
                 <TextBlock Text="{x:Bind Title}" Style="{StaticResource LabelText}" Foreground="{x:Bind TitleBrush, Mode=OneWay}" />
                 <TextBlock Text="{x:Bind Detail, Mode=OneWay}" Style="{StaticResource CardSubText}" Margin="0,1,0,0" />

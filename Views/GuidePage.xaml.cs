@@ -811,8 +811,11 @@ namespace FluxTV.Views
             b.Background = !c.HasProgramme ? Palette.GuideEmpty : c.IsNow ? Palette.GuideNow : c.IsPast ? Palette.GuidePast : Palette.GuideFuture;
             v.Title.Text = c.Title;
             v.Title.Foreground = !c.HasProgramme || (c.IsPast && !c.CanReplay) ? Palette.TextFaint : c.IsPast ? Palette.TextDim : Palette.Text;
-            v.Mark.Text = !c.HasProgramme ? "" : c.IsNow ? "● " : c.IsPast && c.CanReplay ? "↺ " : "";
-            v.Mark.Foreground = c.IsNow ? Palette.OnAir : Palette.AccentBright;
+            v.Mark.Text = !c.HasProgramme ? "" : c.IsNow ? "● " : c.IsPast && c.CanReplay ? "↺ " : c.HasReminder ? "\uEA8F " : "";
+            v.Mark.Foreground = c.IsNow ? Palette.OnAir : c.HasReminder ? Palette.Gold : Palette.AccentBright;
+            // Cloche d'un rappel : police des icônes
+            if (c.HasReminder) v.Mark.FontFamily = (FontFamily)Application.Current.Resources["FontIcons"];
+            else v.Mark.ClearValue(TextElement.FontFamilyProperty);
             AutomationProperties.SetName(b, c.ToString());
         }
 
@@ -1225,9 +1228,16 @@ namespace FluxTV.Views
             if (c.Refresh(now, app.Repo)) Look((Button)sender);
             if (c.IsLoading || c.IsNow) Watch(ch);
             else if (c.IsPast && c.CanReplay && app.PlayReplay(ch, c.Programme)) return;
-            else if (c.HasProgramme) ProgrammeSheet.Show(c, Watch);
+            else if (c.HasProgramme) ProgrammeSheet.Show(c, Watch, RefreshCells);
             else app.Toast(c.IsPast ? Tr.T("Rien à revoir sur ce créneau", "Nothing to replay in this slot")
                                     : Tr.T("Pas encore de programme pour ce créneau", "No programme listed for this slot yet"));
+        }
+
+        /// <summary>Fiche refermée : un rappel a pu être posé ou annulé.</summary>
+        void RefreshCells()
+        {
+            shownMinute = 0;
+            OnTick();
         }
 
         void Watch(LiveChannel ch) => app.Play(ch, rows.Select(r => r.Channel).ToList());
@@ -1263,6 +1273,7 @@ namespace FluxTV.Views
         void OnDaysClosed(bool focus)
         {
             Board.Opacity = 1;
+            RefreshCells();
             HintBar.Visibility = Visibility.Visible;
             if (focus) FocusDefault();
             UpdateHints();
