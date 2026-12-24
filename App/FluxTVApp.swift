@@ -155,7 +155,9 @@ struct MainTabs: View {
     /// suit celle du texte, comme les autres icônes.
     private static let tvIcon: Image = {
         #if os(tvOS)
-        if let icon = UIImage(systemName: "tv.fill", withConfiguration: UIImage.SymbolConfiguration.preferringMonochrome()) {
+        // Taille à donner : sans elle, l'icône est dessinée en 17 points, comme sur un téléphone
+        let look = UIImage.SymbolConfiguration(textStyle: .body).applying(UIImage.SymbolConfiguration.preferringMonochrome())
+        if let icon = UIImage(systemName: "tv.fill", withConfiguration: look) {
             return Image(uiImage: icon.withRenderingMode(.alwaysTemplate))
         }
         #endif
