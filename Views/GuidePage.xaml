@@ -57,7 +57,7 @@
                 <Canvas x:Name="Ruler" />
                 <Border x:Name="NowPill" Height="20" Padding="7,0" CornerRadius="10" Background="{StaticResource OnAirBrush}"
                         HorizontalAlignment="Left" VerticalAlignment="Top" Visibility="Collapsed">
-                    <TextBlock x:Name="NowPillText" Style="{StaticResource FaintText}" FontSize="12" Foreground="{StaticResource WhiteBrush}"
+                    <TextBlock x:Name="NowPillText" Style="{StaticResource FaintText}" Foreground="{StaticResource WhiteBrush}"
                                VerticalAlignment="Center" />
                 </Border>
             </Grid>

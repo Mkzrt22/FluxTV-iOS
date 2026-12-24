@@ -1,0 +1,72 @@
+<UserControl
+    x:Class="FluxTV.UI.Reader"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:ui="using:FluxTV.UI"
+    IsTabStop="False"
+    KeyDown="OnReaderKeyDown">
+
+    <!-- Résumé en entier, par-dessus tout l'écran, dans le style des dialogues de l'app (code parental, invitation à noter) :
+         fond assombri, carte de rayon 24 qui grandit avec le texte, jusqu'aux marges de la télé ; au-delà, il défile -->
+    <UserControl.Resources>
+        <Storyboard x:Name="ShowAnim">
+            <DoubleAnimation Storyboard.TargetName="Shade" Storyboard.TargetProperty="Opacity" From="0" To="1" Duration="0:0:0.2" />
+            <DoubleAnimation Storyboard.TargetName="CardZoom" Storyboard.TargetProperty="ScaleX" From="0.94" To="1" Duration="0:0:0.3">
+                <DoubleAnimation.EasingFunction>
+                    <CubicEase EasingMode="EaseOut" />
+                </DoubleAnimation.EasingFunction>
+            </DoubleAnimation>
+            <DoubleAnimation Storyboard.TargetName="CardZoom" Storyboard.TargetProperty="ScaleY" From="0.94" To="1" Duration="0:0:0.3">
+                <DoubleAnimation.EasingFunction>
+                    <CubicEase EasingMode="EaseOut" />
+                </DoubleAnimation.EasingFunction>
+            </DoubleAnimation>
+        </Storyboard>
+    </UserControl.Resources>
+
+    <Grid x:Name="Shade" Background="#C704040D">
+        <Border Width="684" MaxHeight="486" HorizontalAlignment="Center" VerticalAlignment="Center" Padding="34,28,34,24" CornerRadius="24"
+                Background="#F5121230" BorderBrush="{StaticResource StrokeBrush}" BorderThickness="1" RenderTransformOrigin="0.5,0.5">
+            <Border.RenderTransform>
+                <ScaleTransform x:Name="CardZoom" />
+            </Border.RenderTransform>
+            <Grid>
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="*" />
+                    <RowDefinition Height="Auto" />
+                </Grid.RowDefinitions>
+
+                <TextBlock x:Name="TitleText" Style="{StaticResource TitleText}" TextWrapping="WrapWholeWords" MaxLines="2" />
+
+                <!-- Texte plus grand que sur la fiche (17), puis réalisation et acteurs, sans coupure -->
+                <ScrollViewer x:Name="Scroller" Grid.Row="1" Margin="0,14,0,0" VerticalScrollBarVisibility="Hidden" HorizontalScrollMode="Disabled"
+                              HorizontalScrollBarVisibility="Disabled" ZoomMode="Disabled" IsTabStop="False" ViewChanged="OnViewChanged">
+                    <StackPanel x:Name="Texts" SizeChanged="OnTextSizeChanged">
+                        <TextBlock x:Name="BodyText" Style="{StaticResource BodyText}" FontSize="17" LineHeight="27" Foreground="{StaticResource TextBrush}" />
+                        <TextBlock x:Name="CreditsText" Style="{StaticResource BodyText}" Margin="0,14,0,0" />
+                    </StackPanel>
+                </ScrollViewer>
+                <!-- Suite plus bas : le texte s'efface en douceur au lieu d'être coupé net -->
+                <Rectangle x:Name="Fade" Grid.Row="1" Height="28" VerticalAlignment="Bottom" IsHitTestVisible="False" Visibility="Collapsed">
+                    <Rectangle.Fill>
+                        <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
+                            <GradientStop Color="#00121230" Offset="0" />
+                            <GradientStop Color="#FF121230" Offset="1" />
+                        </LinearGradientBrush>
+                    </Rectangle.Fill>
+                </Rectangle>
+
+                <!-- Aides manette, en bas à gauche de la carte ; « Fermer » garde le focus (et sert à la souris, sur PC) -->
+                <Grid Grid.Row="2" Margin="0,18,0,0">
+                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center" IsHitTestVisible="False">
+                        <ui:Hint x:Name="ScrollHint" Key="↑↓" Text="{ui:T Fr='Faire défiler', En='Scroll'}" Visibility="Collapsed" />
+                        <ui:Hint Key="B" Text="{ui:T Fr='Fermer', En='Close'}" />
+                    </StackPanel>
+                    <Button x:Name="CloseButton" Style="{StaticResource FluxButton}" HorizontalAlignment="Right" Click="OnClose"
+                            Content="{ui:T Fr='Fermer', En='Close'}" />
+                </Grid>
+            </Grid>
+        </Border>
+    </Grid>
+</UserControl>

@@ -37,7 +37,8 @@
                         <TextBlock Text="{ui:T Fr='SÉRIE', En='SERIES'}" Style="{StaticResource EyebrowText}" />
                         <TextBlock x:Name="TitleText" Style="{StaticResource DisplayText}" Margin="0,8,0,0" />
                         <TextBlock x:Name="MetaText" Style="{StaticResource DimText}" Margin="0,8,0,0" TextWrapping="WrapWholeWords" MaxLines="2" />
-                        <TextBlock x:Name="PlotText" Style="{StaticResource BodyText}" MaxLines="4" Margin="0,12,0,0" />
+                        <!-- Coupé : « Lire la suite », avec ⬆ depuis les boutons -->
+                        <ui:Summary x:Name="Plot" Lines="4" Margin="0,12,0,0" GotFocus="OnTopFocus" />
                         <TextBlock x:Name="CreditsText" Style="{StaticResource FaintText}" TextWrapping="WrapWholeWords" MaxLines="2"
                                    LineHeight="17" Margin="0,8,0,0" />
                         <StackPanel Orientation="Horizontal" Margin="0,18,0,0">
@@ -117,11 +118,14 @@
                 </LinearGradientBrush>
             </Rectangle.Fill>
         </Rectangle>
-        <!-- Aides manette, en bas à gauche comme sur les autres écrans -->
+        <!-- Aides manette, en bas à gauche comme sur les autres écrans : Ⓨ met la série en favori, sauf sur un épisode (vu ou
+             non) ; ⧉ montre le résumé de l'épisode en entier -->
         <StackPanel Orientation="Horizontal" HorizontalAlignment="Left" VerticalAlignment="Bottom" Margin="0,0,0,32" IsHitTestVisible="False">
             <ui:Hint x:Name="OpenHint" Key="A" Text="{ui:T Fr='Lecture', En='Play'}" />
             <ui:Hint x:Name="RestartHint" Key="X" Text="{ui:T Fr='Depuis le début', En='From the start'}" Visibility="Collapsed" />
+            <ui:Hint x:Name="FavoriteHint" Key="Y" Text="{ui:T Fr='Favori', En='Favorite'}" Visibility="Collapsed" />
             <ui:Hint x:Name="WatchedHint" Key="Y" Text="{ui:T Fr='Vu / non vu', En='Watched / unwatched'}" Visibility="Collapsed" />
+            <ui:Hint x:Name="SummaryHint" Key="Vue" Text="{ui:T Fr='Résumé', En='Summary'}" Visibility="Collapsed" />
             <ui:Hint Key="B" Text="{ui:T Fr='Retour', En='Back'}" />
         </StackPanel>
     </Grid>

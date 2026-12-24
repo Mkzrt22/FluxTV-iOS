@@ -98,10 +98,8 @@ namespace FluxTV
                 Window.Current.Content = content;
                 return;
             }
-            var stage = new Grid { Width = 960, Height = 540 };
-            stage.Children.Add(content);
             var root = new Grid { Background = new SolidColorBrush(Windows.UI.Colors.Black) };
-            root.Children.Add(new Viewbox { Stretch = Stretch.Uniform, Child = stage });
+            root.Children.Add(Tv.Stage(content));
             Window.Current.Content = root;
         }
 

@@ -195,17 +195,17 @@
                         <RowDefinition Height="Auto" />
                     </Grid.RowDefinitions>
                     <Border Width="24" Height="24" CornerRadius="12" Background="{StaticResource AccentGradient}" VerticalAlignment="Top">
-                        <TextBlock Text="1" Style="{StaticResource LabelText}" FontSize="12" Foreground="{StaticResource WhiteBrush}" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                        <TextBlock Text="1" Style="{StaticResource LabelText}" FontSize="13" Foreground="{StaticResource WhiteBrush}" HorizontalAlignment="Center" VerticalAlignment="Center" />
                     </Border>
                     <TextBlock x:Name="PhoneStep1" Grid.Column="1" Style="{StaticResource BodyText}" VerticalAlignment="Center"
                                Text="{ui:T Fr='Connecte ton téléphone au même Wi-Fi que ta console.', En='Connect your phone to the same Wi-Fi as your console.'}" />
                     <Border Grid.Row="1" Width="24" Height="24" CornerRadius="12" Background="{StaticResource AccentGradient}" VerticalAlignment="Top">
-                        <TextBlock Text="2" Style="{StaticResource LabelText}" FontSize="12" Foreground="{StaticResource WhiteBrush}" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                        <TextBlock Text="2" Style="{StaticResource LabelText}" FontSize="13" Foreground="{StaticResource WhiteBrush}" HorizontalAlignment="Center" VerticalAlignment="Center" />
                     </Border>
                     <TextBlock Grid.Row="1" Grid.Column="1" Style="{StaticResource BodyText}" VerticalAlignment="Center"
                                Text="{ui:T Fr='Vise le QR code avec l’appareil photo, puis ouvre le lien.', En='Point the camera at the QR code, then open the link.'}" />
                     <Border Grid.Row="2" Width="24" Height="24" CornerRadius="12" Background="{StaticResource AccentGradient}" VerticalAlignment="Top">
-                        <TextBlock Text="3" Style="{StaticResource LabelText}" FontSize="12" Foreground="{StaticResource WhiteBrush}" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                        <TextBlock Text="3" Style="{StaticResource LabelText}" FontSize="13" Foreground="{StaticResource WhiteBrush}" HorizontalAlignment="Center" VerticalAlignment="Center" />
                     </Border>
                     <TextBlock Grid.Row="2" Grid.Column="1" Style="{StaticResource BodyText}" VerticalAlignment="Center"
                                Text="{ui:T Fr='Colle ton compte Xtream ou ton lien de playlist, puis touche «&#160;Envoyer&#160;à&#160;la&#160;télé&#160;».', En='Paste your Xtream account or playlist link, then tap “Send&#160;to&#160;the&#160;TV”.'}" />

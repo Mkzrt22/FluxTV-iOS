@@ -745,9 +745,9 @@
                                AutomationProperties.AccessibilityView="Raw" />
                 </Border>
                 <Border Visibility="{x:Bind HasBadge}" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="6"
-                        Padding="6,2" CornerRadius="6" Background="#CC04040D" BorderBrush="{StaticResource StrokeBrush}" BorderThickness="1"
+                        Padding="6,1" CornerRadius="6" Background="#CC04040D" BorderBrush="{StaticResource StrokeBrush}" BorderThickness="1"
                         x:Phase="2">
-                    <TextBlock Text="{x:Bind Badge}" Style="{StaticResource FaintText}" FontSize="11" Foreground="{StaticResource TextBrush}" CharacterSpacing="60"
+                    <TextBlock Text="{x:Bind Badge}" Style="{StaticResource FaintText}" Foreground="{StaticResource TextBrush}" CharacterSpacing="40"
                                x:Phase="2" />
                 </Border>
             </Grid>
@@ -1032,11 +1032,12 @@
     </DataTemplate>
 
     <!-- Programme d'une chaîne (Ⓧ sur le Direct) : heure (et jour s'il n'est pas aujourd'hui), ● en cours ou ↺ replay,
-         titre, état et durée ; programme en cours mis en avant (fond indigo, avancement) -->
+         titre, état et durée ; programme en cours mis en avant (fond indigo, avancement). Première colonne : « 10:00 AM »
+         et « Tomorrow » tiennent en entier -->
     <DataTemplate x:Key="ProgrammeRowTemplate" x:DataType="ui:ProgrammeItem">
         <Grid Height="54">
             <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="60" />
+                <ColumnDefinition Width="68" />
                 <ColumnDefinition Width="22" />
                 <ColumnDefinition Width="*" />
             </Grid.ColumnDefinitions>
@@ -1045,7 +1046,7 @@
                     Visibility="{x:Bind IsNow, Mode=OneWay}" />
             <StackPanel VerticalAlignment="Center">
                 <TextBlock Text="{x:Bind Time}" Style="{StaticResource LabelText}" Foreground="{x:Bind TitleBrush, Mode=OneWay}" />
-                <TextBlock Text="{x:Bind Day, Mode=OneWay}" Style="{StaticResource FaintText}" FontSize="12" Margin="0,1,0,0"
+                <TextBlock Text="{x:Bind Day, Mode=OneWay}" Style="{StaticResource FaintText}" Margin="0,1,0,0"
                            Visibility="{x:Bind HasDay, Mode=OneWay}" />
             </StackPanel>
             <TextBlock Grid.Column="1" Text="{x:Bind Glyph, Mode=OneWay}" Style="{StaticResource StrongText}" FontSize="14"

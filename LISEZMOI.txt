@@ -57,6 +57,8 @@ menu « … » de FluxTV Player, « Uninstall ».
         mieux notés (l'app s'en souvient)
     Ⓧ  (fiche d'un film ou d'une série) lire depuis le début ce qui est commencé
     Fiche d'une série : « Saison vue » ; fiche d'un film : « Bande-annonce »
+    « Lire la suite » (fiche, résumé trop long pour l'écran) : ⬆ depuis les boutons, puis Ⓐ
+    Sur un épisode : Ⓨ ou ☰ vu / non vu ; ⧉ son résumé en entier
     Recherche : champ vide = dernières recherches (Ⓐ relance, ☰ retire)
     ☰  (Films, Séries) sur une catégorie : la masquer (code parental s'il existe)
   TV en direct

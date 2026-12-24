@@ -118,11 +118,11 @@
                         <Border CornerRadius="10" Background="{StaticResource GlassStrongBrush}" />
                         <ui:RemoteImage x:Name="LiveLogo" ImageStretch="Uniform" ImagePadding="10,8,10,8" DecodeWidth="96" Glyph="&#xE7F4;" />
                     </Grid>
-                    <!-- Pastille, numéro, horaires et « À suivre » en 12 à 15 (lisibles à 3 m), programme en 18 -->
+                    <!-- Pastille, numéro, horaires et « À suivre » en 13 à 15 (lisibles à 3 m), programme en 18 -->
                     <StackPanel Grid.Column="1">
                         <StackPanel Orientation="Horizontal">
                             <Border Background="{StaticResource OnAirBrush}" CornerRadius="6" Padding="8,3" VerticalAlignment="Center">
-                                <TextBlock Text="{ui:T Fr='EN DIRECT', En='LIVE'}" Style="{StaticResource EyebrowText}" FontSize="12" CharacterSpacing="80" Foreground="{StaticResource WhiteBrush}" />
+                                <TextBlock Text="{ui:T Fr='EN DIRECT', En='LIVE'}" Style="{StaticResource EyebrowText}" FontSize="13" CharacterSpacing="80" Foreground="{StaticResource WhiteBrush}" />
                             </Border>
                             <TextBlock x:Name="LiveNumber" Style="{StaticResource LabelText}" Foreground="{StaticResource TextDimBrush}" Margin="12,0,0,0"
                                        VerticalAlignment="Center" />

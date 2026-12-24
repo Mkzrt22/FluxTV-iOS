@@ -134,6 +134,7 @@ namespace FluxTV.Core
             ["Marqué comme vu"] = "Marcado como assistido",
             ["Marqué comme non vu"] = "Marcado como não assistido",
             ["Impossible d’ouvrir la bande-annonce\u00A0: ni YouTube ni le navigateur n’ont répondu."] = "Não foi possível abrir o trailer: nem o YouTube nem o navegador responderam.",
+            ["Lire la suite"] = "Ler mais",
             // ── Views/PlayerView.xaml ──
             ["EN DIRECT"] = "AO VIVO",
             ["Audio, sous-titres, veille"] = "Áudio, legendas, timer",
@@ -212,6 +213,7 @@ namespace FluxTV.Core
             ["Chargement des épisodes…"] = "Carregando episódios…",
             ["Saison vue"] = "Temporada assistida",
             ["Vu / non vu"] = "Assistido / não assistido",
+            ["Résumé"] = "Resumo",
             // ── Views/SeriesDetailPage.xaml.cs ──
             ["Voir la saison"] = "Ver temporada",
             ["Marquer la saison comme non vue"] = "Marcar temporada como não assistida",
@@ -487,6 +489,8 @@ namespace FluxTV.Core
             ["Code incorrect. Dernier essai avant une minute d’attente."] = "PIN incorreto. Última tentativa antes de uma espera de um minuto.",
             ["Les deux codes ne sont pas les mêmes. Recommence."] = "Os dois PINs não são iguais. Comece de novo.",
             ["Le code n’a pas pu être enregistré. Réessaie."] = "Não foi possível salvar o PIN. Tente de novo.",
+            // ── UI/Reader.xaml ──
+            ["Faire défiler"] = "Rolar",
             // ── Services/AppState.cs ──
             ["Compte non vérifié\u00A0: "] = "Conta não verificada: ",
             ["Actualisation des listes…"] = "Atualizando listas…",

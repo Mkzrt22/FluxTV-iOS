@@ -256,6 +256,8 @@ namespace FluxTV.UI
         public string Label => Episode.Label;
         public string Title { get; }
         public string Plot { get; }
+        /// <summary>Résumé à lire en entier (⧉).</summary>
+        public bool HasPlot => !string.IsNullOrWhiteSpace(Plot);
         public string Image { get; }
         public string Duration { get; }
 

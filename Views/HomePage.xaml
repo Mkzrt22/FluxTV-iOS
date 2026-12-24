@@ -21,7 +21,7 @@
                     <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
                         <Border x:Name="SubscriptionChip" Visibility="Collapsed" CornerRadius="13" Padding="12,4" Margin="0,0,14,0"
                                 Background="{StaticResource GlassBrush}" VerticalAlignment="Center">
-                            <TextBlock x:Name="SubscriptionText" Style="{StaticResource LabelText}" FontSize="12" />
+                            <TextBlock x:Name="SubscriptionText" Style="{StaticResource LabelText}" FontSize="13" />
                         </Border>
                         <TextBlock x:Name="Clock" Style="{StaticResource TitleText}" FontSize="20" />
                     </StackPanel>

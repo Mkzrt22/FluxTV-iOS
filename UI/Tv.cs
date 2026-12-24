@@ -71,6 +71,14 @@ namespace FluxTV.UI
 
         public static Task Delay(int ms) => Task.Delay(ms);
 
+        /// <summary>PC : l'interface télé (960 × 540) agrandie à la taille de la fenêtre (l'écran de la Xbox a déjà cette taille).</summary>
+        public static Viewbox Stage(UIElement content)
+        {
+            var stage = new Grid { Width = 960, Height = 540 };
+            stage.Children.Add(content);
+            return new Viewbox { Stretch = Stretch.Uniform, Child = stage };
+        }
+
         /// <summary>Premier élément focalisable dans un conteneur.</summary>
         public static bool FocusFirst(DependencyObject scope)
         {

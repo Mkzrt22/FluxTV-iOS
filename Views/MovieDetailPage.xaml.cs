@@ -36,6 +36,8 @@ namespace FluxTV.Views
                 Refresh();
             };
             Unloaded += (s, e) => app.Library.Changed -= Refresh;
+            Plot.Opened += () => Reader.Show(movie.Name, Plot.Text, CreditsText.Text);
+            Plot.GotFocus += (s, e) => UpdateHint();
             PlayButton.GotFocus += (s, e) => UpdateHint();
             RestartButton.GotFocus += (s, e) => UpdateHint();
             FavoriteButton.GotFocus += (s, e) => UpdateHint();
@@ -90,8 +92,7 @@ namespace FluxTV.Views
             foreach (var b in movie.Badges) BadgePanel.Children.Add(MakeBadge(b));
             BadgePanel.Visibility = movie.Badges.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
 
-            PlotText.Text = info?.Plot ?? "";
-            PlotText.Visibility = string.IsNullOrWhiteSpace(info?.Plot) ? Visibility.Collapsed : Visibility.Visible;
+            Plot.Text = info?.Plot;
             var credits = new List<string>();
             if (!string.IsNullOrWhiteSpace(info?.Director)) credits.Add(Tr.T("Réalisation : ", "Director: ") + info.Director);
             if (!string.IsNullOrWhiteSpace(info?.Cast)) credits.Add(Tr.T("Avec : ", "Starring: ") + info.Cast);
@@ -109,7 +110,7 @@ namespace FluxTV.Views
 
         internal static Border MakeBadge(string text) => new Border
         {
-            Padding = new Thickness(7, 2, 7, 2),
+            Padding = new Thickness(7, 1, 7, 1),
             Margin = new Thickness(0, 0, 6, 0),
             CornerRadius = new CornerRadius(6),
             Background = Tv.Brush(0x14FFFFFF),
@@ -119,8 +120,8 @@ namespace FluxTV.Views
             {
                 Text = text.ToUpperInvariant(),
                 Style = (Style)Application.Current.Resources["FaintText"],
-                FontSize = 10,
-                CharacterSpacing = 80,
+                FontSize = 13,
+                CharacterSpacing = 40,
                 Foreground = Palette.TextDim,
             },
         };
@@ -164,7 +165,20 @@ namespace FluxTV.Views
             watched ? Tr.T("Marquer comme non vu", "Mark as unwatched") : Tr.T("Marquer comme vu", "Mark as watched");
 
         /// <summary>
-        /// Aides de la barre du bas : Ⓐ dit ce que fait le bouton sous le focus (Favori, Vu et Bande-annonce n'ont qu'une
+        /// Captures automatiques : résumé plus long que la place, avec le focus (« Lire la suite »), ou ouvert en entier.
+        /// </summary>
+        internal async void ShowSummaryForTest(bool open)
+        {
+            if (info == null) return;
+            info.Plot = string.Join(" ", Demo.MovieInfos.Values.Select(x => x.Plot).Where(x => !string.IsNullOrWhiteSpace(x)));
+            Fill();
+            await Task.Delay(500);
+            Tv.FocusFirst(Plot);
+            if (open) Reader.Show(movie.Name, Plot.Text, CreditsText.Text);
+        }
+
+        /// <summary>
+        /// Aides de la barre du bas : Ⓐ dit ce que fait l'élément sous le focus (Favori, Vu et Bande-annonce n'ont qu'une
         /// icône) ; Ⓧ (depuis le début, s'il y a une reprise) et Ⓨ (favori) valent partout, sans répéter Ⓐ.
         /// </summary>
         void UpdateHint()
@@ -179,6 +193,8 @@ namespace FluxTV.Views
                 OpenHint.Text = Tr.T("Depuis le début", "From the start");
             else if (ReferenceEquals(focused, TrailerButton))
                 OpenHint.Text = Tr.T("Bande-annonce", "Trailer");
+            else if (Tv.IsInside(focused as DependencyObject, Plot))
+                OpenHint.Text = Tr.T("Lire la suite", "Read more");
             else
                 OpenHint.Text = PlayText.Text;
             var resume = app.Library.Resume(movie.Id) != null;

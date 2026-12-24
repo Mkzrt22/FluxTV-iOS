@@ -3,11 +3,9 @@ using System.Threading.Tasks;
 using FluxTV.Core;
 using FluxTV.Services;
 using Windows.System;
-using Windows.UI.Core;
 using Windows.UI.Xaml;
 using Windows.UI.Xaml.Automation;
 using Windows.UI.Xaml.Controls;
-using Windows.UI.Xaml.Controls.Primitives;
 using Windows.UI.Xaml.Input;
 using Windows.UI.Xaml.Media;
 using Windows.UI.Xaml.Shapes;
@@ -15,7 +13,7 @@ using Windows.UI.Xaml.Shapes;
 namespace FluxTV.UI
 {
     /// <summary>
-    /// Pavé du code parental, par-dessus tout l'écran (fenêtre surgissante : aucune page n'a à l'accueillir). Manette :
+    /// Pavé du code parental, par-dessus tout l'écran (<see cref="Overlay"/> : aucune page n'a à l'accueillir). Manette :
     /// la croix choisit une touche, Ⓐ la tape, Ⓑ efface le dernier chiffre (annule s'il n'y en a plus) ; clavier ou
     /// télécommande : chiffres, Retour arrière, Échap. Le 4ᵉ chiffre valide. Le focus ne quitte pas le pavé tant qu'il
     /// est ouvert, puis revient où il était. Le code n'est jamais gardé : seule son empreinte l'est (<see cref="ParentalStore"/>).
@@ -45,7 +43,7 @@ namespace FluxTV.UI
         string first;
         bool busy;
         bool closing;
-        Popup popup;
+        Overlay overlay;
         object before;
 
         PinPad(Mode mode, string reason)
@@ -118,20 +116,9 @@ namespace FluxTV.UI
             if (open != null) return Task.FromResult(false);
             open = pad;
             pad.before = FocusManager.GetFocusedElement();
-            var bounds = Window.Current.Bounds;
-            pad.Width = bounds.Width;
-            pad.Height = bounds.Height;
-            pad.popup = new Popup { Child = pad };
-            Window.Current.SizeChanged += pad.OnWindowSizeChanged;
             pad.GoTo(pad.mode == Mode.Create ? Step.New : Step.Verify);
-            pad.popup.IsOpen = true;
+            pad.overlay = Overlay.Open(pad);
             return pad.done.Task;
-        }
-
-        void OnWindowSizeChanged(object sender, WindowSizeChangedEventArgs e)
-        {
-            Width = e.Size.Width;
-            Height = e.Size.Height;
         }
 
         /// <summary>Refermé : le focus revient d'abord où il était (l'appelant peut ensuite le déplacer).</summary>
@@ -140,10 +127,9 @@ namespace FluxTV.UI
             if (closing) return;
             closing = true;
             lockTimer.Stop();
-            Window.Current.SizeChanged -= OnWindowSizeChanged;
             Tv.FocusControl(before);
             before = null;
-            popup.IsOpen = false;
+            overlay.Close();
             open = null;
             done.TrySetResult(result);
         }

@@ -505,8 +505,8 @@ namespace FluxTV.Views
 
         public bool Back()
         {
-            // Pavé du code parental ouvert (ou refermé par ce même appui) : Ⓑ est pour lui
-            if (PinPad.HandleBack()) return true;
+            // Pavé du code parental ou résumé en entier, ouvert (ou refermé par ce même appui) : Ⓑ est pour lui
+            if (PinPad.HandleBack() || Reader.HandleBack()) return true;
             if (introBlocking)
             {
                 // Ⓑ pendant l'intro : elle se termine dès que l'app est prête
@@ -828,6 +828,13 @@ namespace FluxTV.Views
                     break;
                 case "movie":
                     OpenMovie(Demo.Movies[0], Demo.VodCategory.Name);
+                    break;
+                case "movie-more":
+                case "movie-text":
+                    // Fiche d'un film au résumé trop long : « Lire la suite » (« movie-more »), puis le résumé en entier (« movie-text »)
+                    OpenMovie(Demo.Movies[0], Demo.VodCategory.Name);
+                    await Task.Delay(1500);
+                    (ContentFrame.Content as MovieDetailPage)?.ShowSummaryForTest(screen == "movie-text");
                     break;
                 case "seriesdetail":
                     OpenSeries(Demo.SeriesList[0], Demo.SeriesCategory.Name);
