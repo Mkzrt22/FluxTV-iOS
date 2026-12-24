@@ -11,7 +11,7 @@ enum GuideGap: Equatable, Sendable {
 
     var title: String {
         switch self {
-        case .notListed: return T("Programme non communiqué", "No programme info")
+        case .notListed: return T("Programme non communiqué", "No program info")
         case .unavailable: return T("Programme indisponible pour l’instant", "Schedule unavailable right now")
         case .noGuide: return T("Pas de guide TV", "No TV guide")
         }

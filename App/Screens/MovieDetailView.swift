@@ -31,7 +31,7 @@ struct MovieDetailView: View {
                             chips
                         }
                     }
-                    .padding(.horizontal, Theme.pagePadding)
+                    .padding(.horizontal, Theme.bleedPadding)
                     .padding(.bottom, Theme.s(4))
                 }
 
@@ -48,18 +48,20 @@ struct MovieDetailView: View {
                             .lineSpacing(Theme.s(3))
                             .frame(maxWidth: Theme.s(720), alignment: .leading)
                             .fixedSize(horizontal: false, vertical: true)
+                            .tvReadable()
                     } else if loading {
                         ProgressView().tint(Theme.accentBright)
                     }
                     credits
                 }
-                .padding(.horizontal, Theme.pagePadding)
+                .padding(.horizontal, Theme.bleedPadding)
                 .padding(.top, Theme.s(18))
                 .padding(.bottom, Theme.s(40))
             }
         }
-        .ignoresSafeArea(edges: .top)
+        .ignoresSafeArea(edges: Theme.bleedEdges)
         .fluxScreen()
+        .tvFullPage()
         #if os(iOS)
         .navigationBarTitleDisplayMode(.inline)
         #endif
@@ -126,5 +128,6 @@ struct MovieDetailView: View {
          + Text(value).font(Theme.body(13)).foregroundStyle(Theme.textDim))
             .lineLimit(3)
             .frame(maxWidth: Theme.s(720), alignment: .leading)
+            .tvReadable()
     }
 }

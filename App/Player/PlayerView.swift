@@ -1,6 +1,5 @@
 import SwiftUI
 import UIKit
-import Combine
 
 /// Surface vidéo (la vue de VLC), recadrée à chaque changement de taille (rotation).
 struct VideoSurface: UIViewRepresentable {
@@ -31,83 +30,74 @@ struct VideoSurface: UIViewRepresentable {
     }
 }
 
-/// Lecteur plein écran : direct (zapping, programme en cours) et vidéo à la demande.
+/// Panneau ouvert par-dessus la vidéo.
+enum PlayerPanel { case channels, day, options }
+
+/// Bouton du lecteur : sous l'image sur iPhone et iPad, en haut des options sur Apple TV.
+struct PlayerAction: Identifiable {
+    var id: String { icon }
+    let title: String
+    let icon: String
+    let run: () -> Void
+}
+
+/// Lecteur plein écran : direct (zapping, programme), replay et vidéo à la demande.
 struct PlayerView: View {
     @EnvironmentObject private var app: AppModel
-    @EnvironmentObject private var guide: GuideStore
     @Environment(\.scenePhase) private var scenePhase
     @StateObject private var session: PlayerSession
 
     @State private var controlsVisible = true
-    @State private var panel: Panel?
+    @State private var panel: PlayerPanel?
+    @State private var showsInfo = false
     @State private var hideTask: Task<Void, Never>?
     @State private var scrubbing = false
-    @State private var seekFlash: String?
     #if os(tvOS)
+    @State private var holding: Task<Void, Never>?
     @FocusState private var catcherFocused: Bool
     #endif
-
-    enum Panel { case channels, options }
 
     init(request: PlayerRequest, app: AppModel) {
         _session = StateObject(wrappedValue: PlayerSession(request: request, app: app))
     }
 
     private var item: PlayItem { session.item }
-    private var engine: VideoEngine { session.engine }
     private var isPlaying: Bool { session.phase == .playing && !session.isPaused }
     private var showsError: Bool { session.failureMessage != nil }
 
     var body: some View {
         ZStack {
             Color.black.ignoresSafeArea()
-            VideoSurface(engine: engine).ignoresSafeArea()
-
-            #if os(tvOS)
-            remoteCatcher
-            #else
-            // Toucher l'image affiche ou masque les commandes
-            Color.clear
-                .contentShape(Rectangle())
-                .ignoresSafeArea()
-                .onTapGesture { toggleControls() }
-            #endif
-
+            VideoSurface(engine: session.engine).ignoresSafeArea()
+            if session.isSoundOnly { RadioScreen(session: session).transition(.opacity) }
+            catcher
             statusLayer
-
-            if controlsVisible && panel == nil && session.upNext == nil {
-                controlsLayer.transition(.opacity)
-            }
-            if let flash = seekFlash {
-                Text(flash)
-                    .font(Theme.title(20))
-                    .foregroundStyle(.white)
-                    .padding(.horizontal, Theme.s(18)).padding(.vertical, Theme.s(10))
-                    .background(.ultraThinMaterial, in: Capsule())
+            if showsInfo { TechnicalInfo(engine: session.engine) }
+            if controlsVisible && panel == nil && session.upNext == nil && !showsError {
+                PlayerControls(session: session, actions: actions, scrubbing: $scrubbing, onUse: showControls,
+                               onOptions: { openPanel(.options) }, onZap: zap)
                     .transition(.opacity)
             }
-            if panel == .channels {
-                ChannelPanel(channels: session.channels, currentId: item.ref.id, onPick: { pick($0) }, onClose: { closePanel() })
-                    .transition(.move(edge: .leading).combined(with: .opacity))
-            }
-            #if os(tvOS)
-            if panel == .options {
-                OptionsPanel(engine: engine, onClose: { closePanel() })
-                    .transition(.move(edge: .trailing).combined(with: .opacity))
-            }
-            #endif
+            if let target = session.seekTarget { seekLabel(target).transition(.opacity) }
+            panels
             if let next = session.upNext {
-                UpNextCard(episode: next, countdown: session.countdown,
-                           onPlay: { playNext() }, onCancel: { session.cancelUpNext() })
+                UpNextCard(episode: next, countdown: session.countdown, onPlay: playNext, onCancel: { session.cancelUpNext() })
                     .transition(.move(edge: .bottom).combined(with: .opacity))
             }
         }
         .animation(.easeInOut(duration: 0.25), value: controlsVisible)
         .animation(.spring(response: 0.35, dampingFraction: 0.85), value: panel)
-        .animation(.easeOut(duration: 0.2), value: seekFlash)
+        .animation(.easeOut(duration: 0.2), value: session.seekTarget == nil)
+        .messages()
         .preferredColorScheme(.dark)
         .onAppear { start() }
-        .onDisappear { hideTask?.cancel(); session.finish() }
+        .onDisappear {
+            hideTask?.cancel()
+            session.finish()
+            #if os(iOS)
+            ScreenTurn.undo()
+            #endif
+        }
         .onChange(of: scenePhase) { _, phase in
             switch phase {
             case .background: session.leave()
@@ -115,6 +105,12 @@ struct PlayerView: View {
             default: session.saveNow()
             }
         }
+        .onReceive(app.zapRequest) { ch in
+            if panel != nil { closePanel() }
+            session.zap(to: ch, in: app.channels(in: ch.categoryId))
+            showControls()
+        }
+        .onChange(of: scrubbing) { _, on in if on { hideTask?.cancel() } else { scheduleHide() } }
         #if os(iOS)
         .statusBarHidden(true)
         .persistentSystemOverlays(.hidden)
@@ -123,11 +119,9 @@ struct PlayerView: View {
         // Le message d'erreur ou la carte disparaît : la télécommande revient au lecteur
         .onChange(of: showsError) { _, shown in if !shown { focusPlayer() } }
         .onChange(of: session.upNext) { _, next in if next == nil { focusPlayer() } }
-        .onPlayPauseCommand {
-            // Direct : la pause n'a pas d'intérêt, ⏯ ouvre l'audio et les sous-titres
-            if item.isLive { openPanel(.options) } else { session.togglePause(); showControls() }
-        }
-        .onExitCommand { onExit() }
+        .onPlayPauseCommand(perform: onPlayPause)
+        .onExitCommand(perform: onExit)
+        .background(RemotePresses(onClick: onClick, onHold: onHold))
         #endif
     }
 
@@ -154,200 +148,135 @@ struct PlayerView: View {
         }
     }
 
-    private var controlsLayer: some View {
-        ZStack {
-            VStack(spacing: 0) {
-                LinearGradient(colors: [.black.opacity(0.75), .clear], startPoint: .top, endPoint: .bottom)
-                    .frame(height: Theme.s(150))
-                Spacer()
-                LinearGradient(colors: [.clear, .black.opacity(0.85)], startPoint: .top, endPoint: .bottom)
-                    .frame(height: Theme.s(item.isLive ? 220 : 200))
-            }
-            .ignoresSafeArea()
-            .allowsHitTesting(false)
-
-            VStack(spacing: 0) {
-                topBar
-                Spacer()
-                #if os(iOS)
-                centerButtons
-                Spacer()
-                #endif
-                if item.isLive { liveInfo } else { vodBar }
-            }
-            .padding(.horizontal, Theme.pagePadding)
-            .padding(.vertical, Theme.s(14))
+    /// Où ira la vidéo quand les appuis s'arrêteront.
+    private func seekLabel(_ target: Double) -> some View {
+        HStack(spacing: Theme.s(8)) {
+            Image(systemName: target < session.clock.time ? "backward.fill" : "forward.fill").font(.system(size: Theme.s(15), weight: .bold))
+            Text(Format.clock(target)).font(Theme.title(20)).monospacedDigit()
         }
-        #if os(iOS)
-        .contentShape(Rectangle())
-        .onTapGesture { toggleControls() }
-        #endif
+        .foregroundStyle(.white)
+        .padding(.horizontal, Theme.s(18)).padding(.vertical, Theme.s(10))
+        .background(Capsule().fill(Color.black.opacity(0.6)))
+        .allowsHitTesting(false)
     }
 
-    private var topBar: some View {
-        HStack(alignment: .top, spacing: Theme.s(14)) {
-            #if os(iOS)
-            RoundIconButton(systemImage: "xmark", label: T("Fermer", "Close")) { session.close() }
-            #endif
-            VStack(alignment: .leading, spacing: Theme.s(3)) {
-                Text(item.title).font(Theme.title(20)).foregroundStyle(.white).lineLimit(1)
-                if let sub = item.subtitle, !sub.isEmpty, !item.isLive {
-                    Text(sub).font(Theme.body(14)).foregroundStyle(.white.opacity(0.75)).lineLimit(1)
+    @ViewBuilder private var panels: some View {
+        switch panel {
+        case .channels:
+            ChannelsPanel(session: session, onPick: pick, onClose: closePanel)
+                .transition(.move(edge: .leading).combined(with: .opacity))
+        case .day:
+            if let channel = session.channel {
+                SidePanel(edge: .trailing, title: channel.name, onClose: closePanel) {
+                    DayGuide(channel: channel, playing: item.replay?.programme,
+                             onWatch: { closePanel(); if !item.isLive { session.backToLive() } },
+                             onReplay: { p in closePanel(); session.play(p, of: channel) })
                 }
+                .transition(.move(edge: .trailing).combined(with: .opacity))
             }
-            Spacer(minLength: 0)
-            #if os(iOS)
-            optionsMenus
-            #endif
-            ClockLabel()
+        case .options:
+            OptionsPanel(session: session, engine: session.engine, actions: actions, showsInfo: $showsInfo, onClose: closePanel)
+                .transition(.move(edge: .trailing).combined(with: .opacity))
+        case nil:
+            EmptyView()
         }
     }
+
+    /// Ce qu'on peut faire en plus de regarder.
+    private var actions: [PlayerAction] {
+        var out: [PlayerAction] = []
+        let channel = session.channel
+        #if os(iOS)
+        if channel != nil, !app.channels().isEmpty {
+            out.append(PlayerAction(title: T("Chaînes", "Channels"), icon: "list.bullet") { openPanel(.channels) })
+        }
+        #else
+        if session.favorite != nil {
+            out.append(PlayerAction(title: session.isFavorite ? T("Retirer des favoris", "Remove from favorites") : T("Ajouter aux favoris", "Add to favorites"),
+                                    icon: session.isFavorite ? "star.slash" : "star") { session.toggleFavorite() })
+        }
+        #endif
+        if channel != nil {
+            out.append(PlayerAction(title: T("Programme", "Schedule"), icon: "calendar") { openPanel(.day) })
+        }
+        if item.replay != nil {
+            out.append(PlayerAction(title: T("Revenir au direct", "Back to live"), icon: "dot.radiowaves.left.and.right") { use { session.backToLive() } })
+        }
+        if session.canRestart || session.isSeekable {
+            out.append(PlayerAction(title: T("Depuis le début", "From the beginning"), icon: "arrow.counterclockwise") { use { session.restart() } })
+        }
+        if item.isLive, let previous = session.previousChannel {
+            out.append(PlayerAction(title: previous.name, icon: "arrow.uturn.backward") { use { session.zap(to: previous) } })
+        }
+        if session.hasNextEpisode {
+            out.append(PlayerAction(title: T("Épisode suivant", "Next episode"), icon: "forward.end.fill") { use { session.playNext() } })
+        }
+        return out
+    }
+
+    /// Action qui change ce qui est lu : le panneau ouvert se ferme.
+    private func use(_ action: () -> Void) {
+        action()
+        if panel != nil { closePanel() } else { showControls() }
+    }
+
+    // ───────────────────────────── Doigt ─────────────────────────────
 
     #if os(iOS)
-    private var centerButtons: some View {
-        HStack(spacing: Theme.s(44)) {
-            if item.isLive {
-                RoundIconButton(systemImage: "chevron.up", label: T("Chaîne précédente", "Previous channel")) { zap(by: -1) }
-                    .opacity(session.channels.count > 1 ? 1 : 0)
+    /// Toucher l'image montre ou cache les commandes. Film : deux appuis à gauche ou à droite, 10 secondes. Direct : glisser
+    /// vers le haut ou le bas change de chaîne.
+    private var catcher: some View {
+        GeometryReader { g in
+            let area = Color.clear.contentShape(Rectangle())
+            if session.isSeekable {
+                area.gesture(SpatialTapGesture(count: 2)
+                    .onEnded { tap in
+                        session.jump(by: tap.location.x < g.size.width / 2 ? -10 : 10)
+                    }
+                    .exclusively(before: TapGesture().onEnded { toggleControls() }))
             } else {
-                RoundIconButton(systemImage: "gobackward.10", label: T("Reculer de 10 secondes", "Back 10 seconds")) { jump(-10) }
-            }
-            Button {
-                session.togglePause()
-                showControls()
-            } label: {
-                Image(systemName: session.isPaused ? "play.fill" : "pause.fill")
-                    .font(.system(size: 30, weight: .bold))
-                    .foregroundStyle(.white)
-                    .frame(width: 76, height: 76)
-                    .background(Circle().fill(.ultraThinMaterial))
-            }
-            .buttonStyle(FluxButtonStyle(cornerRadius: 40, showsRing: false))
-            .accessibilityLabel(session.isPaused ? T("Lecture", "Play") : "Pause")
-            if item.isLive {
-                RoundIconButton(systemImage: "chevron.down", label: T("Chaîne suivante", "Next channel")) { zap(by: 1) }
-                    .opacity(session.channels.count > 1 ? 1 : 0)
-            } else {
-                RoundIconButton(systemImage: "goforward.10", label: T("Avancer de 10 secondes", "Forward 10 seconds")) { jump(10) }
+                area
+                    .onTapGesture { toggleControls() }
+                    .gesture(DragGesture(minimumDistance: 30).onEnded { drag in
+                        let move = drag.translation, start = drag.startLocation.y
+                        // Les bords appartiennent à l'iPhone (centre de contrôle, retour à l'accueil)
+                        guard item.isLive, abs(move.height) > 60, abs(move.height) > 2 * abs(move.width), start > 60, start < g.size.height - 60 else { return }
+                        zap(by: move.height < 0 ? 1 : -1)
+                    })
             }
         }
-    }
-
-    /// Audio, sous-titres, format d'image : menus natifs de l'iPhone.
-    private var optionsMenus: some View {
-        HStack(spacing: Theme.s(10)) {
-            if item.isLive && session.channels.count > 1 {
-                RoundIconButton(systemImage: "list.bullet", label: T("Liste des chaînes", "Channel list")) { openPanel(.channels) }
-            }
-            Menu {
-                if !engine.audioTracks.isEmpty {
-                    Section("Audio") {
-                        ForEach(engine.audioTracks) { t in
-                            Button { engine.selectAudio(t.id) } label: {
-                                if t.id == engine.currentAudio { Label(t.name, systemImage: "checkmark") } else { Text(t.name) }
-                            }
-                        }
-                    }
-                }
-                if !engine.subtitleTracks.isEmpty {
-                    Section(T("Sous-titres", "Subtitles")) {
-                        ForEach(engine.subtitleTracks) { t in
-                            Button { engine.selectSubtitle(t.id) } label: {
-                                if t.id == engine.currentSubtitle { Label(t.name, systemImage: "checkmark") } else { Text(t.name) }
-                            }
-                        }
-                    }
-                }
-                Section(T("Image", "Picture")) {
-                    ForEach(AspectMode.allCases, id: \.self) { m in
-                        Button { engine.setAspect(m) } label: {
-                            if m == engine.aspect { Label(m.label, systemImage: "checkmark") } else { Text(m.label) }
-                        }
-                    }
-                }
-            } label: {
-                Image(systemName: "ellipsis")
-                    .font(.system(size: 17, weight: .bold))
-                    .foregroundStyle(.white)
-                    .frame(width: 46, height: 46)
-                    .background(Circle().fill(Theme.glassStrong))
-            }
-            .accessibilityLabel(T("Options\u{A0}: audio, sous-titres, image", "Options: audio, subtitles, picture"))
-            if session.hasNextEpisode {
-                RoundIconButton(systemImage: "forward.end.fill", label: T("Épisode suivant", "Next episode")) { playNext() }
-            }
-        }
+        .ignoresSafeArea()
+        .accessibilityElement()
+        .accessibilityLabel(item.title)
+        .accessibilityHint(T("Montre ou cache les commandes", "Shows or hides the controls"))
+        .accessibilityAddTraits(.isButton)
+        .accessibilityAction { toggleControls() }
     }
     #endif
 
-    private var liveInfo: some View {
-        let ch = session.channel
-        let nn: (now: Programme?, next: Programme?) = ch.map { guide.nowNext($0) } ?? (nil, nil)
-        return HStack(alignment: .center, spacing: Theme.s(16)) {
-            RemoteImage(url: item.artwork, contentMode: .fit, maxSize: 90, placeholderTitle: item.title, placeholderIcon: "tv")
-                .padding(Theme.s(8))
-                .frame(width: Theme.s(96), height: Theme.s(64))
-                .background(RoundedRectangle(cornerRadius: Theme.s(12), style: .continuous).fill(Color.white.opacity(0.1)))
-                .clipShape(RoundedRectangle(cornerRadius: Theme.s(12), style: .continuous))
-            VStack(alignment: .leading, spacing: Theme.s(5)) {
-                HStack(spacing: Theme.s(10)) {
-                    if let n = ch?.num, n > 0 {
-                        Text(String(n)).font(Theme.strong(13)).foregroundStyle(Theme.text)
-                            .padding(.horizontal, Theme.s(7)).padding(.vertical, Theme.s(2))
-                            .background(RoundedRectangle(cornerRadius: Theme.s(6)).fill(Theme.accent.opacity(0.35)))
-                    }
-                    Badge(text: T("Direct", "Live"), style: .live)
-                    ForEach(ch?.badges ?? [], id: \.self) { Badge(text: $0) }
-                }
-                Text(nn.now?.title ?? item.title)
-                    .font(Theme.title(19)).foregroundStyle(.white).lineLimit(1)
-                if let now = nn.now {
-                    HStack(spacing: Theme.s(10)) {
-                        Text(Format.hour(now.start)).font(Theme.mono(12)).foregroundStyle(.white.opacity(0.8))
-                        ProgressLine(value: now.progress(), color: Theme.onAir, height: 3)
-                        Text(Format.hour(now.stop)).font(Theme.mono(12)).foregroundStyle(.white.opacity(0.8))
-                    }
-                    .frame(maxWidth: Theme.s(520))
-                }
-                if let next = nn.next {
-                    Text(T("Ensuite  ", "Next  ") + "\(Format.hour(next.start))  \(next.title)")
-                        .font(Theme.body(13)).foregroundStyle(.white.opacity(0.7)).lineLimit(1)
-                }
-                #if os(tvOS)
-                Text(session.channels.count > 1
-                     ? T("⬆︎ ⬇︎ chaînes   ·   OK liste des chaînes   ·   ⏯ audio et sous-titres", "⬆︎ ⬇︎ channels   ·   OK channel list   ·   ⏯ audio and subtitles")
-                     : T("⏯ audio et sous-titres", "⏯ audio and subtitles"))
-                    .font(Theme.body(11)).foregroundStyle(.white.opacity(0.55)).padding(.top, Theme.s(4))
-                #endif
-            }
-            Spacer(minLength: 0)
-        }
-    }
-
-    private var vodBar: some View {
-        VodBar(clock: engine.clock, scrubbing: $scrubbing) { t in
-            session.seek(to: t)
-        }
-        .onChange(of: scrubbing) { _, on in if on { hideTask?.cancel() } else { scheduleHide() } }
-    }
+    // ───────────────────────────── Télécommande ─────────────────────────────
 
     #if os(tvOS)
     /// Apple TV : la télécommande pilote le lecteur (aucun bouton à viser).
-    private var remoteCatcher: some View {
+    private var catcher: some View {
         Button(action: onSelect) {
             Color.clear.frame(maxWidth: .infinity, maxHeight: .infinity)
         }
         .buttonStyle(InvisibleButtonStyle())
         .focused($catcherFocused)
         .onMoveCommand(perform: onMove)
-        // Erreur : la télécommande doit pouvoir atteindre « Réessayer » et « Fermer »
-        .disabled(panel != nil || session.upNext != nil || showsError)
+        .accessibilityLabel(item.title)
+        .accessibilityHint(item.isLive ? T("OK ouvre la liste des chaînes", "OK opens the channel list") : T("OK met en pause ou relance", "OK pauses or resumes"))
+        // Erreur, panneau : la télécommande doit pouvoir atteindre leurs boutons
+        .disabled(isBusy)
         .ignoresSafeArea()
     }
 
+    private var isBusy: Bool { panel != nil || session.upNext != nil || showsError }
+
     private func onSelect() {
         if item.isLive {
-            if session.channels.count > 1 { openPanel(.channels) } else { showControls() }
+            openPanel(.channels)
         } else {
             session.togglePause()
             showControls()
@@ -356,16 +285,48 @@ struct PlayerView: View {
 
     private func onMove(_ direction: MoveCommandDirection) {
         switch direction {
-        case .left:
-            if item.isLive { showControls() } else { jump(-10) }
-        case .right:
-            if item.isLive { showControls() } else { jump(10) }
-        case .up:
-            if item.isLive { zap(by: -1) } else { showControls() }
-        case .down:
-            if item.isLive { zap(by: 1) } else { openPanel(.options) }
-        @unknown default:
-            break
+        case .left where !item.isLive: seekStep(forward: false)
+        case .right where !item.isLive: seekStep(forward: true)
+        case .up where item.isLive: zap(by: -1)
+        case .down where item.isLive: zap(by: 1)
+        case .down: openPanel(.options)
+        default: showControls()
+        }
+    }
+
+    private func seekStep(forward: Bool) {
+        session.step(forward: forward)
+        showControls()
+    }
+
+    /// Clic à gauche ou à droite de l'anneau (un glissement n'en est pas un) : chaîne précédente, programme de la chaîne.
+    private func onClick(_ right: Bool) {
+        guard item.isLive, !isBusy else { return }
+        if right { openPanel(.day) } else if let previous = session.previousChannel { session.zap(to: previous); showControls() }
+    }
+
+    /// Clic maintenu : avance ou retour rapide, jusqu'à ce qu'on relâche.
+    private func onHold(_ right: Bool, _ down: Bool) {
+        holding?.cancel()
+        guard down, !item.isLive, !isBusy else { return }
+        holding = Task {
+            while !Task.isCancelled {
+                seekStep(forward: right)
+                try? await Task.sleep(nanoseconds: 250_000_000)
+            }
+        }
+    }
+
+    private func onPlayPause() {
+        if app.watchReminder() { return }
+        // Direct : la pause n'a pas d'intérêt, ⏯ ouvre l'audio et les sous-titres
+        if !item.isLive {
+            session.togglePause()
+            showControls()
+        } else if panel == .options {
+            closePanel()
+        } else if !isBusy {
+            openPanel(.options)
         }
     }
 
@@ -387,21 +348,16 @@ struct PlayerView: View {
         #if os(tvOS)
         catcherFocused = true
         #endif
-    }
-
-    private func jump(_ seconds: Double) {
-        guard session.isSeekable else { return }
-        session.jump(by: seconds)
-        flash(seconds > 0 ? "+\(Int(seconds)) s" : "−\(Int(-seconds)) s")
-        showControls()
-    }
-
-    private func flash(_ text: String) {
-        seekFlash = text
-        Task {
-            try? await Task.sleep(nanoseconds: 700_000_000)
-            if seekFlash == text { seekFlash = nil }
+        #if DEBUG
+        // Essais sur simulateur : « -FluxTVPanel options » ouvre un panneau
+        switch UserDefaults.standard.string(forKey: "FluxTVPanel") {
+        case "channels": openPanel(.channels)
+        case "day": openPanel(.day)
+        case "options": openPanel(.options)
+        case "info": showsInfo = true
+        default: break
         }
+        #endif
     }
 
     private func zap(by delta: Int) {
@@ -409,9 +365,9 @@ struct PlayerView: View {
         showControls()
     }
 
-    private func pick(_ channel: LiveChannel) {
+    private func pick(_ channel: LiveChannel, _ list: [LiveChannel]) {
         closePanel()
-        session.zap(to: channel)
+        if channel.id != session.channel?.id || !item.isLive { session.zap(to: channel, in: list) }
     }
 
     private func playNext() {
@@ -419,7 +375,7 @@ struct PlayerView: View {
         showControls()
     }
 
-    private func openPanel(_ p: Panel) {
+    private func openPanel(_ p: PlayerPanel) {
         hideTask?.cancel()
         panel = p
     }
@@ -428,7 +384,7 @@ struct PlayerView: View {
         panel = nil
         showControls()
         #if os(tvOS)
-        catcherFocused = true
+        focusPlayer()
         #endif
     }
 
@@ -447,6 +403,8 @@ struct PlayerView: View {
         // Captures pour l'App Store : « -FluxTVKeepControls YES » laisse les commandes à l'écran
         if UserDefaults.standard.bool(forKey: "FluxTVKeepControls") { return }
         #endif
+        // VoiceOver lit les commandes une à une : elles restent
+        if UIAccessibility.isVoiceOverRunning { return }
         hideTask = Task {
             try? await Task.sleep(nanoseconds: 4_500_000_000)
             if Task.isCancelled { return }
@@ -455,66 +413,68 @@ struct PlayerView: View {
     }
 }
 
-// ───────────────────────────── Éléments du lecteur ─────────────────────────────
-
+#if os(tvOS)
 /// Bouton sans aucun effet visuel (zone de capture de la télécommande).
 struct InvisibleButtonStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View { configuration.label.contentShape(Rectangle()) }
 }
 
-/// Barre d'avancement d'un film : à part, car elle se redessine plusieurs fois par seconde.
-private struct VodBar: View {
-    @ObservedObject var clock: PlaybackClock
-    @Binding var scrubbing: Bool
-    let onSeek: (Double) -> Void
-    @State private var target: Double = 0
+/// Appuis de la télécommande que SwiftUI ne distingue pas d'un glissement : clic à gauche ou à droite, et clic maintenu.
+private struct RemotePresses: UIViewRepresentable {
+    /// Vrai : à droite.
+    let onClick: (Bool) -> Void
+    /// À droite, puis : appuyé (vrai) ou relâché.
+    let onHold: (Bool, Bool) -> Void
 
-    var body: some View {
-        let shown = scrubbing ? target : clock.time
-        VStack(spacing: Theme.s(8)) {
-            #if os(iOS)
-            if clock.duration > 0 {
-                Slider(value: Binding(get: { scrubbing ? target : clock.time }, set: { target = $0 }),
-                       in: 0...max(1, clock.duration),
-                       onEditingChanged: { editing in
-                           if editing {
-                               target = clock.time
-                               scrubbing = true
-                           } else {
-                               onSeek(target)
-                               scrubbing = false
-                           }
-                       })
-                    .tint(Theme.accentBright)
-            }
-            #else
-            ProgressLine(value: clock.duration > 0 ? clock.time / clock.duration : 0, color: Theme.accentBright, height: 6)
-            #endif
-            HStack {
-                Text(Format.clock(shown)).font(Theme.mono(13)).foregroundStyle(.white.opacity(0.9))
-                Spacer()
-                #if os(tvOS)
-                Text(T("◀︎ ▶︎ ±10 s   ·   OK pause   ·   ⬇︎ audio et sous-titres", "◀︎ ▶︎ ±10 s   ·   OK pause   ·   ⬇︎ audio and subtitles")).font(Theme.body(11)).foregroundStyle(.white.opacity(0.55))
-                Spacer()
-                #endif
-                Text(clock.duration > 0 ? "−" + Format.clock(max(0, clock.duration - shown)) : "")
-                    .font(Theme.mono(13)).foregroundStyle(.white.opacity(0.9))
+    func makeUIView(context: Context) -> Probe { Probe() }
+
+    func updateUIView(_ probe: Probe, context: Context) {
+        probe.onClick = onClick
+        probe.onHold = onHold
+    }
+
+    /// Les appuis arrivent à l'élément qui a le focus, puis remontent jusqu'à la fenêtre : c'est elle qu'on écoute.
+    final class Probe: UIView, UIGestureRecognizerDelegate {
+        var onClick: ((Bool) -> Void)?
+        var onHold: ((Bool, Bool) -> Void)?
+        private var installed: [UIGestureRecognizer] = []
+
+        override func willMove(toWindow new: UIWindow?) {
+            super.willMove(toWindow: new)
+            for g in installed { g.view?.removeGestureRecognizer(g) }
+            installed = []
+            guard let new else { return }
+            for press in [UIPress.PressType.leftArrow, .rightArrow] {
+                let tap = UITapGestureRecognizer(target: self, action: #selector(tapped))
+                let hold = UILongPressGestureRecognizer(target: self, action: #selector(held))
+                hold.minimumPressDuration = 0.45
+                for g in [tap, hold] {
+                    g.allowedPressTypes = [NSNumber(value: press.rawValue)]
+                    g.cancelsTouchesInView = false
+                    g.delegate = self
+                    g.name = press == .rightArrow ? "right" : "left"
+                    new.addGestureRecognizer(g)
+                    installed.append(g)
+                }
             }
         }
-    }
-}
 
-/// Heure courante.
-struct ClockLabel: View {
-    var body: some View {
-        TimelineView(.periodic(from: .now, by: 20)) { context in
-            Text(Format.hour(context.date))
-                .font(Theme.display(20))
-                .foregroundStyle(.white)
-                .monospacedDigit()
+        @objc private func tapped(_ g: UIGestureRecognizer) { onClick?(g.name == "right") }
+
+        @objc private func held(_ g: UIGestureRecognizer) {
+            switch g.state {
+            case .began: onHold?(g.name == "right", true)
+            case .ended, .cancelled, .failed: onHold?(g.name == "right", false)
+            default: break
+            }
         }
+
+        func gestureRecognizer(_ g: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith other: UIGestureRecognizer) -> Bool { true }
     }
 }
+#endif
+
+// ───────────────────────────── Messages du lecteur ─────────────────────────────
 
 private struct ErrorCard: View {
     let message: String
@@ -572,140 +532,3 @@ private struct UpNextCard: View {
         .padding(.bottom, Theme.s(20))
     }
 }
-
-/// Liste des chaînes pendant la lecture (zapping).
-private struct ChannelPanel: View {
-    @EnvironmentObject private var guide: GuideStore
-    let channels: [LiveChannel]
-    let currentId: String
-    let onPick: (LiveChannel) -> Void
-    let onClose: () -> Void
-    @FocusState private var focused: String?
-
-    var body: some View {
-        HStack(spacing: 0) {
-            VStack(alignment: .leading, spacing: Theme.s(10)) {
-                HStack {
-                    Text(T("Chaînes", "Channels")).font(Theme.title(20)).foregroundStyle(.white)
-                    Spacer()
-                    #if os(iOS)
-                    RoundIconButton(systemImage: "xmark", label: T("Fermer la liste", "Close the list"), action: onClose)
-                    #endif
-                }
-                ScrollViewReader { proxy in
-                    ScrollView {
-                        LazyVStack(spacing: Theme.s(6)) {
-                            ForEach(channels) { ch in
-                                Button { onPick(ch) } label: { row(ch) }
-                                    .buttonStyle(FluxButtonStyle(focusScale: 1.03, cornerRadius: 14))
-                                    .focused($focused, equals: ch.id)
-                                    .id(ch.id)
-                                    .onAppear { guide.request(for: ch) }
-                            }
-                        }
-                        .padding(.vertical, Theme.s(8))
-                        .padding(.horizontal, Theme.s(6))
-                    }
-                    .onAppear {
-                        proxy.scrollTo(currentId, anchor: .center)
-                        focused = currentId
-                    }
-                }
-            }
-            .padding(Theme.s(18))
-            .frame(width: Theme.s(380))
-            .frame(maxHeight: .infinity)
-            .background(Theme.abyss.opacity(0.94))
-            .overlay(alignment: .trailing) { Rectangle().fill(Theme.stroke).frame(width: 1) }
-            Spacer(minLength: 0)
-        }
-        .ignoresSafeArea(edges: .vertical)
-        #if os(iOS)
-        .background(Color.black.opacity(0.001).onTapGesture { onClose() })
-        #endif
-    }
-
-    private func row(_ ch: LiveChannel) -> some View {
-        let now = guide.nowNext(ch).now
-        let playing = ch.id == currentId
-        return HStack(spacing: Theme.s(12)) {
-            Text(ch.num > 0 ? String(ch.num) : "").font(Theme.mono(12)).foregroundStyle(Theme.textFaint).frame(width: Theme.s(34), alignment: .trailing)
-            RemoteImage(url: ch.logo, contentMode: .fit, maxSize: 60, placeholderTitle: ch.name, placeholderIcon: "tv")
-                .padding(Theme.s(4))
-                .frame(width: Theme.s(56), height: Theme.s(38))
-                .background(RoundedRectangle(cornerRadius: Theme.s(8)).fill(Color.white.opacity(0.08)))
-                .clipShape(RoundedRectangle(cornerRadius: Theme.s(8)))
-            VStack(alignment: .leading, spacing: Theme.s(2)) {
-                Text(ch.name).font(Theme.label(14)).foregroundStyle(playing ? Theme.accentBright : Theme.text).lineLimit(1)
-                if let now {
-                    Text(now.title).font(Theme.body(12)).foregroundStyle(Theme.textDim).lineLimit(1)
-                }
-            }
-            Spacer(minLength: 0)
-            if playing { Badge(text: T("En cours", "Now playing"), style: .live) }
-        }
-        .padding(.horizontal, Theme.s(10))
-        .padding(.vertical, Theme.s(8))
-        .background(RoundedRectangle(cornerRadius: Theme.s(14), style: .continuous).fill(playing ? Theme.accent.opacity(0.22) : Color.white.opacity(0.05)))
-        .contentShape(Rectangle())
-    }
-}
-
-#if os(tvOS)
-/// Apple TV : audio, sous-titres et format d'image.
-private struct OptionsPanel: View {
-    @ObservedObject var engine: VideoEngine
-    let onClose: () -> Void
-
-    var body: some View {
-        HStack(spacing: 0) {
-            Spacer(minLength: 0)
-            ScrollView {
-                VStack(alignment: .leading, spacing: Theme.s(14)) {
-                    Text(T("Options", "Options")).font(Theme.title(22)).foregroundStyle(.white)
-                    if !engine.audioTracks.isEmpty {
-                        section("Audio")
-                        ForEach(engine.audioTracks) { t in
-                            option(t.name, selected: t.id == engine.currentAudio) { engine.selectAudio(t.id) }
-                        }
-                    }
-                    if !engine.subtitleTracks.isEmpty {
-                        section(T("Sous-titres", "Subtitles"))
-                        ForEach(engine.subtitleTracks) { t in
-                            option(t.name, selected: t.id == engine.currentSubtitle) { engine.selectSubtitle(t.id) }
-                        }
-                    }
-                    section(T("Image", "Picture"))
-                    ForEach(AspectMode.allCases, id: \.self) { m in
-                        option(m.label, selected: m == engine.aspect) { engine.setAspect(m) }
-                    }
-                }
-                .padding(Theme.s(24))
-            }
-            .frame(width: Theme.s(420))
-            .frame(maxHeight: .infinity)
-            .background(Theme.abyss.opacity(0.95))
-        }
-        .ignoresSafeArea()
-        .onExitCommand { onClose() }
-    }
-
-    private func section(_ t: String) -> some View {
-        Eyebrow(text: t).padding(.top, Theme.s(8))
-    }
-
-    private func option(_ title: String, selected: Bool, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            HStack {
-                Image(systemName: selected ? "checkmark.circle.fill" : "circle")
-                    .foregroundStyle(selected ? Theme.accentBright : Theme.textFaint)
-                Text(title).font(Theme.label(15)).foregroundStyle(.white)
-                Spacer()
-            }
-            .padding(.horizontal, Theme.s(14)).padding(.vertical, Theme.s(10))
-            .background(RoundedRectangle(cornerRadius: Theme.s(12)).fill(selected ? Theme.accent.opacity(0.25) : Color.white.opacity(0.05)))
-        }
-        .buttonStyle(FluxButtonStyle(focusScale: 1.03, cornerRadius: 12))
-    }
-}
-#endif

@@ -19,7 +19,7 @@ struct HomeView: View {
                 header
                 accountBanner
                 hero(resume.first, favorites.first ?? recent.first)
-                resumeRow(resume)
+                resumeRow(Array(resume.dropFirst()))
                 channelsRow(title: T("Mes chaînes", "My channels"), channels: favorites)
                 channelsRow(title: T("Dernières chaînes", "Recent channels"), channels: recentOnly(recent, favorites))
                 if favorites.isEmpty && recent.isEmpty {

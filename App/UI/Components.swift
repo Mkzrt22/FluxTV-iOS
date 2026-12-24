@@ -11,13 +11,14 @@ struct PosterCard: View {
     var badges: [String] = []
     var progress: Double?
     var watched = false
-    var width: CGFloat = 116
+    /// Nil : toute la largeur de sa colonne (grilles).
+    var width: CGFloat? = 116
 
     var body: some View {
         VStack(alignment: .leading, spacing: Theme.s(6)) {
             ZStack(alignment: .bottomLeading) {
-                RemoteImage(url: image, contentMode: .fill, maxSize: width * 1.5, placeholderTitle: title)
-                    .frame(width: Theme.s(width), height: Theme.s(width * 1.5))
+                Color.clear.aspectRatio(2 / 3, contentMode: .fit)
+                    .overlay { RemoteImage(url: image, contentMode: .fill, maxSize: (width ?? 130) * 1.5, placeholderTitle: title) }
                     .clipped()
                 if let progress {
                     ProgressLine(value: progress, color: Theme.accent, height: 4)
@@ -45,7 +46,7 @@ struct PosterCard: View {
             .font(Theme.body(11))
             .lineLimit(1)
         }
-        .frame(width: Theme.s(width), alignment: .leading)
+        .frame(width: width.map(Theme.s), alignment: .leading)
         .contentShape(Rectangle())
     }
 }
@@ -223,20 +224,45 @@ struct CategoryChips: View {
     }
 }
 
-/// Taille des affiches dans les grilles : trois par ligne sur iPhone (largeur compacte).
-enum PosterLayout {
-    static func minWidth(_ sizeClass: UserInterfaceSizeClass?) -> CGFloat { sizeClass == .compact ? 96 : 112 }
-    static func cardWidth(_ sizeClass: UserInterfaceSizeClass?) -> CGFloat { sizeClass == .compact ? 98 : 116 }
+/// Choix dans un menu (catégorie, jour…) : le choix en cours est écrit sur le bouton.
+struct ChoiceMenu<Value: Hashable>: View {
+    /// Ce qu'on choisit, pour VoiceOver.
+    let label: String
+    var icon: String?
+    let values: [(Value, String)]
+    @Binding var selection: Value
+
+    var body: some View {
+        let title = values.first { $0.0 == selection }?.1 ?? label
+        Menu {
+            Picker(label, selection: $selection) {
+                ForEach(values, id: \.0) { Text($0.1).tag($0.0) }
+            }
+        } label: {
+            HStack(spacing: Theme.s(8)) {
+                if let icon { Image(systemName: icon).font(.system(size: Theme.s(13), weight: .semibold)).foregroundStyle(Theme.accentBright) }
+                Text(title).font(Theme.label(14)).foregroundStyle(Theme.text).lineLimit(1)
+                Image(systemName: "chevron.down").font(.system(size: Theme.s(11), weight: .bold)).foregroundStyle(Theme.textDim)
+            }
+            .padding(.horizontal, Theme.s(14)).frame(height: Theme.s(40))
+            .background(Capsule().fill(Theme.glassStrong))
+            .contentShape(Capsule())
+        }
+        .menuStyle(.button)
+        .buttonStyle(FluxButtonStyle(focusScale: 1.06, cornerRadius: 40))
+        .accessibilityLabel(label)
+        .accessibilityValue(title)
+    }
 }
 
-/// Grille d'affiches adaptée à la largeur de l'écran.
+/// Grille d'affiches qui remplit la largeur de l'écran : trois par ligne sur iPhone.
 struct PosterGrid<Item: Identifiable, Card: View>: View {
+    @Environment(\.horizontalSizeClass) private var sizeClass
     let items: [Item]
-    var minWidth: CGFloat = 112
     @ViewBuilder let card: (Item) -> Card
 
     var body: some View {
-        LazyVGrid(columns: [GridItem(.adaptive(minimum: Theme.s(minWidth), maximum: Theme.s(minWidth * 1.35)), spacing: Theme.s(14), alignment: .top)],
+        LazyVGrid(columns: [GridItem(.adaptive(minimum: Theme.s(sizeClass == .compact ? 96 : 112)), spacing: Theme.s(14), alignment: .top)],
                   alignment: .leading, spacing: Theme.s(18)) {
             ForEach(items) { card($0) }
         }

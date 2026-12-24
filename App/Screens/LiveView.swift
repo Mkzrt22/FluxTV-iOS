@@ -5,33 +5,30 @@ struct LiveView: View {
     @EnvironmentObject private var app: AppModel
     @Environment(\.horizontalSizeClass) private var sizeClass
     @State private var selection: String? = LiveView.favoritesId
+    @State private var showsGuide = false
+    @State private var schedule: LiveChannel?
 
     static let favoritesId = "__fav"
     static let recentId = "__recent"
     static let allId = "__all"
 
-    private var chips: [CategoryChips.Chip] {
+    /// Favoris, récentes, toutes, puis les catégories de la source.
+    static func chips(_ app: AppModel) -> [CategoryChips.Chip] {
         var out: [CategoryChips.Chip] = []
-        if !app.favoriteChannels.isEmpty { out.append(CategoryChips.Chip(id: Self.favoritesId, title: T("Favoris", "Favorites"), icon: "star.fill")) }
-        if !app.recentChannels.isEmpty { out.append(CategoryChips.Chip(id: Self.recentId, title: T("Récentes", "Recent"), icon: "clock.arrow.circlepath")) }
-        out.append(CategoryChips.Chip(id: Self.allId, title: T("Toutes", "All"), icon: "square.grid.2x2"))
-        if let live = app.live {
-            out += live.categories.map { CategoryChips.Chip(id: $0.id, title: $0.name) }
-        }
-        return out
+        if !app.favoriteChannels.isEmpty { out.append(CategoryChips.Chip(id: favoritesId, title: T("Favoris", "Favorites"), icon: "star.fill")) }
+        if !app.recentChannels.isEmpty { out.append(CategoryChips.Chip(id: recentId, title: T("Récentes", "Recent"), icon: "clock.arrow.circlepath")) }
+        out.append(CategoryChips.Chip(id: allId, title: T("Toutes", "All"), icon: "square.grid.2x2"))
+        return out + (app.live?.categories ?? []).map { CategoryChips.Chip(id: $0.id, title: $0.name) }
     }
 
-    private var channels: [LiveChannel] {
+    /// Chaînes d'un de ces choix.
+    static func channels(_ app: AppModel, _ selection: String?) -> [LiveChannel] {
         switch selection {
-        case Self.favoritesId: return app.favoriteChannels
-        case Self.recentId: return app.recentChannels
-        case Self.allId, nil: return app.channels()
+        case favoritesId: return app.favoriteChannels
+        case recentId: return app.recentChannels
+        case allId, nil: return app.channels()
         case let id?: return app.channels(in: id)
         }
-    }
-
-    private var title: String {
-        chips.first { $0.id == selection }?.title ?? T("Chaînes", "Channels")
     }
 
     private var useSidebar: Bool {
@@ -43,6 +40,7 @@ struct LiveView: View {
     }
 
     var body: some View {
+        let chips = Self.chips(app)
         Group {
             if app.live == nil && app.liveLoading {
                 LoadingView(text: T("Chargement des chaînes…", "Loading channels…"))
@@ -54,57 +52,57 @@ struct LiveView: View {
                              message: T("Ta source ne contient pas de chaînes en direct.", "Your source has no live channels."))
             } else if useSidebar {
                 HStack(alignment: .top, spacing: Theme.s(18)) {
-                    sidebar
-                    channelList
+                    sidebar(chips)
+                    channelList(chips)
                 }
                 .padding(.leading, Theme.pagePadding)
             } else {
                 VStack(spacing: 0) {
                     CategoryChips(chips: chips, selection: $selection)
-                    channelList
+                    channelList(chips)
                 }
             }
         }
         .fluxScreen()
         .detailDestinations()
-        .navigationTitle(T("TV en direct", "Live TV"))
+        .navigationDestination(isPresented: $showsGuide) { GuideGridView(selection: selection) }
+        .navigationDestination(item: $schedule) { ScheduleView(channel: $0) }
+        .screenTitle(T("TV en direct", "Live TV"))
         #if os(iOS)
-        .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItem(placement: .topBarTrailing) {
+                Button { showsGuide = true } label: { Label(T("Guide TV", "TV guide"), systemImage: "calendar").labelStyle(.titleAndIcon).font(Theme.label(15)) }
+                    .disabled(app.live?.channels.isEmpty ?? true)
+            }
+        }
         #endif
         .onAppear(perform: fixSelection)
         .onChange(of: app.live?.channels.count ?? 0) { _, _ in fixSelection() }
+        #if DEBUG
+        .task {
+            // Essais sur simulateur : « -FluxTVGuide YES » ouvre le guide
+            guard UserDefaults.standard.bool(forKey: "FluxTVGuide") else { return }
+            try? await Task.sleep(nanoseconds: 1_500_000_000)
+            showsGuide = true
+        }
+        #endif
     }
 
     /// Pas de favoris : on ouvre directement « Toutes ».
     private func fixSelection() {
         guard app.live != nil else { return }
+        let chips = Self.chips(app)
         if !chips.contains(where: { $0.id == selection }) { selection = chips.first?.id }
-        if selection == Self.favoritesId && app.favoriteChannels.isEmpty { selection = Self.allId }
     }
 
-    private var sidebar: some View {
+    private func sidebar(_ chips: [CategoryChips.Chip]) -> some View {
         ScrollView {
             LazyVStack(alignment: .leading, spacing: Theme.s(4)) {
+                #if os(tvOS)
+                sidebarRow(CategoryChips.Chip(id: "", title: T("Guide TV", "TV guide"), icon: "calendar"), selected: false) { showsGuide = true }
+                #endif
                 ForEach(chips) { chip in
-                    let selected = chip.id == selection
-                    Button {
-                        selection = chip.id
-                    } label: {
-                        HStack(spacing: Theme.s(10)) {
-                            Image(systemName: chip.icon ?? "circle.fill")
-                                .font(.system(size: Theme.s(chip.icon == nil ? 6 : 13), weight: .bold))
-                                .frame(width: Theme.s(18))
-                                .foregroundStyle(chip.id == Self.favoritesId ? Theme.gold : (selected ? Theme.accentBright : Theme.textFaint))
-                            Text(chip.title).font(selected ? Theme.strong(14) : Theme.body(14)).lineLimit(1)
-                            Spacer(minLength: 0)
-                        }
-                        .foregroundStyle(selected ? Theme.text : Theme.textDim)
-                        .padding(.horizontal, Theme.s(12))
-                        .padding(.vertical, Theme.s(10))
-                        .background(RoundedRectangle(cornerRadius: Theme.s(12), style: .continuous)
-                            .fill(selected ? Color.white.opacity(0.1) : Color.clear))
-                    }
-                    .buttonStyle(FluxButtonStyle(focusScale: 1.03, cornerRadius: 12))
+                    sidebarRow(chip, selected: chip.id == selection) { selection = chip.id }
                 }
             }
             .padding(Theme.s(8))
@@ -117,35 +115,55 @@ struct LiveView: View {
         .tvFocusSection()
     }
 
-    private var channelList: some View {
-        let list = channels
+    private func sidebarRow(_ chip: CategoryChips.Chip, selected: Bool, _ action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            HStack(spacing: Theme.s(10)) {
+                Image(systemName: chip.icon ?? "circle.fill")
+                    .font(.system(size: Theme.s(chip.icon == nil ? 6 : 13), weight: .bold))
+                    .frame(width: Theme.s(18))
+                    .foregroundStyle(chip.id == Self.favoritesId ? Theme.gold : (selected ? Theme.accentBright : Theme.textFaint))
+                Text(chip.title).font(selected ? Theme.strong(14) : Theme.body(14)).lineLimit(1)
+                Spacer(minLength: 0)
+            }
+            .foregroundStyle(selected ? Theme.text : Theme.textDim)
+            .padding(.horizontal, Theme.s(12))
+            .padding(.vertical, Theme.s(10))
+            .background(RoundedRectangle(cornerRadius: Theme.s(12), style: .continuous)
+                .fill(selected ? Color.white.opacity(0.1) : Color.clear))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(FluxButtonStyle(focusScale: 1.03, cornerRadius: 12))
+        .accessibilityAddTraits(selected ? .isSelected : [])
+    }
+
+    private func channelList(_ chips: [CategoryChips.Chip]) -> some View {
+        let list = Self.channels(app, selection), favorites = selection == Self.favoritesId
         return ScrollView {
             LazyVStack(alignment: .leading, spacing: Theme.s(8)) {
                 HStack(alignment: .firstTextBaseline) {
-                    Text(title).font(Theme.title(20)).foregroundStyle(Theme.text)
+                    Text(chips.first { $0.id == selection }?.title ?? T("Chaînes", "Channels")).font(Theme.title(20)).foregroundStyle(Theme.text)
                     Spacer()
                     Text(Format.count(list.count, "chaîne", "chaînes", "channel", "channels", "canal", "canais"))
-                        .font(Theme.label(12)).foregroundStyle(Theme.textFaint)
+                        .font(Theme.label(13)).foregroundStyle(Theme.textFaint)
                 }
-                .padding(.bottom, Theme.s(4))
                 if list.isEmpty {
-                    Text(selection == Self.favoritesId
-                         ? T("Appui long sur une chaîne pour l’ajouter à tes favoris.", "Press and hold a channel to add it to your favorites.")
-                         : T("Aucune chaîne dans cette catégorie.", "No channels in this category."))
+                    Text(T("Aucune chaîne dans cette catégorie.", "No channels in this category."))
                         .font(Theme.body(14)).foregroundStyle(Theme.textDim)
                         .padding(.vertical, Theme.s(30))
+                } else {
+                    Text(favorites ? T("Appui long sur une chaîne\u{A0}: programme, ordre des favoris.", "Press and hold a channel: schedule, order of favorites.")
+                         : T("Appui long sur une chaîne\u{A0}: favori, programme.", "Press and hold a channel: favorite, schedule."))
+                        .font(Theme.body(13)).foregroundStyle(Theme.textFaint)
+                        .padding(.bottom, Theme.s(4))
                 }
                 ForEach(list) { ch in
-                    Button { app.play(channel: ch, in: list) } label: {
-                        ChannelRow(channel: ch)
-                    }
-                    .buttonStyle(FluxButtonStyle(focusScale: 1.02, cornerRadius: 14))
-                    .contextMenu {
-                        let fav = app.library.isFavorite(ch.id)
-                        Button { app.toggleFavorite(ch.ref(group: app.categoryName(ch.categoryId))) } label: {
-                            Label(fav ? T("Retirer des favoris", "Remove from favorites") : T("Ajouter aux favoris", "Add to favorites"),
-                                  systemImage: fav ? "star.slash" : "star")
-                        }
+                    HStack(spacing: 4) {
+                        Button { app.play(channel: ch, in: list) } label: { ChannelRow(channel: ch) }
+                            .buttonStyle(FluxButtonStyle(focusScale: 1.02, cornerRadius: 14))
+                            .channelMenu(ch, order: favorites) { schedule = ch }
+                        #if os(iOS)
+                        FavoriteStar(channel: ch)
+                        #endif
                     }
                 }
             }
@@ -155,5 +173,80 @@ struct LiveView: View {
         }
         .id(selection)
         .tvFocusSection()
+    }
+}
+
+/// Programme d'une chaîne, en page entière.
+struct ScheduleView: View {
+    @EnvironmentObject private var app: AppModel
+    let channel: LiveChannel
+
+    var body: some View {
+        DayGuide(channel: channel, onWatch: { app.watch(channel) }, onReplay: { app.replay($0, of: channel) })
+            .padding(.horizontal, max(Theme.pagePadding - Theme.s(6), 0))
+            .frame(maxWidth: Theme.s(760))
+            .frame(maxWidth: .infinity)
+            .fluxScreen()
+            .screenTitle(channel.name)
+            .tvFullPage()
+    }
+}
+
+#if os(iOS)
+/// Étoile au bout d'une ligne de chaîne.
+struct FavoriteStar: View {
+    @EnvironmentObject private var app: AppModel
+    let channel: LiveChannel
+
+    var body: some View {
+        let on = app.library.isFavorite(channel.id)
+        Button { app.toggleFavorite(channel.ref(group: app.categoryName(channel.categoryId))) } label: {
+            Image(systemName: on ? "star.fill" : "star")
+                .font(.system(size: 17, weight: .semibold))
+                .foregroundStyle(on ? Theme.gold : Theme.textFaint)
+                .frame(width: 44, height: 44)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(on ? T("Retirer des favoris", "Remove from favorites") : T("Ajouter aux favoris", "Add to favorites"))
+    }
+}
+#endif
+
+// ───────────────────────────── Appui long sur une chaîne ─────────────────────────────
+
+extension View {
+    /// Favori, programme (`onSchedule`), et place parmi les favoris (`order`).
+    func channelMenu(_ channel: LiveChannel, order: Bool = false, onSchedule: (() -> Void)? = nil) -> some View {
+        modifier(ChannelMenu(channel: channel, order: order, onSchedule: onSchedule))
+    }
+}
+
+private struct ChannelMenu: ViewModifier {
+    @EnvironmentObject private var app: AppModel
+    let channel: LiveChannel
+    let order: Bool
+    let onSchedule: (() -> Void)?
+
+    func body(content: Content) -> some View {
+        content.contextMenu {
+            let on = app.library.isFavorite(channel.id)
+            Button { app.toggleFavorite(channel.ref(group: app.categoryName(channel.categoryId))) } label: {
+                Label(on ? T("Retirer des favoris", "Remove from favorites") : T("Ajouter aux favoris", "Add to favorites"), systemImage: on ? "star.slash" : "star")
+            }
+            if let onSchedule {
+                Button(action: onSchedule) { Label(T("Programme du jour", "Today’s schedule"), systemImage: "calendar") }
+            }
+            if order && on {
+                Button { move(-1) } label: { Label(T("Monter dans les favoris", "Move up in favorites"), systemImage: "arrow.up") }
+                Button { move(1) } label: { Label(T("Descendre dans les favoris", "Move down in favorites"), systemImage: "arrow.down") }
+                Button { move(-LibraryData.favoritesMax) } label: { Label(T("Mettre en premier", "Move to the top"), systemImage: "arrow.up.to.line") }
+            }
+        }
+    }
+
+    /// Parmi les chaînes affichées (celles qui sont masquées ou absentes ne comptent pas).
+    private func move(_ delta: Int) {
+        app.library.moveFavorite(channel.id, by: delta) { ref in ref.kind == .live && app.channel(withId: ref.id) != nil }
     }
 }

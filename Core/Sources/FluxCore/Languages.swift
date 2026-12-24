@@ -165,7 +165,32 @@ struct TrackInfo: Identifiable, Hashable, Sendable {
     /// Langue donnée par le fichier (« fre »), si elle est connue.
     var language: String?
     /// Titre donné par le fichier (« VFF », « Commentaires »).
-    var title: String = ""
+    var title: String
+
+    init(id: Int32, language: String? = nil, title: String = "") {
+        self.id = id
+        self.language = language
+        self.title = title
+    }
+
+    /// Nom donné par VLC : « VFF - [French] », « Track 2 - [English] », « Commentaires », « Track 3 ».
+    init(id: Int32, vlcName raw: String) {
+        var title = raw.trimmingCharacters(in: .whitespaces), language: String?
+        if title.hasSuffix("]"), let open = title.range(of: " - [", options: .backwards) {
+            let name = String(title[open.upperBound...].dropLast())
+            language = TrackInfo.vlcNames[name] ?? name
+            title = String(title[..<open.lowerBound]).trimmingCharacters(in: .whitespaces)
+        }
+        // « Track 2 » n'apprend rien : le numéro est refait à l'affichage
+        let words = title.split(separator: " ")
+        if words.count == 2, words[0] == "Track", words[1].allSatisfy(\.isASCIIDigit) { title = "" }
+        self.init(id: id, language: language, title: title)
+    }
+
+    /// Noms de langues que VLC écrit à sa façon.
+    private static let vlcNames = ["Greek, Modern": "el", "Gallegan": "gl", "Letzeburgesch": "lb", "Moldavian": "ro", "Norwegian Bokmaal": "no",
+                                   "Norwegian Nynorsk": "no", "Panjabi": "pa", "Pushto": "ps", "Sinhalese": "si", "Original audio": "qaa",
+                                   "Occitan; Provençal": "oc"]
 
     /// Langue comparable, d'après le code, sinon d'après le titre.
     var languageKey: String? { Languages.key(language) ?? Languages.key(title) }

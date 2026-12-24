@@ -35,13 +35,14 @@ struct SeriesDetailView: View {
                         episodeList
                     }
                 }
-                .padding(.horizontal, Theme.pagePadding)
+                .padding(.horizontal, Theme.bleedPadding)
                 .padding(.top, Theme.s(18))
                 .padding(.bottom, Theme.s(40))
             }
         }
-        .ignoresSafeArea(edges: .top)
+        .ignoresSafeArea(edges: Theme.bleedEdges)
         .fluxScreen()
+        .tvFullPage()
         #if os(iOS)
         .navigationBarTitleDisplayMode(.inline)
         #endif
@@ -75,7 +76,7 @@ struct SeriesDetailView: View {
                     }
                 }
             }
-            .padding(.horizontal, Theme.pagePadding)
+            .padding(.horizontal, Theme.bleedPadding)
             .padding(.bottom, Theme.s(4))
         }
     }

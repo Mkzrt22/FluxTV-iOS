@@ -43,7 +43,10 @@ final class RechercheTests: XCTestCase {
         let start = Date()
         XCTAssertEqual(index.top(3, SearchQuery("numero 59999")), [names[59_999]])
         XCTAssertEqual(index.top(60, SearchQuery("orleans")).count, 60)
-        XCTAssertLessThan(Date().timeIntervalSince(start), 5, "recherche trop lente")
+        #if !DEBUG
+        // Mesuré dans la version optimisée seulement : c'est celle de l'app
+        XCTAssertLessThan(Date().timeIntervalSince(start), 1, "recherche trop lente")
+        #endif
     }
 
     func testDernieresRecherches() {

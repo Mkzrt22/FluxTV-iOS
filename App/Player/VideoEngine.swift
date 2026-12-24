@@ -8,12 +8,6 @@ import TVVLCKit
 import MobileVLCKit
 #endif
 
-/// Piste audio ou de sous-titres.
-struct MediaTrack: Identifiable, Hashable {
-    let id: Int32
-    let name: String
-}
-
 /// Format d'image.
 enum AspectMode: String, CaseIterable {
     case fit, fill, stretch
@@ -27,11 +21,15 @@ enum AspectMode: String, CaseIterable {
     }
 }
 
-/// Position et durée, en secondes (durée 0 = direct). À part : elles changent plusieurs fois par seconde, et seule la barre
-/// d'avancement est à redessiner.
-final class PlaybackClock: ObservableObject {
-    @Published var time: Double = 0
-    @Published var duration: Double = 0
+/// Apparence des sous-titres.
+struct SubtitleStyle: Equatable {
+    var size = SubtitleSize.normal
+    /// Fond sombre derrière le texte.
+    var background = false
+
+    var options: [String] {
+        (size == .normal ? [] : ["--freetype-rel-fontsize=\(size.divider)"]) + (background ? ["--freetype-background-opacity=170"] : [])
+    }
 }
 
 /**
@@ -40,19 +38,21 @@ final class PlaybackClock: ObservableObject {
  refuse la moitié des formats. Il ne décide de rien : ce qu'il annonce part à la séance de lecture (`PlayerSession`).
  */
 final class VideoEngine: NSObject, ObservableObject, VLCMediaPlayerDelegate {
-    @Published private(set) var audioTracks: [MediaTrack] = []
-    @Published private(set) var subtitleTracks: [MediaTrack] = []
+    /// Pistes, dont « aucune » (-1) quand VLC la propose.
+    @Published private(set) var audioTracks: [TrackInfo] = []
+    @Published private(set) var subtitleTracks: [TrackInfo] = []
     @Published private(set) var currentAudio: Int32 = -1
     @Published private(set) var currentSubtitle: Int32 = -1
     @Published private(set) var aspect: AspectMode = .fit
-
-    let clock = PlaybackClock()
 
     /// Lecture, pause, fin, erreur (sur le fil principal).
     var onSignal: ((PlaybackSupervisor.Signal) -> Void)?
     /// Position et durée, tant que l'image avance (sur le fil principal).
     var onTime: ((Double, Double) -> Void)?
+    /// Pistes découvertes, ou choisies par VLC.
+    var onTracks: (() -> Void)?
 
+    /// Vue à placer dans l'écran ; l'image est dessinée dans `surface`.
     let view: UIView = {
         let v = UIView()
         v.backgroundColor = .black
@@ -60,13 +60,14 @@ final class VideoEngine: NSObject, ObservableObject, VLCMediaPlayerDelegate {
         return v
     }()
 
-    private let player = VLCMediaPlayer()
+    private var surface = VideoEngine.makeSurface()
+    private var player = VLCMediaPlayer()
+    private var style = SubtitleStyle()
     private var lastTimeUpdate = Date.distantPast
 
     override init() {
         super.init()
-        player.delegate = self
-        player.drawable = view
+        connect()
     }
 
     deinit {
@@ -80,10 +81,41 @@ final class VideoEngine: NSObject, ObservableObject, VLCMediaPlayerDelegate {
         try? s.setActive(true)
     }
 
+    private static func makeSurface() -> UIView {
+        let v = UIView()
+        v.backgroundColor = .black
+        v.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        return v
+    }
+
+    private func connect() {
+        surface.frame = view.bounds
+        view.addSubview(surface)
+        player.delegate = self
+        player.drawable = surface
+    }
+
+    /// VLC ne lit l'apparence des sous-titres qu'à la création du lecteur : nouvelle apparence, nouveau lecteur.
+    private func replacePlayer(_ new: SubtitleStyle) {
+        let old = player, oldSurface = surface
+        old.delegate = nil
+        old.stop()
+        style = new
+        player = new.options.isEmpty ? VLCMediaPlayer() : VLCMediaPlayer(options: new.options)
+        surface = VideoEngine.makeSurface()
+        connect()
+        // L'ancien se ferme derrière : il garde sa vue jusque-là
+        DispatchQueue.main.asyncAfter(deadline: .now() + 3) {
+            oldSurface.removeFromSuperview()
+            withExtendedLifetime(old) {}
+        }
+    }
+
     // ───────────────────────────── Ouverture ─────────────────────────────
 
     /// Ouvre un contenu. `caching` : mémoire tampon réseau (ms).
-    func open(_ item: PlayItem, caching: Int) {
+    func open(_ item: PlayItem, caching: Int, subtitles: SubtitleStyle) {
+        if subtitles != style { replacePlayer(subtitles) }
         let media = VLCMedia(url: item.url)
         if !item.url.isFileURL {
             let buffer = item.isLive ? caching : max(caching, 3000)
@@ -93,15 +125,12 @@ final class VideoEngine: NSObject, ObservableObject, VLCMediaPlayerDelegate {
             if let ua = item.userAgent, !ua.isEmpty { media.addOption(":http-user-agent=\(ua)") }
         }
         if let start = item.startAt, start > 5 { media.addOption(":start-time=\(Int(start))") }
-        onMain {
-            self.clock.time = item.startAt ?? 0
-            self.clock.duration = 0
-            if !self.audioTracks.isEmpty { self.audioTracks = [] }
-            if !self.subtitleTracks.isEmpty { self.subtitleTracks = [] }
-        }
+        if !audioTracks.isEmpty { audioTracks = [] }
+        if !subtitleTracks.isEmpty { subtitleTracks = [] }
         lastTimeUpdate = Date()          // une dernière position du flux précédent peut encore arriver : ignorée
         player.media = media
         player.play()
+        if rate != 1 { player.rate = Float(rate) }
         applyAspect()
     }
 
@@ -119,40 +148,43 @@ final class VideoEngine: NSObject, ObservableObject, VLCMediaPlayerDelegate {
         return true
     }
 
+    /// Vitesse de lecture ; elle vaut aussi pour les contenus ouverts ensuite.
+    var rate: Double = 1 { didSet { if rate != oldValue { player.rate = Float(rate) } } }
+
     /// Une image est affichée.
     var hasPicture: Bool { player.hasVideoOut }
 
-    var isSeekable: Bool { player.isSeekable && clock.duration > 0 }
+    /// Radio, ou chaîne qui n'envoie que du son.
+    var isSoundOnly: Bool { player.numberOfVideoTracks == 0 && player.numberOfAudioTracks > 0 }
 
-    func seek(to seconds: Double) {
-        player.time = VLCTime(int: Int32(seconds * 1000))
-        onMain { self.clock.time = seconds }
-    }
+    /// Durée du flux ouvert, en secondes (0 : inconnue).
+    var length: Double { max(0, Double(player.media?.length.intValue ?? 0) / 1000) }
+
+    var isSeekable: Bool { player.isSeekable && length > 0 }
+
+    func seek(to seconds: Double) { player.time = VLCTime(int: Int32(seconds * 1000)) }
 
     func selectAudio(_ id: Int32) {
         player.currentAudioTrackIndex = id
-        onMain { self.currentAudio = id }
+        currentAudio = id
     }
 
     func selectSubtitle(_ id: Int32) {
         player.currentVideoSubTitleIndex = id
-        onMain { self.currentSubtitle = id }
+        currentSubtitle = id
     }
 
     func setAspect(_ mode: AspectMode) {
-        onMain { self.aspect = mode }
-        aspectMode = mode
+        aspect = mode
         applyAspect()
     }
-
-    private var aspectMode: AspectMode = .fit
 
     /// Recadrage d'après les proportions de l'écran (remplir) ou déformation (étiré).
     func applyAspect() {
         let size = view.bounds.size
         let ratio: String? = size.width > 0 && size.height > 0
             ? "\(Int(size.width.rounded())):\(Int(size.height.rounded()))" : nil
-        switch aspectMode {
+        switch aspect {
         case .fit:
             setCString(nil) { self.player.videoCropGeometry = $0 }
             setCString(nil) { self.player.videoAspectRatio = $0 }
@@ -171,6 +203,41 @@ final class VideoEngine: NSObject, ObservableObject, VLCMediaPlayerDelegate {
         s.withCString { apply(UnsafeMutablePointer(mutating: $0)) }
     }
 
+    // ───────────────────────────── Informations ─────────────────────────────
+
+    /// Taille de l'image, codecs, débit : ce qui est lu en ce moment.
+    var mediaInfo: MediaInfo {
+        var info = MediaInfo()
+        guard let media = player.media else { return info }
+        let all = media.tracksInformation.compactMap { $0 as? [String: Any] }
+        func tracks(_ type: String) -> [[String: Any]] { all.filter { $0[VLCMediaTracksInformationType] as? String == type } }
+        func number(_ track: [String: Any], _ key: String) -> Int { (track[key] as? NSNumber)?.intValue ?? 0 }
+        func codec(_ track: [String: Any]) -> String? {
+            let code = number(track, VLCMediaTracksInformationCodec)
+            return code == 0 ? nil : MediaInfo.codec(UInt32(truncatingIfNeeded: code))
+        }
+        if let v = tracks(VLCMediaTracksInformationTypeVideo).first {
+            info.width = number(v, VLCMediaTracksInformationVideoWidth)
+            info.height = number(v, VLCMediaTracksInformationVideoHeight)
+            info.videoCodec = codec(v)
+            let rate = number(v, VLCMediaTracksInformationFrameRate), base = number(v, VLCMediaTracksInformationFrameRateDenominator)
+            if rate > 0, base > 0 { info.frameRate = Double(rate) / Double(base) }
+        }
+        // Les pistes sont dans le même ordre dans les deux listes (leurs numéros, eux, diffèrent parfois)
+        let sounds = tracks(VLCMediaTracksInformationTypeAudio)
+        let rank = audioTracks.filter { $0.id >= 0 }.firstIndex { $0.id == currentAudio } ?? 0
+        if sounds.indices.contains(rank) {
+            info.audioCodec = codec(sounds[rank])
+            info.channels = number(sounds[rank], VLCMediaTracksInformationAudioChannelsNumber)
+            info.sampleRate = number(sounds[rank], VLCMediaTracksInformationAudioRate)
+        }
+        let stats = media.statistics
+        info.bitrate = Double(stats.demuxBitrate) * 8_000_000        // VLC compte en octets par microseconde
+        info.lostPictures = Int(stats.lostPictures)
+        info.container = media.url?.pathExtension
+        return info
+    }
+
     // ───────────────────────────── Événements VLC ─────────────────────────────
 
     func mediaPlayerStateChanged(_ aNotification: Notification) {
@@ -182,8 +249,10 @@ final class VideoEngine: NSObject, ObservableObject, VLCMediaPlayerDelegate {
         case .error: signal = .failed
         default: signal = nil
         }
-        refreshTracks()
-        if let signal { onMain { self.onSignal?(signal) } }
+        onMain {
+            self.refreshTracks()
+            if let signal { self.onSignal?(signal) }
+        }
     }
 
     func mediaPlayerTimeChanged(_ aNotification: Notification) {
@@ -191,54 +260,31 @@ final class VideoEngine: NSObject, ObservableObject, VLCMediaPlayerDelegate {
         let now = Date()
         guard now.timeIntervalSince(lastTimeUpdate) > 0.2 else { return }
         lastTimeUpdate = now
-        let t = max(0, Double(player.time.intValue) / 1000)
-        let lengthMs = player.media?.length.intValue ?? 0
-        let d = lengthMs > 0 ? Double(lengthMs) / 1000 : 0
+        let t = max(0, Double(player.time.intValue) / 1000), d = length
         onMain {
-            if abs(self.clock.duration - d) > 0.5 { self.clock.duration = d }
             if self.audioTracks.isEmpty { self.refreshTracks() }
             self.onTime?(t, d)
         }
     }
 
-    private func refreshTracks() {
-        let audio = Self.tracks(names: player.audioTrackNames, indexes: player.audioTrackIndexes)
-        let subs = Self.tracks(names: player.videoSubTitlesNames, indexes: player.videoSubTitlesIndexes)
-        let a = player.currentAudioTrackIndex
-        let s = player.currentVideoSubTitleIndex
-        onMain {
-            if audio != self.audioTracks { self.audioTracks = audio }
-            if subs != self.subtitleTracks { self.subtitleTracks = subs }
-            self.currentAudio = a
-            self.currentSubtitle = s
-        }
+    /// Relit les pistes : elles arrivent parfois quelques secondes après l'image.
+    func refreshTracks() {
+        let audio = Self.tracks(player.audioTrackNames, player.audioTrackIndexes)
+        let subtitles = Self.tracks(player.videoSubTitlesNames, player.videoSubTitlesIndexes)
+        let a = player.currentAudioTrackIndex, s = player.currentVideoSubTitleIndex
+        guard audio != audioTracks || subtitles != subtitleTracks || a != currentAudio || s != currentSubtitle else { return }
+        if audio != audioTracks { audioTracks = audio }
+        if subtitles != subtitleTracks { subtitleTracks = subtitles }
+        if a != currentAudio { currentAudio = a }
+        if s != currentSubtitle { currentSubtitle = s }
+        onTracks?()
     }
 
-    private static func tracks(names: [Any], indexes: [Any]) -> [MediaTrack] {
+    private static func tracks(_ names: [Any], _ indexes: [Any]) -> [TrackInfo] {
         zip(names, indexes).compactMap { name, index in
-            let id: Int32
-            if let n = index as? NSNumber { id = n.int32Value } else if let i = index as? Int { id = Int32(i) } else { return nil }
-            let label = (name as? String).map(Self.trackLabel) ?? T("Piste \(id)", "Track \(id)", "Faixa \(id)")
-            return MediaTrack(id: id, name: id < 0 ? T("Désactivés", "Off") : label)
+            guard let id = (index as? NSNumber)?.int32Value else { return nil }
+            return TrackInfo(id: id, vlcName: name as? String ?? "")
         }
-    }
-
-    /// « Track 1 - [French] » → « Français » (ou « French » en anglais) pour les langues courantes.
-    static func trackLabel(_ raw: String) -> String {
-        var s = raw
-        if let open = s.lastIndex(of: "["), let close = s.lastIndex(of: "]"), open < close {
-            s = String(s[s.index(after: open)..<close])
-        } else if let dash = s.range(of: " - ") {
-            s = String(s[dash.upperBound...])
-        }
-        let fr = T("Français", "French"), en = T("Anglais", "English"), de = T("Allemand", "German"),
-            es = T("Espagnol", "Spanish"), it = T("Italien", "Italian"), ar = T("Arabe", "Arabic")
-        let names = ["french": fr, "english": en, "german": de, "spanish": es,
-                     "italian": it, "arabic": ar, "portuguese": T("Portugais", "Portuguese"), "dutch": T("Néerlandais", "Dutch"),
-                     "fre": fr, "fra": fr, "eng": en, "ger": de, "deu": de,
-                     "spa": es, "ita": it, "ara": ar, "disable": T("Désactivés", "Off")]
-        let key = s.trimmingCharacters(in: .whitespaces).lowercased()
-        return names[key] ?? s.trimmingCharacters(in: .whitespaces)
     }
 
     private func onMain(_ work: @escaping () -> Void) {

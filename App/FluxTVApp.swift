@@ -87,13 +87,11 @@ struct RootView: View {
         }
         .animation(.easeInOut(duration: 0.35), value: askLanguage)
         .animation(.easeInOut(duration: 0.35), value: app.phase)
-        .overlay(alignment: .top) {
-            if let toast = app.toast {
-                ToastView(toast: toast)
-                    .padding(.top, Theme.s(12))
-                    .transition(.move(edge: .top).combined(with: .opacity))
-            }
-        }
+        .messages()
+        #if os(tvOS)
+        // Rappel d'un programme : ⏯ l'ouvre, où que soit la télécommande
+        .onPlayPauseCommand { app.watchReminder() }
+        #endif
         .fullScreenCover(item: $app.player) { request in
             PlayerView(request: request, app: app)
                 .environmentObject(app)

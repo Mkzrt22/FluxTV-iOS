@@ -49,7 +49,9 @@ struct PlaybackSupervisor: Equatable, Sendable {
     private(set) var phase = Phase.opening
     /// Dernière position sûre, en secondes : celle à enregistrer, et où rouvrir après une coupure.
     private(set) var position: Double
-    private(set) var duration: Double = 0
+    private(set) var duration: Double
+    /// Durée connue d'avance (replay : celle du programme) : celle qu'annonce le moteur ne compte pas.
+    private let knowsLength: Bool
     private(set) var isPaused = false
     /// Direct : l'image n'est venue que dans l'autre format. Il servira pour les chaînes suivantes.
     private(set) var needsOtherFormat = false
@@ -76,9 +78,11 @@ struct PlaybackSupervisor: Equatable, Sendable {
     private var lostWhilePaused = false
     private var awaySince: Date?
 
-    init(isLive: Bool, isLocal: Bool = false, startAt: Double? = nil, now: Date = Date()) {
+    init(isLive: Bool, isLocal: Bool = false, startAt: Double? = nil, length: Double? = nil, now: Date = Date()) {
         self.isLive = isLive
         self.isLocal = isLocal
+        duration = length ?? 0
+        knowsLength = length != nil
         openedAt = now
         position = startAt ?? 0
         target = startAt.flatMap { $0 > 5 ? $0 : nil }
@@ -94,7 +98,7 @@ struct PlaybackSupervisor: Equatable, Sendable {
     /// Position annoncée par le moteur (plusieurs fois par seconde, tant que l'image avance).
     mutating func time(_ t: Double, duration d: Double = 0, now: Date = Date()) {
         guard retryAt == nil else { return }                        // flux perdu : dernières nouvelles en retard
-        if d > 0 { duration = d }
+        if d > 0, !knowsLength { duration = d }
         defer { lastTime = t }
         guard let last = lastTime, abs(t - last) > 0.02 else { return }
         if movedAt.map({ now.timeIntervalSince($0) > 5 }) ?? true { steadySince = now }

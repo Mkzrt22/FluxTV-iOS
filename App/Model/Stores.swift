@@ -201,6 +201,14 @@ final class LibraryStore: ObservableObject {
         if !data.choices.hidden.isEmpty { update { $0.choices.follow(categories, kind) } }
     }
 
+    /// False : déjà commencé, déjà là, ou plus de place (`LibraryData.remindersMax`).
+    func addReminder(_ r: Reminder) -> Bool {
+        var added = false
+        update { added = $0.addReminder(r) }
+        return added
+    }
+    func removeReminder(_ id: String) { update { $0.removeReminder(id) } }
+
     /// « Tout effacer » : ce qui était masqué le reste.
     func clearAll() { update { $0 = $0.cleared } }
 }
@@ -217,6 +225,18 @@ final class SettingsStore: ObservableObject {
     /// Mémoire tampon du lecteur, en millisecondes.
     @Published var networkCaching: Int { didSet { defaults.set(networkCaching, forKey: "networkCaching") } }
     @Published var lastTab: String { didSet { defaults.set(lastTab, forKey: "lastTab") } }
+    /// Langue du son retenue d'une vidéo à l'autre (« fr ») ; nil : celle que choisit le lecteur.
+    @Published var audioLanguage: String? { didSet { defaults.set(audioLanguage, forKey: "audioLanguage") } }
+    /// La même chose pour les sous-titres, avec en plus `TrackMemory.off` : aucun.
+    @Published var subtitleLanguage: String? { didSet { defaults.set(subtitleLanguage, forKey: "subtitleLanguage") } }
+    @Published var subtitleStyle: SubtitleStyle {
+        didSet {
+            defaults.set(subtitleStyle.size.rawValue, forKey: "subtitleSize")
+            defaults.set(subtitleStyle.background, forKey: "subtitleBackground")
+        }
+    }
+    /// Code parental (son empreinte) ; nil : pas de code.
+    @Published var parentalCode: ParentalCode? { didSet { defaults.set(parentalCode.flatMap { try? JSONEncoder().encode($0) }, forKey: "parentalCode") } }
     @Published private(set) var recentSearches: [String] { didSet { defaults.set(recentSearches, forKey: "recentSearches") } }
 
     init() {
@@ -229,6 +249,11 @@ final class SettingsStore: ObservableObject {
         liveFormat = d.string(forKey: "liveFormat") ?? "auto"
         networkCaching = d.integer(forKey: "networkCaching")
         lastTab = d.string(forKey: "lastTab") ?? "home"
+        audioLanguage = d.string(forKey: "audioLanguage")
+        subtitleLanguage = d.string(forKey: "subtitleLanguage")
+        subtitleStyle = SubtitleStyle(size: d.string(forKey: "subtitleSize").flatMap(SubtitleSize.init(rawValue:)) ?? .normal,
+                                      background: d.bool(forKey: "subtitleBackground"))
+        parentalCode = d.data(forKey: "parentalCode").flatMap { try? JSONDecoder().decode(ParentalCode.self, from: $0) }
         recentSearches = d.stringArray(forKey: "recentSearches") ?? []
     }
 

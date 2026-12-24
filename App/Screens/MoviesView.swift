@@ -46,7 +46,7 @@ enum Poster: Identifiable, Hashable, Sendable {
 struct PosterLink: View {
     @EnvironmentObject private var app: AppModel
     let poster: Poster
-    var width: CGFloat = 116
+    var width: CGFloat? = 116
 
     var body: some View {
         switch poster {
@@ -79,7 +79,6 @@ struct CatalogView: View {
     let kind: ContentKind
 
     @EnvironmentObject private var app: AppModel
-    @Environment(\.horizontalSizeClass) private var sizeClass
     @State private var categories: [Category] = []
     @State private var selection: String?
     /// Contenu de la catégorie, tel que le fournisseur le donne.
@@ -129,19 +128,14 @@ struct CatalogView: View {
                 } else if list.isEmpty {
                     emptyMessage.frame(height: Theme.s(300))
                 } else {
-                    PosterGrid(items: list, minWidth: PosterLayout.minWidth(sizeClass)) { p in
-                        PosterLink(poster: p, width: PosterLayout.cardWidth(sizeClass))
-                    }
+                    PosterGrid(items: list) { PosterLink(poster: $0, width: nil) }
                 }
             }
             .padding(.vertical, Theme.s(10))
         }
         .fluxScreen()
         .detailDestinations()
-        .navigationTitle(title)
-        #if os(iOS)
-        .navigationBarTitleDisplayMode(.inline)
-        #endif
+        .screenTitle(title)
         .task(id: app.listsKey) { await loadCategories() }
         .onChange(of: selection) { _, _ in Task { await load() } }
         .onChange(of: sort) { _, _ in Task { await arrange() } }

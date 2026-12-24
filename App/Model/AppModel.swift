@@ -79,12 +79,20 @@ final class AppModel: ObservableObject {
     @Published var toast: Toast?
     /// Écran « Changer de source » ouvert.
     @Published var changingSource = false
+    /// Mise en veille du lecteur.
+    @Published private(set) var sleepTimer: SleepTimer?
+    /// Rappel à montrer : le programme demandé avec « Me prévenir » commence.
+    @Published private(set) var reminder: Reminder?
     /// Langue de l'interface : quand elle change, toute l'interface est refaite (voir `RootView`).
     @Published private(set) var language = Tr.language
 
     let library = LibraryStore()
     let settings = SettingsStore()
     let guide = GuideStore()
+    /// Chaîne à mettre dans le lecteur déjà ouvert.
+    let zapRequest = PassthroughSubject<LiveChannel, Never>()
+    /// Chaîne en direct à l'écran (tenu à jour par le lecteur).
+    var channelOnScreen: String?
     private(set) var repo: Repository?
     /// Direct complet, contenus masqués compris : `live` en est refait quand le réglage change.
     private var allLive: LiveCatalog?
@@ -93,6 +101,10 @@ final class AppModel: ObservableObject {
     private var loading: Repository?
     private var accountCheckedAt = Date.distantPast
     private var toastTask: Task<Void, Never>?
+    private var reminderTask: Task<Void, Never>?
+    private let notices = Notices()
+    /// Notification touchée avant que les chaînes soient là.
+    private var channelToOpen: String?
     private var forwards: [AnyCancellable] = []
     /// Réglages rouverts après un changement de langue (l'interface repart de l'accueil).
     private var reopenSettings = false
@@ -104,13 +116,20 @@ final class AppModel: ObservableObject {
             settings.objectWillChange.sink { [weak self] _ in self?.objectWillChange.send() },
             settings.$hideAdult.dropFirst().removeDuplicates().sink { [weak self] _ in self?.filterChanged() },
             library.$data.map(\.choices).removeDuplicates().dropFirst().sink { [weak self] _ in self?.filterChanged() },
+            library.$data.map(\.reminders).removeDuplicates().sink { [weak self] list in self?.updateNotices(list) },
+            Timer.publish(every: 10, on: .main, in: .common).autoconnect().sink { [weak self] _ in self?.checkReminders() },
         ]
+        notices.onOpen = { [weak self] id in
+            self?.channelToOpen = id
+            self?.openRemindedChannel()
+        }
     }
 
     var listsKey: ListsKey { ListsKey(source: source, version: listsVersion, filter: filter) }
 
     /// Contenus masqués, pays gardés ou ordre des catégories changés : le direct est refait.
     private func filterChanged() {
+        updateNotices(library.data.reminders)
         Task { if let all = allLive { await show(all) } }
     }
 
@@ -380,6 +399,7 @@ final class AppModel: ObservableObject {
         guard turn == liveTurn else { return }
         live = shown
         liveError = nil
+        openRemindedChannel()
         library.complete { r in r.kind == .live ? all.channel(r.id).map { ($0.categoryId, $0.isAdult) } : nil }
     }
 
@@ -388,9 +408,10 @@ final class AppModel: ObservableObject {
     private func completeLibrary(_ repo: Repository) async {
         typealias Known = [String: (category: String, adult: Bool)]
         func find<T: Categorized & Sendable>(_ list: [T], _ wanted: Set<String>, _ id: @escaping @Sendable (T) -> String) async -> Known {
-            await Task.detached(priority: .utility) {
+            let search = Task.detached(priority: .utility) { () -> Known in
                 Known(list.filter { wanted.contains(id($0)) }.map { (id($0), ($0.categoryId, $0.isAdult)) }, uniquingKeysWith: { a, _ in a })
-            }.value
+            }
+            return await search.value
         }
         let movies = Set(library.data.uncategorized([.movie]).map(\.id))
         if !movies.isEmpty, let all = try? await repo.allMovies() {
@@ -533,6 +554,111 @@ final class AppModel: ObservableObject {
         guard let details = try? await repo.seriesDetails(Series(ref: card)), repo === self.repo else { return nil }
         let episodes = details.allEpisodes
         return episodes.isEmpty ? nil : (Series(ref: card), episodes)
+    }
+
+    /// Revoir un programme passé, ou celui en cours depuis le début.
+    func replay(_ programme: Programme, of channel: LiveChannel) {
+        guard let repo, player == nil else { return }
+        Task {
+            let item = await repo.replay(channel, programme)
+            guard repo === self.repo, player == nil else { return }
+            guard let item else { return showToast(T("Replay indisponible pour ce programme", "Replay not available for this program"), isError: true) }
+            let list = channels(in: channel.categoryId)
+            player = PlayerRequest(item: item, channels: list, channelIndex: list.firstIndex { $0.id == channel.id })
+        }
+    }
+
+    /// Met une chaîne à l'écran, que le lecteur soit déjà ouvert ou non.
+    func watch(_ channel: LiveChannel) {
+        if player != nil { return zapRequest.send(channel) }
+        let list = channels(in: channel.categoryId)
+        play(channel: channel, in: list.isEmpty ? [channel] : list)
+    }
+
+    // ───────────────────────────── Mise en veille ─────────────────────────────
+
+    /// « Fin du programme » : celle de `programme`.
+    func setSleepTimer(_ choice: SleepTimer.Choice?, programme: Programme? = nil) {
+        switch choice {
+        case .minutes(let m)?: sleepTimer = SleepTimer(minutes: m)
+        case .endOfProgramme?: sleepTimer = programme.map { SleepTimer(programme: $0) }
+        case nil: sleepTimer = nil
+        }
+        if let end = sleepTimer?.end {
+            showToast(T("Arrêt du lecteur à \(Format.hour(end))", "Player stops at \(Format.hour(end))", "O player para às \(Format.hour(end))"))
+        } else {
+            showToast(T("Mise en veille désactivée", "Sleep timer off"))
+        }
+    }
+
+    /// Appelé chaque seconde par le lecteur ; une minuterie finie s'efface.
+    func checkSleepTimer() -> SleepTimer.Event? {
+        guard var timer = sleepTimer, let event = timer.check() else { return nil }
+        sleepTimer = event == .stop ? nil : timer
+        return event
+    }
+
+    // ───────────────────────────── Rappels ─────────────────────────────
+
+    func hasReminder(_ programme: Programme, _ channel: LiveChannel) -> Bool { library.data.hasReminder(channel.id, programme) }
+
+    func toggleReminder(_ programme: Programme, _ channel: LiveChannel) {
+        if hasReminder(programme, channel) {
+            library.removeReminder(Reminder.id(channel.id, programme.start))
+            return showToast(T("Rappel annulé", "Reminder cancelled"))
+        }
+        guard programme.start > Date() else { return showToast(T("Ce programme a déjà commencé", "This program has already started"), isError: true) }
+        guard library.addReminder(Reminder(channel: channel.ref(group: categoryName(channel.categoryId)), programme: programme)) else {
+            let max = LibraryData.remindersMax
+            return showToast(T("Tu as déjà \(max) rappels. Annules-en un d’abord.", "You already have \(max) reminders. Cancel one first.",
+                               "Você já tem \(max) lembretes. Cancele um primeiro."), isError: true)
+        }
+        Task {
+            let name = programme.title
+            if await notices.ask() {
+                updateNotices(library.data.reminders)
+                showToast(T("On te prévient avant «\u{A0}\(name)\u{A0}»", "We’ll let you know before “\(name)”", "Avisaremos antes de “\(name)”"))
+            } else {
+                showToast(T("On te prévient avant «\u{A0}\(name)\u{A0}», si FluxTV est ouvert", "We’ll let you know before “\(name)”, if FluxTV is open",
+                            "Avisaremos antes de “\(name)”, se o FluxTV estiver aberto"))
+            }
+        }
+    }
+
+    /// Ce qui est masqué n'est jamais annoncé.
+    private func updateNotices(_ reminders: [Reminder]) { notices.update(reminders.filter { filter.shows($0.channel) }) }
+
+    private func checkReminders() {
+        guard reminder == nil, let due = library.data.dueReminder(), filter.shows(due.channel), channel(withId: due.channel.id) != nil else { return }
+        library.removeReminder(due.id)
+        // Déjà sur cette chaîne : rien à annoncer
+        guard channelOnScreen != due.channel.id else { return }
+        reminder = due
+        reminderTask = Task {
+            try? await Task.sleep(nanoseconds: 90_000_000_000)
+            if !Task.isCancelled { reminder = nil }
+        }
+    }
+
+    func dismissReminder() {
+        reminderTask?.cancel()
+        reminder = nil
+    }
+
+    /// « Regarder » du rappel affiché. False : il n'y en a pas.
+    @discardableResult
+    func watchReminder() -> Bool {
+        guard let reminder else { return false }
+        dismissReminder()
+        if let ch = channel(withId: reminder.channel.id) { watch(ch) } else { showToast(FluxError.message(FluxError.gone), isError: true) }
+        return true
+    }
+
+    private func openRemindedChannel() {
+        guard let id = channelToOpen, let ch = channel(withId: id) else { return }
+        channelToOpen = nil
+        dismissReminder()
+        if channelOnScreen != id { watch(ch) }
     }
 
     private func noAddress() { showToast(T("Adresse de lecture introuvable", "Playback address not found"), isError: true) }

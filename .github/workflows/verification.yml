@@ -26,4 +26,5 @@ jobs:
         run: .github/verifier.sh "FluxTV TV" "tvOS Simulator"
       - name: Tests du cœur
         if: ${{ !cancelled() }}
-        run: cd Core && swift test
+        # Version optimisée, comme dans l'app : les tests qui mesurent un temps n'ont de sens que là
+        run: cd Core && swift test -c release -Xswiftc -enable-testing

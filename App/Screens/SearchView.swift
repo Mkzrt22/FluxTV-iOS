@@ -36,7 +36,11 @@ struct SearchView: View {
 
     private static let maxResults = 60
 
-    private var isTooShort: Bool { query.trimmingCharacters(in: .whitespaces).count < 2 }
+    /// Une seule lettre ne dit rien ; un seul chiffre est déjà un numéro de chaîne.
+    private var isTooShort: Bool {
+        let text = query.trimmingCharacters(in: .whitespaces)
+        return text.count < 2 && Int(text) == nil
+    }
 
     var body: some View {
         NavigationStack(path: $path) {
@@ -48,7 +52,7 @@ struct SearchView: View {
             }
             .fluxScreen()
             .detailDestinations()
-            .navigationTitle(T("Recherche", "Search"))
+            .screenTitle(T("Recherche", "Search"))
             .searchable(text: $query, placement: Self.fieldPlacement, prompt: T("Chaînes, films, séries", "Channels, movies, series"))
             .autocorrectionDisabled()
             .onSubmit(of: .search) { app.settings.rememberSearch(query) }
@@ -95,8 +99,8 @@ struct SearchView: View {
             .tvFocusSection()
         }
         StateMessage(systemImage: "magnifyingglass", title: T("Rechercher", "Search"),
-                     message: T("Une chaîne, un film, une série… Les accents et les majuscules n’ont pas d’importance.",
-                                "A channel, a movie, a series… Accents and capital letters don’t matter."))
+                     message: T("Une chaîne (son nom ou son numéro), un film, une série… Les accents et les majuscules n’ont pas d’importance.",
+                                "A channel (its name or number), a movie, a series… Accents and capital letters don’t matter."))
             .frame(height: Theme.s(300))
     }
 
@@ -177,11 +181,14 @@ struct SearchView: View {
 
     /// Meilleurs résultats, cherchés hors de l'interface.
     private func answer(_ text: String, _ wanted: SearchQuery) async {
-        let all = catalog
+        let all = catalog, limit = Self.maxResults, number = text.trimmingCharacters(in: .whitespaces)
         let found = await Task.detached(priority: .userInitiated) {
-            Results(channels: all.channels.top(Self.maxResults, wanted),
-                    movies: all.movies?.top(Self.maxResults, wanted) ?? [],
-                    series: all.series?.top(Self.maxResults, wanted) ?? [])
+            // Un numéro : la chaîne qui le porte d'abord
+            let numbered = Int(number).map { n in all.channels.items.filter { $0.num == n } } ?? []
+            let known = Set(numbered.map(\.id))
+            return Results(channels: numbered + all.channels.top(limit, wanted).filter { !known.contains($0.id) },
+                           movies: all.movies?.top(limit, wanted) ?? [],
+                           series: all.series?.top(limit, wanted) ?? [])
         }.value
         guard text == query, !Task.isCancelled else { return }
         results = found

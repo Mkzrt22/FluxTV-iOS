@@ -26,26 +26,35 @@ enum Theme {
     static let accentGradient = LinearGradient(colors: [accent, violet], startPoint: .leading, endPoint: .trailing)
 
     // ───────────────────────────── Échelle ─────────────────────────────
-    /// L'Apple TV se regarde à 3 mètres : tout est plus grand.
+    /// L'Apple TV se regarde à 3 mètres : tout est deux fois plus grand. Sa marge, elle, est déjà donnée par le système.
     #if os(tvOS)
-    static let scale: CGFloat = 1.55
-    static let pagePadding: CGFloat = 80
+    static let scale: CGFloat = 2
+    static let pagePadding: CGFloat = 0
+    /// Marge et bords des écrans dont l'image va jusqu'au bout de la télé (fiches).
+    static let bleedPadding: CGFloat = 80
+    static let bleedEdges: Edge.Set = .all
+    /// Plus petit texte lisible à cette distance.
+    private static let smallest: CGFloat = 26
     #else
     static let scale: CGFloat = 1
     static let pagePadding: CGFloat = 20
+    static let bleedPadding: CGFloat = 20
+    static let bleedEdges: Edge.Set = .top
+    private static let smallest: CGFloat = 11
     #endif
 
     static func s(_ v: CGFloat) -> CGFloat { v * scale }
+    private static func text(_ size: CGFloat) -> CGFloat { max(s(size), smallest) }
 
     // ───────────────────────────── Typographie ─────────────────────────────
     static func display(_ size: CGFloat = 34) -> Font { .custom("Sora-Bold", size: s(size)) }
     static func title(_ size: CGFloat = 22) -> Font { .custom("Sora-SemiBold", size: s(size)) }
-    static func body(_ size: CGFloat = 15) -> Font { .custom("Manrope-Medium", size: s(size)) }
-    static func bodyRegular(_ size: CGFloat = 15) -> Font { .custom("Manrope-Regular", size: s(size)) }
-    static func label(_ size: CGFloat = 15) -> Font { .custom("Manrope-SemiBold", size: s(size)) }
-    static func strong(_ size: CGFloat = 15) -> Font { .custom("Manrope-Bold", size: s(size)) }
+    static func body(_ size: CGFloat = 15) -> Font { .custom("Manrope-Medium", size: text(size)) }
+    static func bodyRegular(_ size: CGFloat = 15) -> Font { .custom("Manrope-Regular", size: text(size)) }
+    static func label(_ size: CGFloat = 15) -> Font { .custom("Manrope-SemiBold", size: text(size)) }
+    static func strong(_ size: CGFloat = 15) -> Font { .custom("Manrope-Bold", size: text(size)) }
     static func eyebrow(_ size: CGFloat = 11) -> Font { .custom("Manrope-Bold", size: s(size)) }
-    static func mono(_ size: CGFloat = 13) -> Font { .custom("Manrope-SemiBold", size: s(size)).monospacedDigit() }
+    static func mono(_ size: CGFloat = 13) -> Font { .custom("Manrope-SemiBold", size: text(size)).monospacedDigit() }
 }
 
 extension Color {
@@ -317,7 +326,50 @@ struct BrandLogo: View {
     }
 }
 
+#if os(tvOS)
+/// Texte où la télécommande s'arrête.
+private struct Readable: ViewModifier {
+    @FocusState private var focused: Bool
+
+    func body(content: Content) -> some View {
+        content
+            .padding(Theme.s(8))
+            .background(RoundedRectangle(cornerRadius: Theme.s(12), style: .continuous).fill(Color.white.opacity(focused ? 0.1 : 0)))
+            .focusable()
+            .focused($focused)
+            .padding(-Theme.s(8))
+    }
+}
+#endif
+
 extension View {
+    /// Apple TV : un écran ne défile que si la télécommande a où s'arrêter. Pour les longs textes ; sans effet ailleurs.
+    @ViewBuilder func tvReadable() -> some View {
+        #if os(tvOS)
+        modifier(Readable())
+        #else
+        self
+        #endif
+    }
+
+    /// Titre de l'écran, dans la barre de l'iPhone. Sur Apple TV, l'onglet le dit déjà (et le système l'écrirait en gris).
+    @ViewBuilder func screenTitle(_ title: String) -> some View {
+        #if os(iOS)
+        navigationTitle(title).navigationBarTitleDisplayMode(.inline)
+        #else
+        self
+        #endif
+    }
+
+    /// Apple TV : page ouverte en plein écran, sans la barre d'onglets par-dessus.
+    @ViewBuilder func tvFullPage() -> some View {
+        #if os(tvOS)
+        toolbar(.hidden, for: .tabBar)
+        #else
+        self
+        #endif
+    }
+
     /// Groupe de navigation Apple TV (rangées) ; sans effet ailleurs.
     @ViewBuilder func tvFocusSection() -> some View {
         #if os(tvOS)
