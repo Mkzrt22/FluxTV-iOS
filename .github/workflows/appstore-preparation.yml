@@ -17,6 +17,9 @@ on:
       machine:
         description: "Mac de GitHub : macos-latest, ou macos-15 quand la file d'attente du premier est trop longue"
         default: "macos-latest"
+      serie:
+        description: "Images d'un seul appareil (iphone, ipad, tv) ou d'une seule langue (ipad en) ; vide : tout, avec les archives"
+        default: ""
 permissions:
   contents: write
 concurrency:
@@ -30,6 +33,8 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Captures d'écran
+        env:
+          SERIE: ${{ inputs.serie }}
         run: .github/appstore-captures.sh
       - uses: actions/upload-artifact@v4
         if: always()
@@ -38,7 +43,7 @@ jobs:
           path: appstore/captures
           retention-days: 7
   verification:
-    if: ${{ github.event_name != 'push' || !contains(github.event.head_commit.message, '[sans verification]') }}
+    if: ${{ !inputs.serie && (github.event_name != 'push' || !contains(github.event.head_commit.message, '[sans verification]')) }}
     runs-on: ${{ inputs.machine || 'macos-latest' }}
     timeout-minutes: 60
     steps:
@@ -60,7 +65,7 @@ jobs:
           retention-days: 7
   publication:
     needs: [captures, verification]
-    if: always() && (github.ref_name == 'appstore' || github.ref_name == 'main')
+    if: always() && !inputs.serie && (github.ref_name == 'appstore' || github.ref_name == 'main')
     runs-on: ubuntu-latest
     steps:
       - uses: actions/download-artifact@v4

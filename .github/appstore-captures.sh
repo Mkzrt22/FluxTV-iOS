@@ -6,6 +6,7 @@
 #   iPad 13 pouces     2752 × 2064 (à l'horizontale)
 #   Apple TV           capturée en 3840 × 2160, réduite en 1920 × 1080
 # Rien n'est envoyé à Apple. Résultat : dossier « appstore/captures » (publié par le workflow).
+# SERIE (facultatif) : ne refaire qu'un appareil (« ipad ») ou qu'une langue de cet appareil (« ipad en »).
 set -uo pipefail
 cd "$(dirname "$0")/.."
 OUT="$PWD/appstore/captures"
@@ -17,6 +18,15 @@ rm -rf "$OUT"
 mkdir -p "$OUT/journaux" "$OUT/plantages"
 touch "$OUT/.debut"
 log() { echo "$*" | tee -a "$OUT/journal.txt"; }
+
+# Série demandée ? $1 appareil, $2 langue (sans langue : au moins une série de cet appareil)
+voulu() {
+  case "${SERIE:-}" in
+    "" | "$1") return 0 ;;
+    "$1 "*) [ -z "${2:-}" ] || [ "$SERIE" = "$1 $2" ] ;;
+    *) return 1 ;;
+  esac
+}
 
 ./Preparer.command --ci > /dev/null || { log "✘ préparation"; exit 1; }
 . .github/xcode.sh
@@ -102,11 +112,10 @@ demarrer() {
 }
 
 # Barre d'état propre (iPhone et iPad) du simulateur $1 : réseau plein, batterie pleine, et la vraie heure, celle du
-# « Bonsoir » de l'accueil et des programmes ($2 : langue, « 7:41 » au lieu de « 19:41 » en anglais)
+# « Bonsoir » de l'accueil et des programmes. Date et heure complètes : l'appareil les écrit dans sa langue (« 8:45 PM »).
 barre() {
   local heure
-  heure="$(date +%H:%M)"
-  [ "$2" = en ] && heure="$(date +%I:%M | sed 's/^0//')"
+  heure="$(date +%Y-%m-%dT%H:%M:%S%z | sed -E 's/(..)$/:\1/')"
   xcrun simctl status_bar "$1" override --time "$heure" --dataNetwork wifi --wifiMode active \
     --wifiBars 3 --cellularMode active --cellularBars 4 --operatorName "" --batteryState charged \
     --batteryLevel 100 >> "$OUT/journaux/barre.txt" 2>&1 ||
@@ -180,7 +189,7 @@ essai() {
     log "  – $nom sauté"
     return
   fi
-  [ "$appareil_nom" != tv ] && barre "$udid" "$(echo "$nom" | cut -d- -f2)"
+  [ "$appareil_nom" != tv ] && barre "$udid"
   pid="$(lancer "$udid" "$nom" "$@" 2>> "$OUT/journal.txt")"
   if [ -z "$pid" ]; then
     log "  ✘ lancement impossible ($nom)"
@@ -236,26 +245,27 @@ serie() {
 
 # iPhone 6,9 pouces (1320 × 2868) et iPad 13 pouces (2064 × 2752)
 APP=build/Sim/Build/Products/Debug-iphonesimulator/FluxTV.app
-if compiler FluxTV "iOS Simulator" ios "$APP"; then
+if { voulu iphone || voulu ipad; } && compiler FluxTV "iOS Simulator" ios "$APP"; then
   for modele in "iphone|^iPhone [0-9]+ Pro Max$" "ipad|^iPad Pro 13-inch"; do
     p="${modele%%|*}"
+    voulu "$p" || continue
     UDID="$(simulateur "${modele#*|}" iOS)"
     if [ -z "$UDID" ]; then log "✘ aucun simulateur pour $p"; continue; fi
     demarrer "$UDID"
     log "→ $(xcrun simctl list devices | grep "$UDID" | sed -E 's/^ +//; s/ \([0-9A-F-]{36}\)//')"
-    for l in fr en pt; do serie "$UDID" "$p" "$l" "$APP"; done
+    for l in fr en pt; do voulu "$p" "$l" && serie "$UDID" "$p" "$l" "$APP"; done
     xcrun simctl shutdown "$UDID" > /dev/null 2>&1
   done
 fi
 
 # Apple TV 4K (3840 × 2160, réduites en 1920 × 1080 : texte plus net qu'une capture en 1080p)
 APP=build/Sim/Build/Products/Debug-appletvsimulator/FluxTV.app
-if compiler "FluxTV TV" "tvOS Simulator" tvos "$APP"; then
+if voulu tv && compiler "FluxTV TV" "tvOS Simulator" tvos "$APP"; then
   UDID="$(simulateur "^Apple TV 4K \(3rd generation\)$" tvOS)"
   if [ -n "$UDID" ]; then
     demarrer "$UDID"
     log "→ $(xcrun simctl list devices | grep "$UDID" | sed -E 's/^ +//; s/ \([0-9A-F-]{36}\)//')"
-    for l in fr en pt; do serie "$UDID" tv "$l" "$APP"; done
+    for l in fr en pt; do voulu tv "$l" && serie "$UDID" tv "$l" "$APP"; done
     xcrun simctl shutdown "$UDID" > /dev/null 2>&1
     for f in "$OUT"/tv-*.png; do
       [ -f "$f" ] || continue
