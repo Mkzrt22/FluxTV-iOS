@@ -212,17 +212,27 @@ struct HomeView: View {
                 let f = TextTools.fold(c.name)
                 return f.contains("nouveau") || f.contains("new") || f.contains("recent") || f.contains("dernier")
             } ?? visible.first
-            let movies = try await pick.map { try await repo.movies(category: $0.id) } ?? []
+            var movies: [Movie] = []
+            if let pick { movies = try await repo.movies(category: pick.id).filter { filter.shows($0) } }
             if Task.isCancelled { return }
             moviesGroup = pick?.name
-            latestMovies = Array(movies.filter(filter.shows).sorted { ($0.added ?? .distantPast) > ($1.added ?? .distantPast) }.prefix(24))
+            latestMovies = Self.latest(movies) { $0.added }
 
-            let first = try await app.categories(.series).first
-            let series = try await first.map { try await repo.series(category: $0.id) } ?? []
+            var series: [Series] = []
+            if let first = try await app.categories(.series).first {
+                series = try await repo.series(category: first.id).filter { filter.shows($0) }
+            }
             if Task.isCancelled { return }
-            featuredSeries = Array(series.filter(filter.shows).sorted { ($0.lastModified ?? .distantPast) > ($1.lastModified ?? .distantPast) }.prefix(24))
+            featuredSeries = Self.latest(series) { $0.lastModified }
             loadedFor = key
         } catch {}
+    }
+}
+
+private extension HomeView {
+    /// Les plus récents d'abord.
+    static func latest<T>(_ list: [T], _ date: (T) -> Date?) -> [T] {
+        Array(list.sorted { (date($0) ?? .distantPast) > (date($1) ?? .distantPast) }.prefix(24))
     }
 }
 

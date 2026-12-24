@@ -131,11 +131,12 @@ final class LibrarySafetyTests: XCTestCase {
         try? FileManager.default.removeItem(at: dir)                       // le système a fait de la place
         XCTAssertEqual(store.load(), archive)
         // Place trop juste : l'autre source, puis les « vus » les plus anciens ; jamais les favoris ni les reprises en place
-        store.maxBytes = 30_000
+        // (limite d'après la taille réelle : le contenu n'est compressé que sur les appareils Apple)
+        store.maxBytes = LibraryCodec.pack(try LibraryCodec.encode(archive)).count / 3
         try store.save(archive)
         try? FileManager.default.removeItem(at: dir)
         let small = store.load()
-        XCTAssertLessThanOrEqual(defaults.data(forKey: LibraryDefaults.key)?.count ?? .max, 30_000)
+        XCTAssertLessThanOrEqual(defaults.data(forKey: LibraryDefaults.key)?.count ?? .max, store.maxBytes)
         XCTAssertNil(small.sources["ancienne"])
         XCTAssertEqual(small.sources["actuelle"]?.favorites.count, 2)
         XCTAssertEqual(small.sources["actuelle"]?.resume("vod:1")?.position, 600)
