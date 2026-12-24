@@ -1,32 +1,28 @@
-# Branches de travail : compile les deux apps et lance les tests du cœur sur un Mac de GitHub, sans rien publier
+# Branches de travail : tests du cœur et compilation des deux apps sur un Mac de GitHub, sans rien publier
 # (ni la branche « ci », ni la « Version de test »). Résultat : dans le journal de l'exécution.
+# Un seul travail, donc un seul Mac à attendre ; chaque étape a lieu même si la précédente échoue.
 name: Vérification
 on:
   push:
     branches: [ios-mise-a-niveau]
+  workflow_dispatch:
 permissions:
   contents: read
 concurrency:
   group: verification-${{ github.ref }}
   cancel-in-progress: true
 jobs:
-  compilation:
-    name: Compilation ${{ matrix.nom }}
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - { nom: iPhone, schema: FluxTV, plateforme: iOS Simulator }
-          - { nom: Apple TV, schema: FluxTV TV, plateforme: tvOS Simulator }
+  verification:
+    name: Tests du cœur et compilation
     runs-on: macos-latest
-    timeout-minutes: 30
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
-      - run: .github/verifier.sh "${{ matrix.schema }}" "${{ matrix.plateforme }}"
-  coeur:
-    name: Tests du cœur
-    runs-on: macos-latest
-    timeout-minutes: 20
-    steps:
-      - uses: actions/checkout@v4
-      - run: cd Core && swift test
+      - name: Compilation iPhone
+        run: .github/verifier.sh "FluxTV" "iOS Simulator"
+      - name: Compilation Apple TV
+        if: ${{ !cancelled() }}
+        run: .github/verifier.sh "FluxTV TV" "tvOS Simulator"
+      - name: Tests du cœur
+        if: ${{ !cancelled() }}
+        run: cd Core && swift test
