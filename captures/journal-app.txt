@@ -1,0 +1,13 @@
+﻿2026-12-24 17:46:40  Lecture par FFmpeg : vidéo h264 1280×534 (FFmpegSoftwareDecoder), son mp3 2 canaux, 0 sous-titre(s)
+2026-12-24 17:50:32  Lecture impossible : SourceNotSupported (0x00000000), direct
+2026-12-24 17:50:32  Format refusé par le lecteur de la console : FFmpeg
+2026-12-24 17:50:33  Lecture par FFmpeg : vidéo h264 1920×800 (FFmpegSoftwareDecoder), son aac 2 canaux, 2 sous-titre(s)
+2026-12-24 17:51:05  Lecture par FFmpeg : vidéo h264 1920×818 (SystemDecoder), son ac3 6 canaux, 10 sous-titre(s)
+2026-12-24 17:51:21  Lecture par FFmpeg : vidéo h264 1920×818 (SystemDecoder), son ac3 6 canaux, 10 sous-titre(s)
+2026-12-24 17:51:40  Lecture par FFmpeg : vidéo h264 1920×818 (SystemDecoder), son ac3 6 canaux, 10 sous-titre(s)
+2026-12-24 17:51:58  Lecture par FFmpeg : vidéo h264 1920×818 (SystemDecoder), son ac3 6 canaux, 10 sous-titre(s)
+2026-12-24 17:52:18  Lecteur : focus hors du lecteur (contrôle régulier, ContentControl dans Root) : rendu au lecteur
+2026-12-24 17:52:19  Lecture par FFmpeg : vidéo h264 1920×818 (SystemDecoder), son ac3 6 canaux, 10 sous-titre(s)
+2026-12-24 18:02:36  Lecture impossible : SourceNotSupported (0x00000000), direct
+2026-12-24 18:02:36  Format refusé par le lecteur de la console : FFmpeg
+2026-12-24 18:02:37  Lecture par FFmpeg : vidéo h264 1920×800 (FFmpegSoftwareDecoder), son aac 2 canaux, 2 sous-titre(s)
