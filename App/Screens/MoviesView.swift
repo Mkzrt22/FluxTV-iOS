@@ -110,7 +110,7 @@ struct CatalogView: View {
         let list = selection == Self.favoritesId ? Poster.sorted(favorites, by: sort) : shown
         ScrollView {
             VStack(alignment: .leading, spacing: Theme.s(12)) {
-                if !chips.isEmpty { CategoryChips(chips: chips, selection: $selection) }
+                if !chips.isEmpty { CategoryChips(chips: chips, kind: kind, selection: $selection) }
                 HStack {
                     Text(chips.first { $0.id == selection }?.title ?? title).font(Theme.title(20)).foregroundStyle(Theme.text)
                     Spacer()

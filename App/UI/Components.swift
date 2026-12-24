@@ -111,6 +111,13 @@ struct ChannelRow: View {
     let channel: LiveChannel
     var playing = false
 
+    // Apple TV : une chaîne de plus à l'écran
+    #if os(tvOS)
+    private static let logo = CGSize(width: 60, height: 38), margin: CGFloat = 7
+    #else
+    private static let logo = CGSize(width: 72, height: 46), margin: CGFloat = 9
+    #endif
+
     var body: some View {
         let nn = guide.nowNext(channel)
         HStack(spacing: Theme.s(12)) {
@@ -119,7 +126,7 @@ struct ChannelRow: View {
                 .frame(width: Theme.s(34), alignment: .trailing)
             RemoteImage(url: channel.logo, contentMode: .fit, maxSize: 80, placeholderTitle: channel.name, placeholderIcon: "tv")
                 .padding(Theme.s(6))
-                .frame(width: Theme.s(72), height: Theme.s(46))
+                .frame(width: Theme.s(Self.logo.width), height: Theme.s(Self.logo.height))
                 .background(RoundedRectangle(cornerRadius: Theme.s(10), style: .continuous).fill(Color.white.opacity(0.07)))
                 .clipShape(RoundedRectangle(cornerRadius: Theme.s(10), style: .continuous))
             VStack(alignment: .leading, spacing: Theme.s(4)) {
@@ -143,7 +150,7 @@ struct ChannelRow: View {
             Spacer(minLength: 0)
         }
         .padding(.horizontal, Theme.s(12))
-        .padding(.vertical, Theme.s(9))
+        .padding(.vertical, Theme.s(Self.margin))
         .background(RoundedRectangle(cornerRadius: Theme.s(14), style: .continuous).fill(playing ? Theme.accent.opacity(0.2) : Color.white.opacity(0.045)))
         .overlay(RoundedRectangle(cornerRadius: Theme.s(14), style: .continuous).strokeBorder(Theme.stroke, lineWidth: 1))
         .contentShape(Rectangle())
@@ -188,6 +195,8 @@ struct CategoryChips: View {
     }
 
     let chips: [Chip]
+    /// Ce que rangent ces catégories.
+    let kind: ContentKind
     @Binding var selection: String?
 
     var body: some View {
@@ -210,6 +219,7 @@ struct CategoryChips: View {
                             .overlay(Capsule().strokeBorder(Color.white.opacity(selected ? 0 : 0.1), lineWidth: 1))
                         }
                         .buttonStyle(FluxButtonStyle(focusScale: 1.08, cornerRadius: 40))
+                        .categoryMenu(chip, kind)
                         .id(chip.id)
                     }
                 }
@@ -221,6 +231,27 @@ struct CategoryChips: View {
             .onAppear { if let s = selection { proxy.scrollTo(s, anchor: .center) } }
         }
         .tvFocusSection()
+    }
+}
+
+extension View {
+    /// Appui long sur une catégorie du fournisseur : la masquer (« Favoris », « Toutes »… ne se masquent pas).
+    func categoryMenu(_ chip: CategoryChips.Chip, _ kind: ContentKind) -> some View { modifier(CategoryMenu(chip: chip, kind: kind)) }
+}
+
+private struct CategoryMenu: ViewModifier {
+    @EnvironmentObject private var app: AppModel
+    let chip: CategoryChips.Chip
+    let kind: ContentKind
+
+    func body(content: Content) -> some View {
+        if chip.icon == nil {
+            content.contextMenu {
+                Button { app.hideCategory(chip.id, kind) } label: { Label(T("Masquer cette catégorie", "Hide this category"), systemImage: "eye.slash") }
+            }
+        } else {
+            content
+        }
     }
 }
 

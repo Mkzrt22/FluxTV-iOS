@@ -219,8 +219,6 @@ enum Portugues {
         "Licences et confidentialité": "Licenças e privacidade",
         "Textes des licences": "Textos das licenças",
         "Politique de confidentialité": "Política de privacidade",
-        "En dehors de la démo, FluxTV lit tes propres sources. Utilise uniquement les contenus auxquels tu as légalement accès.":
-            "Fora da demonstração, o FluxTV reproduz as suas próprias fontes. Use somente conteúdo ao qual você tem acesso legal.",
         "Démo hors ligne": "Demonstração offline",
         "Aucune": "Nenhuma",
         "Compte Xtream": "Conta Xtream",
@@ -235,7 +233,6 @@ enum Portugues {
         "Ta source actuelle reste en place tant que la nouvelle ne fonctionne pas.": "Sua fonte atual continua valendo enquanto a nova não funcionar.",
         "Garder ma source actuelle": "Manter minha fonte atual",
         "Type de source": "Tipo de fonte",
-        "Lien M3U": "Link M3U",
         "Mon compte": "Minha conta",
         "Se connecter": "Entrar",
         "Connexion…": "Conectando…",
@@ -248,7 +245,6 @@ enum Portugues {
         "Un lien «\u{A0}get.php?username=…&password=…\u{A0}» est reconnu automatiquement comme un compte Xtream (affiches, résumés et guide TV en plus).":
             "Um link “get.php?username=…&password=…” é reconhecido automaticamente como uma conta Xtream (com pôsteres, sinopses e guia de TV).",
         "Remplis le serveur, le nom d’utilisateur et le mot de passe.": "Preencha o servidor, o nome de usuário e a senha.",
-        "Colle l’adresse complète de ta playlist (elle commence par http).": "Cole o endereço completo da sua playlist (ele começa com http).",
         "FluxTV est un lecteur\u{A0}: il ne fournit aucune chaîne ni aucun contenu. Utilise uniquement des sources auxquelles tu as légalement accès. Tes identifiants restent chiffrés sur cet appareil.":
             "O FluxTV é um player: ele não fornece nenhum canal nem conteúdo. Use somente fontes às quais você tem acesso legal. Seus dados de acesso ficam criptografados neste dispositivo.",
         // ── Erreurs du serveur ──
@@ -329,5 +325,155 @@ enum Portugues {
         "simplifié": "simplificado",
         "traditionnel": "tradicional",
         "Amérique latine": "América Latina",
+        // ── Réglages : son, contenus, sauvegarde, assistance ──
+        "QR code à ouvrir sur ton téléphone": "QR code para abrir no seu celular",
+        "Masquer cette catégorie": "Ocultar esta categoria",
+        "Pour changer de source.": "Para trocar de fonte.",
+        "Pour retirer la source.": "Para remover a fonte.",
+        "Langue du son": "Idioma do áudio",
+        "Fond sombre derrière les sous-titres": "Fundo escuro atrás das legendas",
+        "Son et sous-titres": "Áudio e legendas",
+        "La langue choisie dans le lecteur est retenue ici.": "O idioma escolhido no player fica salvo aqui.",
+        "Mes pays et catégories": "Meus países e categorias",
+        "Contrôle parental": "Controle parental",
+        "Sans code": "Sem PIN",
+        "Code en place": "PIN ativado",
+        "Contenus pour adultes et catégories masquées\u{A0}: dans Contrôle parental.": "Conteúdo adulto e categorias ocultas: em Controle parental.",
+        "Sauvegarde et restauration": "Backup e restauração",
+        "Assistance": "Suporte",
+        "FluxTV est un lecteur\u{A0}: il ne fournit aucune chaîne ni aucun contenu. Utilise uniquement les contenus auxquels tu as légalement accès.":
+            "O FluxTV é um player: não fornece nenhum canal nem conteúdo. Use somente conteúdo ao qual você tem acesso legal.",
+        "Aide et questions fréquentes": "Ajuda e perguntas frequentes",
+        "Scanne ce QR code avec ton téléphone, ou écris-nous\u{A0}:": "Escaneie este QR code com seu celular ou escreva para nós:",
+        "Écrire à l’assistance": "Escrever para o suporte",
+        "Infos copiées": "Informações copiadas",
+        "Copier ces infos": "Copiar estas informações",
+        "Ni ton serveur ni tes identifiants n’y figurent\u{A0}: tu peux les envoyer sans crainte.":
+            "Seu servidor e seus dados de acesso não aparecem aqui: você pode enviar sem receio.",
+        "Appareil": "Dispositivo",
+        "Langue": "Idioma",
+        "Playlist M3U": "Playlist M3U",
+        "Enregistrer une sauvegarde": "Salvar um backup",
+        "Restaurer une sauvegarde": "Restaurar um backup",
+        "Tes favoris, ton historique, tes reprises et les épisodes vus, sans aucun identifiant de compte. Le même fichier se restaure dans FluxTV sur un autre appareil. Il s’ajoute à ce qui est déjà là\u{A0}: rien n’est perdu.":
+            "Seus favoritos, histórico, progresso e episódios assistidos, sem nenhum dado de acesso. O mesmo arquivo pode ser restaurado no FluxTV em outro dispositivo. Ele se soma ao que já está aqui: nada se perde.",
+        "Sauvegarde enregistrée": "Backup salvo",
+        // ── Pays, catégories, contrôle parental ──
+        "Code parental": "PIN dos pais",
+        "Nouveau code": "Novo PIN",
+        "Crée ton code parental": "Crie o PIN dos pais",
+        "Confirme ton code": "Confirme seu PIN",
+        "Entre d’abord ton code actuel.": "Primeiro, digite seu PIN atual.",
+        "Entre ton code à 4 chiffres.": "Digite seu PIN de 4 dígitos.",
+        "Choisis 4 nouveaux chiffres.": "Escolha 4 novos dígitos.",
+        "4 chiffres, à garder pour toi\u{A0}: ils protègent la source, les contenus pour adultes et les catégories masquées.":
+            "4 dígitos para guardar em segredo: eles protegem a fonte, o conteúdo adulto e as categorias ocultas.",
+        "Tape les mêmes 4 chiffres une seconde fois.": "Digite os mesmos 4 dígitos de novo.",
+        "Code incorrect. Dernier essai avant une attente.": "PIN incorreto. Última tentativa antes de uma espera.",
+        "Les deux codes ne sont pas les mêmes. Recommence.": "Os dois PINs não são iguais. Comece de novo.",
+        "Tu peux réessayer.": "Você pode tentar de novo.",
+        "Ordre des catégories": "Ordem das categorias",
+        "Garde les pays qui t’intéressent et range tes catégories\u{A0}: listes, guide et zapping suivent.":
+            "Mantenha os países que interessam a você e organize suas categorias: listas, guia e troca de canais acompanham.",
+        "Aucun pays reconnu dans les noms de tes chaînes\u{A0}: tout reste affiché.":
+            "Nenhum país reconhecido nos nomes dos seus canais: tudo continua visível.",
+        "Tous les pays": "Todos os países",
+        "Pays": "Países",
+        "Monter": "Subir",
+        "Descendre": "Descer",
+        "Mettre en dernier": "Colocar por último",
+        "Ordre du fournisseur remis": "Ordem do provedor restaurada",
+        "Remettre l’ordre du fournisseur": "Restaurar a ordem do provedor",
+        "Pas encore de catégories ici.": "Ainda não há categorias aqui.",
+        "Monte ou descends une catégorie\u{A0}: elle garde cette place partout dans l’app.":
+            "Suba ou desça uma categoria: ela mantém esse lugar em todo o app.",
+        "Code changé": "PIN alterado",
+        "Changer le code": "Alterar PIN",
+        "Code supprimé\u{A0}: tout le monde peut changer ces réglages": "PIN removido: qualquer pessoa pode mudar estas configurações",
+        "Supprimer le code": "Remover PIN",
+        "Code créé": "PIN criado",
+        "Créer un code": "Criar PIN",
+        "Il est demandé pour changer ou retirer la source, et pour ouvrir cet écran. Il n’existe pas de code de secours\u{A0}: oublié, il faut supprimer FluxTV de l’appareil et recommencer à zéro.":
+            "Ele é pedido para trocar ou remover a fonte e para abrir esta tela. Não existe PIN de reserva: se você o esquecer, será preciso apagar o FluxTV do dispositivo e recomeçar do zero.",
+        "Sans code, n’importe qui peut réafficher ce qui est masqué, ou changer de source.":
+            "Sem PIN, qualquer pessoa pode reexibir o que está oculto ou trocar de fonte.",
+        "Catégories masquées": "Categorias ocultas",
+        "Ce qui est masqué n’apparaît nulle part\u{A0}: listes, accueil, guide, recherche, favoris, historique.":
+            "O que está oculto não aparece em lugar nenhum: listas, início, guia, busca, favoritos, histórico.",
+        "Coche une catégorie pour la masquer partout.": "Marque uma categoria para ocultá-la em todo o app.",
+        "Type": "Tipo",
+        // ── Depuis mon téléphone (Apple TV et sa page) ──
+        "Depuis mon téléphone": "Do meu celular",
+        "Scanne un QR code et tape tout sur ton téléphone. Le plus simple.":
+            "Escaneie um QR code e digite tudo no seu celular. É o jeito mais fácil.",
+        "Indique l’adresse de la playlist.": "Informe o endereço da playlist.",
+        "Scanne ce QR code avec ton téléphone": "Escaneie este QR code com seu celular",
+        "Connecte ton téléphone au même Wi-Fi que ta télé.": "Conecte seu celular à mesma rede Wi-Fi da TV.",
+        "Vise le QR code avec l’appareil photo, puis ouvre le lien.": "Aponte a câmera para o QR code e abra o link.",
+        "Télécharge la sauvegarde pour la garder, ou choisis un fichier à restaurer.":
+            "Baixe o backup para guardá-lo ou escolha um arquivo para restaurar.",
+        "Colle ton compte Xtream ou ton lien de playlist, puis touche «\u{A0}Envoyer à la télé\u{A0}».":
+            "Cole sua conta Xtream ou o link da sua playlist e toque em “Enviar para a TV”.",
+        "Nouveau QR code": "Novo QR code",
+        "Retour": "Voltar",
+        "Le téléphone n’arrive pas à ouvrir la page\u{A0}? Vérifie qu’il est sur le même Wi-Fi que la télé, et pas en 4G ou 5G.":
+            "O celular não consegue abrir a página? Verifique se ele está na mesma rede Wi-Fi da TV, e não no 4G ou 5G.",
+        "Préparation du QR code…": "Preparando o QR code…",
+        "En attente de ton téléphone…": "Aguardando seu celular…",
+        "Infos reçues\u{A0}: connexion à ton abonnement…": "Dados recebidos: conectando à sua assinatura…",
+        "Tu peux corriger sur ton téléphone.": "Você pode corrigir no seu celular.",
+        "Ta télé n’est connectée à aucun réseau local. Branche-la en Wi-Fi ou par câble, puis réessaie.":
+            "Sua TV não está conectada a nenhuma rede local. Conecte-a por Wi-Fi ou cabo e tente de novo.",
+        "La page pour le téléphone n’a pas pu s’ouvrir. Réessaie.": "Não foi possível abrir a página para o celular. Tente de novo.",
+        "Page fermée\u{A0}: trop d’essais avec un mauvais code. Affiche un nouveau QR code pour recommencer.":
+            "Página fechada: tentativas demais com um código errado. Gere um novo QR code para recomeçar.",
+        "Page fermée au bout de 15 minutes. Affiche un nouveau QR code pour recommencer.":
+            "Página fechada após 15 minutos. Gere um novo QR code para recomeçar.",
+        "Pas de QR code\u{A0}? Tape cette adresse dans le navigateur du téléphone\u{A0}:":
+            "Sem QR code? Digite este endereço no navegador do celular:",
+        "Sauvegarde restaurée depuis ton téléphone.": "Backup restaurado do seu celular.",
+        "La télé a quitté cet écran\u{A0}: scanne à nouveau le QR code.": "A TV saiu da tela do QR code: escaneie o código de novo.",
+        "La télé se connecte déjà, réessaie dans un instant.": "A TV já está se conectando, tente de novo em instantes.",
+        "La sauvegarde n’a pas pu être préparée. Réessaie.": "Não foi possível preparar o backup. Tente de novo.",
+        "Ce fichier n’est pas une sauvegarde FluxTV lisible.": "Este arquivo não é um backup legível do FluxTV.",
+        "Aucun favori ni reprise dans ce fichier.": "Nenhum favorito nem progresso neste arquivo.",
+        "1 élément restauré": "1 item restaurado",
+        "Scanne le QR code de ta télé": "Escaneie o QR code da sua TV",
+        "Il s’affiche dans FluxTV, sur ton Apple TV. Scanne-le avec l’appareil photo de ce téléphone.":
+            "Ele aparece no FluxTV, na sua Apple TV. Escaneie-o com a câmera deste celular.",
+        "Ce lien n’est plus valable": "Este link não é mais válido",
+        "Scanne à nouveau le QR code affiché sur ta télé\u{A0}: il change à chaque fois.":
+            "Escaneie de novo o QR code mostrado na sua TV: ele muda a cada vez.",
+        "C’est fait\u{A0}!": "Pronto!",
+        "Ta télé affiche tes chaînes. Tu peux fermer cette page.": "Sua TV está mostrando seus canais. Você pode fechar esta página.",
+        "FluxTV\u{A0}: ajoute ta source": "FluxTV: adicione sua fonte",
+        "Ajoute ta source": "Adicione sua fonte",
+        "Colle ici les infos de ton abonnement\u{A0}: elles partent directement vers ta télé, sur ton réseau.":
+            "Cole aqui os dados da sua assinatura: eles vão direto para sua TV, pela sua rede.",
+        "Tu peux aussi coller le lien complet de ta playlist Xtream dans «\u{A0}Serveur\u{A0}».":
+            "Você também pode colar o link completo da sua playlist Xtream em “Servidor”.",
+        "Envoyer à la télé": "Enviar para a TV",
+        "FluxTV est un lecteur\u{A0}: il ne fournit aucune chaîne. Tes identifiants restent sur ta télé.":
+            "O FluxTV é um player: não fornece nenhum canal. Seus dados de acesso ficam na sua TV.",
+        "Envoyé à la télé": "Enviado para a TV",
+        "Connexion à ton abonnement…": "Conectando à sua assinatura…",
+        "Corriger": "Corrigir",
+        "Regarde ta télé pour la suite.": "Acompanhe o resultado na sua TV.",
+        "La connexion n’a pas marché": "A conexão não funcionou",
+        "La télé ne répond plus\u{A0}: regarde-la, la connexion a peut-être réussi.":
+            "A TV parou de responder: dê uma olhada nela, talvez a conexão tenha funcionado.",
+        "FluxTV\u{A0}: envoyé": "FluxTV: enviado",
+        "Sauvegarde FluxTV": "Backup do FluxTV",
+        "Tes favoris, ton historique, tes reprises et les épisodes vus, sans aucun identifiant de compte. Le fichier reste sur ce téléphone\u{A0}: il sert même après avoir supprimé FluxTV, ou sur un autre appareil.":
+            "Seus favoritos, histórico, progresso e episódios assistidos, sem nenhum dado de acesso. O arquivo fica neste celular: ele serve mesmo depois de apagar o FluxTV ou em outro dispositivo.",
+        "Garder une sauvegarde": "Guardar um backup",
+        "Télécharger la sauvegarde": "Baixar o backup",
+        "Ses favoris et ses reprises s’ajoutent à ceux de la télé.": "Os favoritos e o progresso dele se somam aos da TV.",
+        "Choisir le fichier de sauvegarde": "Escolher o arquivo de backup",
+        "Active JavaScript dans le navigateur pour restaurer.": "Ative o JavaScript no navegador para restaurar.",
+        "Envoi à la télé…": "Enviando para a TV…",
+        "La télé ne répond plus\u{A0}: vérifie qu’elle affiche toujours le QR code.":
+            "A TV parou de responder: verifique se ela ainda mostra o QR code.",
+        "FluxTV\u{A0}: sauvegarde": "FluxTV: backup",
     ]
 }

@@ -79,6 +79,12 @@ final class AppModel: ObservableObject {
     @Published var toast: Toast?
     /// Écran « Changer de source » ouvert.
     @Published var changingSource = false
+    /// Pavé du code parental à l'écran.
+    @Published var codeRequest: CodeRequest?
+    /// Suite prévue une fois le pavé refermé (deux écrans ne s'ouvrent pas l'un sur l'autre en même temps).
+    private var afterCode: (() -> Void)?
+    /// Le moment est venu d'inviter à noter l'app (iPhone et iPad).
+    @Published var asksRating = false
     /// Mise en veille du lecteur.
     @Published private(set) var sleepTimer: SleepTimer?
     /// Rappel à montrer : le programme demandé avec « Me prévenir » commence.
@@ -110,6 +116,7 @@ final class AppModel: ObservableObject {
     private var reopenSettings = false
 
     init() {
+        startFresh()
         // Favoris, reprises et réglages : tous les écrans se mettent à jour
         forwards = [
             library.objectWillChange.sink { [weak self] _ in self?.objectWillChange.send() },
@@ -133,7 +140,41 @@ final class AppModel: ObservableObject {
         Task { if let all = allLive { await show(all) } }
     }
 
+    // ───────────────────────────── Code parental ─────────────────────────────
+
+    /// Action protégée par le code parental, s'il y en a un.
+    func withCode(_ reason: String? = nil, _ action: @escaping () -> Void) {
+        if settings.parentalCode == nil { action() } else { codeRequest = CodeRequest(reason: reason, onSuccess: action) }
+    }
+
+    func codeAccepted(_ request: CodeRequest) {
+        afterCode = request.onSuccess
+        codeRequest = nil
+    }
+
+    func codeClosed() {
+        let next = afterCode
+        afterCode = nil
+        next?()
+    }
+
+    func changeSource() { withCode(T("Pour changer de source.", "To change the source.")) { [weak self] in self?.changingSource = true } }
+
     // ───────────────────────────── Démarrage, compte ─────────────────────────────
+
+    /// Nouvelle installation : FluxTV repart de zéro, abonnement compris (le trousseau d'Apple, lui, garde ce que l'app y a mis).
+    private func startFresh() {
+        let d = UserDefaults.standard, key = "installed"
+        guard !d.bool(forKey: key) else { return }
+        d.set(true, forKey: key)
+        // Mise à jour d'une version qui ne notait rien : ses réglages ou sa bibliothèque sont là, tout reste
+        let known: Set = ["appLanguage", "lastTab", "hideAdult", "autoplayNext", "liveFormat", "networkCaching", "recentSearches", "webCacheEmptied", LibraryDefaults.key]
+        let saved = Bundle.main.bundleIdentifier.flatMap(d.persistentDomain(forName:)) ?? [:]
+        let file = LibraryFile.standard
+        let isUpdate = !known.isDisjoint(with: saved.keys)
+            || [file.url, file.oldURL].contains { $0.map { FileManager.default.fileExists(atPath: $0.path) } ?? false }
+        if !isUpdate { SourceKeychain.delete() }
+    }
 
     func start() {
         guard phase == .launching else { return }
@@ -439,6 +480,49 @@ final class AppModel: ObservableObject {
         return filter.shown(all, kind)
     }
 
+    /// Toutes les catégories du fournisseur, masquées comprises (réglages).
+    func allCategories(_ kind: ContentKind) async throws -> [Category] {
+        guard let repo else { return [] }
+        let all: [Category]
+        switch kind {
+        case .live: all = try await repo.live().categories
+        case .movie: all = try await repo.vodCategories()
+        default: all = try await repo.seriesCategories()
+        }
+        guard repo === self.repo else { throw CancellationError() }
+        library.follow(all, kind)
+        return all
+    }
+
+    /// Catégories affichées en ce moment, dans l'ordre choisi (réglages).
+    func shownCategories(_ kind: ContentKind) async throws -> [Category] {
+        guard kind == .live else { return filter.shown(try await allCategories(kind), kind) }
+        guard let repo else { return [] }
+        let all = try await repo.live(), filter = self.filter
+        return await Task.detached(priority: .userInitiated) { all.filtered(filter).categories }.value
+    }
+
+    /// Pays trouvés dans les listes, sans ce qui est masqué.
+    func countries() async throws -> [Country.Count] {
+        guard let repo else { return [] }
+        let all = try await repo.live(), filter = self.filter.allCountries
+        // Une source sans films ni séries a quand même ses pays
+        let movies = (try? await repo.vodCategories()) ?? [], series = (try? await repo.seriesCategories()) ?? []
+        guard repo === self.repo else { throw CancellationError() }
+        return await Task.detached(priority: .userInitiated) {
+            Country.detect(live: all.filtered(filter), movies: filter.shown(movies, .movie), series: filter.shown(series, .series))
+        }.value
+    }
+
+    /// Catégorie masquée depuis une liste (appui long). La réafficher passe par le contrôle parental.
+    func hideCategory(_ id: String, _ kind: ContentKind) {
+        Task {
+            guard let c = try? await allCategories(kind).first(where: { $0.id == id }) else { return }
+            library.setChoices { $0.setHidden(true, c, kind) }
+            showToast(T("«\u{A0}\(c.name)\u{A0}» masquée · réaffiche-la dans les réglages", "“\(c.name)” hidden · unhide it in Settings", "“\(c.name)” oculta · reexiba nas Configurações"))
+        }
+    }
+
     /// Filtre pour les films et les séries de toutes les catégories à la fois (recherche).
     func fullFilter() async throws -> ContentFilter {
         guard let repo, !filter.choices.isEmpty else { return filter }
@@ -476,7 +560,37 @@ final class AppModel: ObservableObject {
         Array(library.data.continueWatching(limit: LibraryData.historyMax).filter(filter.shows).prefix(20))
     }
 
+    // ───────────────────────────── Sauvegarde ─────────────────────────────
+
+    /// Favoris, reprises, historique et « vus » de la source en place, sans rien de son compte.
+    func makeBackup() -> Data? {
+        guard let source else { return nil }
+        return try? Backup.make(library.data, source: source, live: allLive?.categories ?? [],
+                                tracks: Backup.Tracks(audio: settings.audioLanguage, subtitles: settings.subtitleLanguage))
+    }
+
+    /// Ajoute une sauvegarde à ce qui est déjà là. Nombre d'éléments lus ; nil : ce fichier n'en est pas une.
+    func restoreBackup(_ data: Data) -> Int? {
+        guard let source, let found = Backup.read(data, source: source, live: allLive?.categories ?? []) else { return nil }
+        library.restore(found)
+        settings.audioLanguage = settings.audioLanguage ?? found.tracks.audio
+        settings.subtitleLanguage = settings.subtitleLanguage ?? found.tracks.subtitles
+        return found.count
+    }
+
     // ───────────────────────────── Lecture ─────────────────────────────
+
+    /// Lecteur refermé après `seconds` de lecture. Ni la démo ni une copie personnelle n'invitent à noter l'app.
+    func watched(_ seconds: Double, failed: Bool) {
+        #if os(iOS)
+        guard let source, source != .demo, EmbeddedAccount.load() == nil else { return }
+        var usage = settings.rating
+        let ask = usage.add(seconds, failed: failed)
+        if ask { usage.asked = true }
+        settings.rating = usage
+        if ask { asksRating = true }
+        #endif
+    }
 
     /// Format du direct qui a marché pendant cette session après l'échec de l'autre (réglage « auto »).
     var sessionLiveExtension: String?

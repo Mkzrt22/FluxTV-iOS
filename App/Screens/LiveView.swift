@@ -58,7 +58,7 @@ struct LiveView: View {
                 .padding(.leading, Theme.pagePadding)
             } else {
                 VStack(spacing: 0) {
-                    CategoryChips(chips: chips, selection: $selection)
+                    CategoryChips(chips: chips, kind: .live, selection: $selection)
                     channelList(chips)
                 }
             }
@@ -133,6 +133,7 @@ struct LiveView: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(FluxButtonStyle(focusScale: 1.03, cornerRadius: 12))
+        .categoryMenu(chip, .live)
         .accessibilityAddTraits(selected ? .isSelected : [])
     }
 
@@ -240,7 +241,7 @@ private struct ChannelMenu: ViewModifier {
             if order && on {
                 Button { move(-1) } label: { Label(T("Monter dans les favoris", "Move up in favorites"), systemImage: "arrow.up") }
                 Button { move(1) } label: { Label(T("Descendre dans les favoris", "Move down in favorites"), systemImage: "arrow.down") }
-                Button { move(-LibraryData.favoritesMax) } label: { Label(T("Mettre en premier", "Move to the top"), systemImage: "arrow.up.to.line") }
+                Button { move(-app.library.data.favorites.count) } label: { Label(T("Mettre en premier", "Move to the top"), systemImage: "arrow.up.to.line") }
             }
         }
     }

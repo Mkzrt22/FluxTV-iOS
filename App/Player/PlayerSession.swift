@@ -64,6 +64,8 @@ final class PlayerSession: ObservableObject {
     /// Pause due à un appel ou à une autre app : la lecture reprend ensuite toute seule.
     private var interrupted = false
     private var toggledAt = Date.distantPast
+    /// Secondes regardées avant la vidéo en cours, depuis l'ouverture du lecteur.
+    private var watchedBefore: Double = 0
     /// Pistes choisies à la main dans cette vidéo : elles passent avant les langues retenues, même après une coupure.
     private var chosenAudio: Int32?, chosenSubtitle: Int32?
     /// Choix de pistes encore permis pour cette ouverture (VLC en refuse parfois une : ne pas insister).
@@ -147,6 +149,7 @@ final class PlayerSession: ObservableObject {
     func finish() {
         guard engine.onSignal != nil else { return }
         save()
+        app.watched(watchedBefore + watch.played, failed: watch.failure != nil)
         for t in [ticking, opening, counting, preparing, seeking] { t?.cancel() }
         engine.onSignal = nil
         engine.onTime = nil
@@ -180,6 +183,7 @@ final class PlayerSession: ObservableObject {
         for t in [opening, preparing, seeking] { t?.cancel() }
         seekTarget = nil
         item = new
+        watchedBefore += watch.played
         watch = Self.supervisor(for: new)
         lastSave = Date()
         isOver = false

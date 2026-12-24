@@ -16,6 +16,9 @@ struct SetupView: View {
     @State private var epgURL = ""
     @State private var error: String?
     @State private var connection: Task<Void, Never>?
+    #if os(tvOS)
+    @State private var showsPhone = false
+    #endif
     private var busy: Bool { connection != nil }
 
     var body: some View {
@@ -34,9 +37,27 @@ struct SetupView: View {
                         .fixedSize(horizontal: false, vertical: true)
                 }
 
+                #if os(tvOS)
+                Button { showsPhone = true } label: {
+                    HStack(spacing: Theme.s(16)) {
+                        Image(systemName: "qrcode").font(.system(size: Theme.s(28), weight: .semibold)).foregroundStyle(Theme.accentBright)
+                        VStack(alignment: .leading, spacing: Theme.s(3)) {
+                            Text(T("Depuis mon téléphone", "From my phone")).font(Theme.title(17)).foregroundStyle(Theme.text)
+                            Text(T("Scanne un QR code et tape tout sur ton téléphone. Le plus simple.", "Scan a QR code and type everything on your phone. The easiest way."))
+                                .font(Theme.body(14)).foregroundStyle(Theme.textDim)
+                        }
+                        Spacer(minLength: 0)
+                    }
+                    .padding(Theme.s(16))
+                    .background(RoundedRectangle(cornerRadius: Theme.s(16), style: .continuous).fill(Theme.glassStrong))
+                }
+                .buttonStyle(FluxButtonStyle(focusScale: 1.03, cornerRadius: 16))
+                .disabled(busy)
+                #endif
+
                 Picker(T("Type de source", "Source type"), selection: $mode) {
                     Text(T("Compte Xtream", "Xtream account")).tag(Mode.xtream)
-                    Text(T("Lien M3U", "M3U link")).tag(Mode.playlist)
+                    Text(T("Playlist M3U", "M3U playlist")).tag(Mode.playlist)
                 }
                 .pickerStyle(.segmented)
 
@@ -86,6 +107,9 @@ struct SetupView: View {
         .onAppear { fill() }
         // Écran refermé pendant la connexion : la source en place ne change pas
         .onDisappear { connection?.cancel() }
+        #if os(tvOS)
+        .fullScreenCover(isPresented: $showsPhone) { PhonePage(.source).environmentObject(app) }
+        #endif
         .animation(.easeInOut(duration: 0.2), value: mode)
         .animation(.easeInOut(duration: 0.2), value: error)
     }
@@ -148,34 +172,12 @@ struct SetupView: View {
 
     private func connect() {
         error = nil
-        let source: Source
-        switch mode {
-        case .xtream:
-            // Lien de playlist Xtream collé dans le champ « Serveur »
-            if let a = XtreamAccount.fromPlaylistURL(server) {
-                source = .xtream(a)
-            } else {
-                let a = XtreamAccount(server: server, username: username, password: password)
-                guard a.isComplete else {
-                    error = T("Remplis le serveur, le nom d’utilisateur et le mot de passe.", "Fill in the server, username and password.")
-                    return
-                }
-                source = .xtream(a)
-            }
-        case .playlist:
-            let url = playlistURL.trimmingCharacters(in: .whitespacesAndNewlines)
-            guard url.lowercased().hasPrefix("http") else {
-                error = T("Colle l’adresse complète de ta playlist (elle commence par http).", "Paste the full address of your playlist (it starts with http).")
-                return
-            }
-            if let a = XtreamAccount.fromPlaylistURL(url) {
-                source = .xtream(a)
-            } else {
-                let epg = epgURL.trimmingCharacters(in: .whitespacesAndNewlines)
-                source = .playlist(url: url, epg: epg.isEmpty ? nil : epg)
-            }
+        if let source = mode == .xtream ? Source.typed(server: server, username: username, password: password) : Source.typed(playlist: playlistURL, epg: epgURL) {
+            run(source)
+        } else {
+            error = mode == .xtream ? T("Remplis le serveur, le nom d’utilisateur et le mot de passe.", "Fill in the server, username and password.")
+                : T("Indique l’adresse de la playlist.", "Enter the playlist URL.")
         }
-        run(source)
     }
 
     private func tryDemo() {

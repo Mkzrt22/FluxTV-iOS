@@ -33,14 +33,14 @@ enum Theme {
     /// Marge et bords des écrans dont l'image va jusqu'au bout de la télé (fiches).
     static let bleedPadding: CGFloat = 80
     static let bleedEdges: Edge.Set = .all
-    /// Plus petit texte lisible à cette distance.
-    private static let smallest: CGFloat = 26
+    /// Plus petit texte lisible à cette distance ; en capitales, un peu moins suffit.
+    private static let smallest: CGFloat = 26, smallestCaps: CGFloat = 23
     #else
     static let scale: CGFloat = 1
     static let pagePadding: CGFloat = 20
     static let bleedPadding: CGFloat = 20
     static let bleedEdges: Edge.Set = .top
-    private static let smallest: CGFloat = 11
+    private static let smallest: CGFloat = 11, smallestCaps: CGFloat = 10
     #endif
 
     static func s(_ v: CGFloat) -> CGFloat { v * scale }
@@ -53,7 +53,7 @@ enum Theme {
     static func bodyRegular(_ size: CGFloat = 15) -> Font { .custom("Manrope-Regular", size: text(size)) }
     static func label(_ size: CGFloat = 15) -> Font { .custom("Manrope-SemiBold", size: text(size)) }
     static func strong(_ size: CGFloat = 15) -> Font { .custom("Manrope-Bold", size: text(size)) }
-    static func eyebrow(_ size: CGFloat = 11) -> Font { .custom("Manrope-Bold", size: s(size)) }
+    static func eyebrow(_ size: CGFloat = 11) -> Font { .custom("Manrope-Bold", size: max(s(size), smallestCaps)) }
     static func mono(_ size: CGFloat = 13) -> Font { .custom("Manrope-SemiBold", size: text(size)).monospacedDigit() }
 }
 

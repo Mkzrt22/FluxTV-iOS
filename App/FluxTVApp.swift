@@ -1,3 +1,4 @@
+import StoreKit
 import SwiftUI
 import UIKit
 
@@ -48,6 +49,11 @@ struct FluxTVApp: App {
 struct RootView: View {
     @EnvironmentObject private var app: AppModel
     @State private var askLanguage = Lang.chosen == nil
+    /// Animation d'ouverture, au démarrage à froid seulement.
+    @State private var intro = Lang.chosen != nil && !UIAccessibility.isReduceMotionEnabled
+    #if os(iOS)
+    @Environment(\.requestReview) private var requestReview
+    #endif
 
     var body: some View {
         ZStack {
@@ -87,10 +93,26 @@ struct RootView: View {
         }
         .animation(.easeInOut(duration: 0.35), value: askLanguage)
         .animation(.easeInOut(duration: 0.35), value: app.phase)
+        .disabled(intro)
+        .overlay { if intro { IntroView { intro = false } } }
         .messages()
         #if os(tvOS)
         // Rappel d'un programme : ⏯ l'ouvre, où que soit la télécommande
         .onPlayPauseCommand { app.watchReminder() }
+        #endif
+        #if os(tvOS)
+        .fullScreenCover(item: $app.codeRequest, onDismiss: app.codeClosed) { PinPad(request: $0).environmentObject(app) }
+        #else
+        .sheet(item: $app.codeRequest, onDismiss: app.codeClosed) { PinPad(request: $0).environmentObject(app).preferredColorScheme(.dark) }
+        // La demande de note du système, une fois le lecteur refermé
+        .onChange(of: app.asksRating) { _, asks in
+            guard asks else { return }
+            app.asksRating = false
+            Task {
+                try? await Task.sleep(nanoseconds: 1_500_000_000)
+                requestReview()
+            }
+        }
         #endif
         .fullScreenCover(item: $app.player) { request in
             PlayerView(request: request, app: app)

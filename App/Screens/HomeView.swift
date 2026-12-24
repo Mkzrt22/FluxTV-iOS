@@ -111,7 +111,7 @@ struct HomeView: View {
                         .fixedSize(horizontal: false, vertical: true)
                 }
                 .frame(maxWidth: Theme.s(520), alignment: .leading)
-                PillButton(title: T("Changer de source", "Change source"), primary: false) { app.changingSource = true }
+                PillButton(title: T("Changer de source", "Change source"), primary: false) { app.changeSource() }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(Theme.s(16))

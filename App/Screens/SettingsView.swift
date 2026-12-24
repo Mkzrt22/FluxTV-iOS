@@ -1,24 +1,24 @@
 import SwiftUI
 
-/// Réglages : source, langue, lecture, contenus, données, à propos.
+/// Réglages : source, langue, lecture, son et sous-titres, contenus, données, à propos.
 struct SettingsView: View {
     @EnvironmentObject private var app: AppModel
     @State private var confirmRemoval = false
     @State private var confirmClear = false
     @State private var refreshing = false
+    @State private var showsParental = false
+    @State private var showsBackup = false
 
     // Réglages : liaisons explicites (l'objet des réglages est partagé par toute l'app)
     private var autoplay: Binding<Bool> { Binding(get: { app.settings.autoplayNext }, set: { app.settings.autoplayNext = $0 }) }
     private var liveFormat: Binding<String> { Binding(get: { app.settings.liveFormat }, set: { app.settings.liveFormat = $0 }) }
     private var caching: Binding<Int> { Binding(get: { app.settings.networkCaching }, set: { app.settings.networkCaching = $0 }) }
-    private var hideAdult: Binding<Bool> { Binding(get: { app.settings.hideAdult }, set: { app.settings.hideAdult = $0 }) }
     private var language: Binding<Tr.Language> { Binding(get: { app.language }, set: { app.changeLanguage($0) }) }
-
-    private var version: String {
-        let v = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "1.0"
-        let b = Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? "1"
-        return "\(v) (\(b))"
-    }
+    /// Langues retenues par le lecteur ; vide : il choisit.
+    private var audio: Binding<String> { Binding(get: { app.settings.audioLanguage ?? "" }, set: { app.settings.audioLanguage = $0.isEmpty ? nil : $0 }) }
+    private var subtitles: Binding<String> { Binding(get: { app.settings.subtitleLanguage ?? "" }, set: { app.settings.subtitleLanguage = $0.isEmpty ? nil : $0 }) }
+    private var subtitleSize: Binding<SubtitleSize> { Binding(get: { app.settings.subtitleStyle.size }, set: { app.settings.subtitleStyle.size = $0 }) }
+    private var subtitleBackground: Binding<Bool> { Binding(get: { app.settings.subtitleStyle.background }, set: { app.settings.subtitleStyle.background = $0 }) }
 
     var body: some View {
         List {
@@ -55,10 +55,10 @@ struct SettingsView: View {
                     }
                 }
                 .disabled(refreshing)
-                Button { app.changingSource = true } label: {
+                Button { app.changeSource() } label: {
                     Label(T("Changer de source", "Change source"), systemImage: "arrow.left.arrow.right")
                 }
-                Button(role: .destructive) { confirmRemoval = true } label: {
+                Button(role: .destructive) { app.withCode(T("Pour retirer la source.", "To remove the source.")) { confirmRemoval = true } } label: {
                     Label(T("Retirer cette source", "Remove this source"), systemImage: "rectangle.portrait.and.arrow.right")
                 }
             } header: { Text(T("Source", "Source")) }
@@ -91,10 +91,49 @@ struct SettingsView: View {
             }
 
             Section {
-                Toggle(isOn: hideAdult) { Label(T("Masquer les contenus pour adultes", "Hide adult content"), systemImage: "eye.slash") }
-            } header: { Text(T("Contenus", "Content")) }
+                Picker(selection: audio) {
+                    Text(T("Automatique", "Automatic")).tag("")
+                    languages(app.settings.audioLanguage)
+                } label: { Label(T("Langue du son", "Audio language"), systemImage: "waveform") }
+                .tvPickerStyle()
+                Picker(selection: subtitles) {
+                    Text(T("Automatique", "Automatic")).tag("")
+                    Text(T("Aucun", "None")).tag(TrackMemory.off)
+                    languages(app.settings.subtitleLanguage)
+                } label: { Label(T("Sous-titres", "Subtitles"), systemImage: "captions.bubble") }
+                .tvPickerStyle()
+                Picker(selection: subtitleSize) {
+                    ForEach(SubtitleSize.allCases, id: \.self) { Text($0.label).tag($0) }
+                } label: { Label(T("Taille des sous-titres", "Subtitle size"), systemImage: "textformat.size") }
+                .tvPickerStyle()
+                Toggle(isOn: subtitleBackground) { Label(T("Fond sombre derrière les sous-titres", "Dark background behind subtitles"), systemImage: "rectangle.fill") }
+            } header: { Text(T("Son et sous-titres", "Audio and subtitles")) } footer: {
+                Text(T("La langue choisie dans le lecteur est retenue ici.", "The language you choose in the player is remembered here."))
+            }
 
             Section {
+                NavigationLink {
+                    ChoicesView()
+                } label: {
+                    LabeledContent { Text(ChoicesView.summary(app.library.data.choices.countries)) } label: {
+                        Label(T("Mes pays et catégories", "My countries and categories"), systemImage: "globe.europe.africa")
+                    }
+                }
+                Button { app.withCode { showsParental = true } } label: {
+                    HStack {
+                        Label(T("Contrôle parental", "Parental controls"), systemImage: "lock")
+                        Spacer(minLength: 0)
+                        Text(app.settings.parentalCode == nil ? T("Sans code", "No PIN") : T("Code en place", "PIN set")).foregroundStyle(.secondary)
+                    }
+                }
+            } header: { Text(T("Contenus", "Content")) } footer: {
+                Text(T("Contenus pour adultes et catégories masquées\u{A0}: dans Contrôle parental.", "Adult content and hidden categories: under Parental controls."))
+            }
+
+            Section {
+                Button { app.withCode { showsBackup = true } } label: {
+                    Label(T("Sauvegarde et restauration", "Backup and restore"), systemImage: "externaldrive")
+                }
                 Button(role: .destructive) { confirmClear = true } label: {
                     Label(T("Effacer l’historique, les reprises et les favoris", "Clear history, resume points and favorites"), systemImage: "trash")
                 }
@@ -103,7 +142,10 @@ struct SettingsView: View {
             }
 
             Section {
-                row(T("Version", "Version"), version)
+                row(T("Version", "Version"), AssistanceView.version)
+                NavigationLink {
+                    AssistanceView()
+                } label: { Label(T("Assistance", "Support"), systemImage: "questionmark.circle") }
                 NavigationLink {
                     LegalView()
                 } label: { Label(T("Licences et confidentialité", "Licenses and privacy"), systemImage: "doc.text") }
@@ -116,17 +158,18 @@ struct SettingsView: View {
                 }
                 #endif
             } header: { Text(T("À propos", "About")) } footer: {
-                Text(T("En dehors de la démo, FluxTV lit tes propres sources. Utilise uniquement les contenus auxquels tu as légalement accès.",
-                       "Outside the demo, FluxTV plays your own sources. Only use content you have legal access to."))
+                Text(T("FluxTV est un lecteur\u{A0}: il ne fournit aucune chaîne ni aucun contenu. Utilise uniquement les contenus auxquels tu as légalement accès.",
+                       "FluxTV is a player: it provides no channels or content. Only use content you have legal access to."))
             }
         }
-        #if os(iOS)
-        .listStyle(.insetGrouped)
-        .scrollContentBackground(.hidden)
-        .navigationBarTitleDisplayMode(.inline)
+        .fluxList()
+        .screenTitle(T("Réglages", "Settings"))
+        .navigationDestination(isPresented: $showsParental) { ParentalView() }
+        #if os(tvOS)
+        .fullScreenCover(isPresented: $showsBackup) { PhonePage(.backup).environmentObject(app) }
+        #else
+        .navigationDestination(isPresented: $showsBackup) { BackupView() }
         #endif
-        .fluxScreen()
-        .navigationTitle(T("Réglages", "Settings"))
         .confirmationDialog(T("Retirer cette source\u{A0}?", "Remove this source?"), isPresented: $confirmRemoval, titleVisibility: .visible) {
             Button(T("Retirer", "Remove"), role: .destructive) { app.removeSource() }
             Button(T("Annuler", "Cancel"), role: .cancel) {}
@@ -159,6 +202,13 @@ struct SettingsView: View {
         }
     }
 
+    /// Langues les plus courantes, et celle qui est retenue si elle n'en est pas.
+    private func languages(_ current: String?) -> some View {
+        var all = ["fr", "en", "pt", "es", "de", "it", "ar", "tr", "nl", "pl", "ru", "ja", "ko", "hi", "zh"]
+        if let current, current != TrackMemory.off, !all.contains(current) { all.append(current) }
+        return ForEach(all, id: \.self) { Text(Languages.name($0) ?? $0).tag($0) }
+    }
+
     private func row(_ title: String, _ value: String) -> some View {
         HStack {
             Text(title).foregroundStyle(Theme.text)
@@ -181,6 +231,7 @@ private struct LicenseNoticesView: View {
                 ForEach(Self.paragraphs.indices, id: \.self) { i in
                     Text(verbatim: Self.paragraphs[i])
                         .fixedSize(horizontal: false, vertical: true)
+                        .tvReadable()
                 }
             }
             .font(Theme.bodyRegular(14))
@@ -189,7 +240,7 @@ private struct LicenseNoticesView: View {
             .frame(maxWidth: Theme.s(820), alignment: .leading)
         }
         .fluxScreen()
-        .navigationTitle(T("Textes des licences", "License texts"))
+        .screenTitle(T("Textes des licences", "License texts"))
     }
 }
 
@@ -274,7 +325,7 @@ struct LegalView: View {
             .frame(maxWidth: Theme.s(820), alignment: .leading)
         }
         .fluxScreen()
-        .navigationTitle(T("Licences et confidentialité", "Licenses and privacy"))
+        .screenTitle(T("Licences et confidentialité", "Licenses and privacy"))
     }
 
     private func block(_ title: String, _ text: String) -> some View {
@@ -282,6 +333,7 @@ struct LegalView: View {
             Text(title).font(Theme.title(17)).foregroundStyle(Theme.text)
             Text(text).font(Theme.bodyRegular(14)).foregroundStyle(Theme.textDim).fixedSize(horizontal: false, vertical: true)
         }
+        .tvReadable()
     }
 }
 

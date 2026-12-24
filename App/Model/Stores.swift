@@ -209,6 +209,17 @@ final class LibraryStore: ObservableObject {
     }
     func removeReminder(_ id: String) { update { $0.removeReminder(id) } }
 
+    /// Sauvegarde restaurée : elle s'ajoute à ce qui est déjà là, source par source.
+    func restore(_ content: Backup.Content) {
+        for (source, lib) in content.others {
+            var mine = archive.sources[source] ?? LibraryData()
+            mine.merge(lib)
+            archive.update(source, mine)
+        }
+        update { $0.merge(content.library) }
+        scheduleSave()
+    }
+
     /// « Tout effacer » : ce qui était masqué le reste.
     func clearAll() { update { $0 = $0.cleared } }
 }
@@ -237,6 +248,8 @@ final class SettingsStore: ObservableObject {
     }
     /// Code parental (son empreinte) ; nil : pas de code.
     @Published var parentalCode: ParentalCode? { didSet { defaults.set(parentalCode.flatMap { try? JSONEncoder().encode($0) }, forKey: "parentalCode") } }
+    /// Temps passé dans le lecteur, pour savoir quand inviter à noter l'app.
+    var rating: RatePolicy { didSet { defaults.set(try? JSONEncoder().encode(rating), forKey: "rating") } }
     @Published private(set) var recentSearches: [String] { didSet { defaults.set(recentSearches, forKey: "recentSearches") } }
 
     init() {
@@ -254,6 +267,7 @@ final class SettingsStore: ObservableObject {
         subtitleStyle = SubtitleStyle(size: d.string(forKey: "subtitleSize").flatMap(SubtitleSize.init(rawValue:)) ?? .normal,
                                       background: d.bool(forKey: "subtitleBackground"))
         parentalCode = d.data(forKey: "parentalCode").flatMap { try? JSONDecoder().decode(ParentalCode.self, from: $0) }
+        rating = d.data(forKey: "rating").flatMap { try? JSONDecoder().decode(RatePolicy.self, from: $0) } ?? RatePolicy()
         recentSearches = d.stringArray(forKey: "recentSearches") ?? []
     }
 
