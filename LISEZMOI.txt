@@ -112,6 +112,8 @@ Bon à savoir
     vidéos suivantes, tout comme le format d'image.
   - Minuterie de mise en veille (Ⓨ dans le lecteur) : 30, 60 ou 90 min, ou la fin du
     programme en direct ; un message prévient 1 min avant l'arrêt du lecteur.
+  - Chaque source garde ses favoris, ses reprises et ses catégories masquées : ils
+    reviennent quand tu la remets.
   - En direct, après une pause de plus de 30 s, la lecture reprend sur le direct.
   - Une pause tient jusqu'à Lecture, même si le serveur coupe la connexion pendant la
     pause : Lecture rouvre alors la vidéo au même endroit.

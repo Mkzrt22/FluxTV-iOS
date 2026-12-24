@@ -9,7 +9,7 @@ Fichiers fournis :
 |---|---|
 | `FluxTV-Player-Store.msixupload` | le paquet à déposer (version publique, **sans** ton compte) |
 | `Captures/*.png` | captures d'écran 1920 × 1080 (mode démonstration) ; `*-en.png` : les mêmes en anglais, `*-pt.png` en portugais |
-| `Fiche-Store-Bresil.md` | depuis la 1.6 : fiche en portugais du Brésil, nouveautés 1.6 et Pack Soutien en portugais |
+| `Fiche-Store-Bresil.md` | depuis la 1.6 : fiche en portugais du Brésil, nouveautés 1.6 et 1.6.1, Pack Soutien en portugais |
 | `Images/*.png` | affiche, boîte, icône et visuels Xbox ; `*-en.png` : versions anglaises (slogan traduit), `*-pt.png` en portugais |
 | `Notes-certification.txt` | texte (en anglais) pour l'équipe de certification |
 | `confidentialite.html` | politique de confidentialité à mettre en ligne |
@@ -152,6 +152,8 @@ IMPORTANT : FluxTV Player est un lecteur multimédia. Il ne fournit, n'héberge 
 ```
 
 ### Nouveautés de cette version
+
+Version 1.6.1 : texte dans `Fiche-Store-Bresil.md` (« Nouveautés 1.6.1 »), pour les trois fiches.
 
 Version 1.6 : texte dans `Fiche-Store-Bresil.md` (fin du document), pour les trois fiches.
 
@@ -325,6 +327,8 @@ IMPORTANT: FluxTV Player is a media player. It does not provide, host or sell an
 ```
 
 ### What's new in this version
+
+Version 1.6.1: text in `Fiche-Store-Bresil.md` (“Nouveautés 1.6.1”), for all three listings.
 
 Version 1.6: text in `Fiche-Store-Bresil.md` (end of the document), for all three listings.
 
@@ -601,6 +605,36 @@ Ce qui change dans la soumission :
 
 Avant d'envoyer, essaie la 1.6 sur ta Xbox (`FluxTV-Xbox.zip` de la même compilation) : Réglages › Langue ›
 Português, un film mis en pause quelques minutes puis repris, et un film en MKV.
+
+La 1.6 est en ligne sur le Microsoft Store en français, en anglais et en portugais depuis le 21 décembre 2026.
+
+## Version 1.6.1 (décembre 2026)
+
+Une mise à jour de corrections, sans rien de nouveau à déclarer :
+
+- **chaque source garde ses favoris, ses reprises et ses catégories masquées** : ils reviennent avec elle ; les données
+  de la 1.6 sont rattachées à la source en place au premier lancement ;
+- **contrôle parental** : contenus pour adultes mieux reconnus (chaînes, films, favoris, reprises), code demandé aussi pour
+  changer de source ou la supprimer ;
+- **noms** : titres de films gardés entiers, préfixes des listes mieux reconnus (mêmes règles que sur Android et iPhone) ;
+- **guide TV** : ☰ ouvre la liste des catégories, une panne du serveur est dite et réessayée, plusieurs guides par playlist,
+  et une playlist sans guide explique comment en ajouter un ;
+- **fiches** : « Lire la suite » pour les résumés trop longs, ⧉ pour celui d'un épisode, Ⓨ met une série en favori ;
+- **recherche** : ce qui n'a pas répondu est dit, avec la cause ; **films d'une playlist** lus avec l'identification
+  qu'elle demande ;
+- textes de 13 points au moins, typographie, pavé du code parental à la bonne taille sur PC.
+
+Ce qui change dans la soumission :
+
+1. **Paquet** : `FluxTV-Player-Store.msixupload` en version 1.6.1.0 (ligne « Identité » de `store.txt`).
+2. **Nouveautés** : texte 1.6.1 de `Fiche-Store-Bresil.md`, pour les trois fiches.
+3. **Notes pour la certification** : nouveau `Notes-certification.txt` (section « NEW IN 1.6.1 »).
+4. **Captures** : seulement `guide.png`, `guide-en.png` et `guide-pt.png` à remplacer (l'heure actuelle est maintenant bien
+   placée au-dessus de son trait).
+
+Avant d'envoyer, essaie la 1.6.1 sur ta Xbox (`FluxTV-Xbox.zip` de la même compilation), par-dessus la 1.6 : tes favoris et
+tes reprises sont toujours là ; ☰ dans le guide TV ; « Lire la suite » sur la fiche d'un film ; le code parental demandé pour
+changer de source ; puis une autre source, et retour à la première.
 
 ## Ta copie personnelle
 

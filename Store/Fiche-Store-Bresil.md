@@ -86,6 +86,8 @@ IMPORTANTE: o FluxTV Player é um player de mídia. Ele não fornece, não hospe
 
 ### Novidades desta versão
 
+Depuis la 1.6.1 : texte plus bas, « Nouveautés 1.6.1 ». Celui de la 1.6 (en ligne depuis le 21 décembre 2026), pour mémoire :
+
 ```
 Novidade: o FluxTV Player agora está em português do Brasil! Escolha o idioma na primeira abertura ou a qualquer momento em Configurações › Idioma. Os nomes das listas brasileiras também ficaram mais limpos: “BR: GLOBO FHD” aparece como “GLOBO”, com o selo FHD, e as versões dubladas, legendadas ou com áudio duplo ganham um selo (DUB, LEG, DUAL). Correção: o filme fica pausado de verdade, mesmo se o servidor cortar a conexão durante a pausa.
 ```
@@ -169,6 +171,28 @@ New: FluxTV Player now speaks Brazilian Portuguese. Pick the language at first l
 ```
 
 Si la 1.5.1 n'est pas encore publiée : ajoute à la fin `Also: many more formats play for movies and series (MKV, AC3, DTS or TrueHD audio…), and the controller always responds during playback.`
+
+---
+
+## Nouveautés 1.6.1 (les trois fiches)
+
+Fiche française (« Nouveautés de cette version ») :
+
+```
+Chaque source garde maintenant ses propres favoris, reprises et catégories masquées : changez de source sans rien perdre. Guide TV : toutes les catégories avec la touche Menu, et un message clair quand le serveur ne répond pas, avec un nouvel essai automatique. Résumés des films, des séries et des épisodes à lire en entier. Contrôle parental renforcé : contenus pour adultes mieux reconnus, code demandé aussi pour changer de source. Titres des films et des chaînes plus propres, films des playlists mieux lus, recherche plus complète, textes plus lisibles.
+```
+
+Fiche anglaise (« What's new in this version ») :
+
+```
+Each source now keeps its own favorites, resume points and hidden categories: switch sources without losing anything. TV guide: all your categories with the Menu button, and a clear message when the server doesn’t respond, with an automatic retry. Read the full summary of movies, series and episodes. Stronger parental controls: adult content is recognized more reliably, and the PIN is also required to change the source. Cleaner movie and channel titles, better playback of movies from playlists, a more complete search and easier-to-read text.
+```
+
+Fiche portugaise (« Novidades desta versão ») :
+
+```
+Agora cada fonte guarda seus próprios favoritos, o progresso e as categorias ocultas: troque de fonte sem perder nada. Guia de TV: todas as categorias com o botão Menu e uma mensagem clara quando o servidor não responde, com nova tentativa automática. Resumos de filmes, séries e episódios para ler por completo. Controle parental reforçado: conteúdo adulto reconhecido com mais precisão, e o PIN também é pedido para trocar de fonte. Títulos de filmes e canais mais limpos, filmes das listas M3U com reprodução melhor, busca mais completa e textos mais fáceis de ler.
+```
 
 ---
 

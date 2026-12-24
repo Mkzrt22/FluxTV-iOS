@@ -17,9 +17,15 @@ After choosing the language, select "Try the demo". No login is required. The de
 CONTROLS (Xbox controller)
 - Left menu: Home, Live TV, TV guide, Movies, Series, Search, Settings. B goes back one level; on Home, press B twice to exit.
 - Live TV: select a channel to play it; X on a channel shows its schedule for the day. During playback: A = controls and current program, X = channel list, Y or Menu = audio, subtitles, picture format and sleep timer, up/down or LB/RB = previous/next channel, View = previous channel, B = back.
-- TV guide (grid): left/right = previous/next program, up/down = previous/next channel, LT/RT = 2.5 hours earlier/later, View = back to now, A = watch.
-- Movies / Series: open a title, then "Play". During playback: A = pause, left/right = seek 10 s, LB/RB = seek 30 s, LT/RT = seek 5 min, Y or Menu = audio, subtitles, picture format and sleep timer, B = back.
+- TV guide (grid): left/right = previous/next program, up/down = previous/next channel, LB/RB = previous/next category, Menu = list of categories, LT/RT = 2.5 hours earlier/later, View = back to now, A = watch.
+- Movies / Series: open a title, then "Play"; Y = favorite (on an episode: watched / unwatched, View = full summary); a summary that is too long ends with "Read more" (up from the buttons, then A). During playback: A = pause, left/right = seek 10 s, LB/RB = seek 30 s, LT/RT = seek 5 min, Y or Menu = audio, subtitles, picture format and sleep timer, B = back.
 - Resume: stop a movie, it appears in "Continue watching" on the home screen.
+
+NEW IN 1.6.1
+- Each source keeps its own favorites, resume points and hidden categories. Data saved by version 1.6 is attached to the current source at first launch.
+- Parental controls: adult content is recognized more reliably (channels, movies, favorites, "Continue watching"), and the PIN, when there is one, is also required to change or remove the source.
+- TV guide: Menu opens the list of categories; when the server doesn't respond, the guide says so and tries again.
+- Full summaries of movies, series and episodes; clearer messages when part of a list couldn't be loaded.
 
 NEW IN 1.6
 - The whole app is now also in Brazilian Portuguese (Settings › "Language"), including dates, audio language names, the phone page and the demo.
