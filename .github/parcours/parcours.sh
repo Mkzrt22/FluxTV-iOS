@@ -1,6 +1,7 @@
 #!/bin/bash
 # GitHub : parcourt l'app sur un simulateur avec un faux fournisseur, photographie les écrans et note le trajet de la télécommande.
-# $1 « Apple TV », « iPhone » ou « iPad » ; $2 facultatif : un seul essai (ex. test4Reglages).
+# $1 « Apple TV », « iPhone » ou « iPad » ; $2 facultatif : un seul essai (ex. test4Reglages), après test1Depart
+# qui enregistre la source dont les autres ont besoin.
 set -uo pipefail
 cd "$(dirname "$0")/../.."
 out="$PWD/captures"
@@ -31,7 +32,7 @@ for i in $(seq 60); do grep -q "prêt" "$out/fournisseur.txt" && break; sleep 2;
 
 # Signature locale : sans elle, le trousseau du simulateur refuse de garder la source
 xcodebuild test -project FluxTV.xcodeproj -scheme "$schema" -destination "platform=$systeme Simulator,id=$udid" -derivedDataPath build/Parcours \
-  -resultBundlePath build/parcours.xcresult -parallel-testing-enabled NO ${2:+-only-testing:"$schema/$schema/$2"} \
+  -resultBundlePath build/parcours.xcresult -parallel-testing-enabled NO ${2:+-only-testing:"$schema/$schema/test1Depart" -only-testing:"$schema/$schema/$2"} \
   CODE_SIGN_STYLE=Manual CODE_SIGN_IDENTITY=- CODE_SIGNING_REQUIRED=NO DEVELOPMENT_TEAM= > "$out/xcodebuild.log" 2>&1
 fin=$?
 grep -E "^▸|: error:|error: |Test Case .*(started|passed|failed)|\*\* TEST" "$out/xcodebuild.log" | tee "$out/trajet.txt"
