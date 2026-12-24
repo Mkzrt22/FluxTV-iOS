@@ -78,6 +78,8 @@ namespace FluxTV.Services
         public bool SubtitleBackground { get => Get("subtitleBackground", false); set => Put("subtitleBackground", value); }
         /// <summary>Format d'image du lecteur : "uniform" (adapter), "uniformToFill" (remplir) ou "fill" (étirer).</summary>
         public string VideoStretch { get => Get("videoStretch", "uniform"); set => Put("videoStretch", value ?? "uniform"); }
+        /// <summary>Écran d'ambiance (affiches et heure) après 5 minutes sans rien toucher sur l'accueil.</summary>
+        public bool AmbientScreen { get => Get("ambientScreen", true); set => Put("ambientScreen", value); }
         /// <summary>Retard voulu sur le direct HLS, en secondes : 0 = celui du flux ; plus grand = moins de coupures.</summary>
         public int LiveBufferSeconds { get => Get("liveBuffer", 0); set => Put("liveBuffer", value); }
         /// <summary>Tri des films et séries : "provider" (ordre du fournisseur), "recent", "title" ou "rating".</summary>

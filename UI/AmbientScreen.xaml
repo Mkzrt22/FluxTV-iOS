@@ -1,0 +1,28 @@
+<ui:Modal
+    x:Class="FluxTV.UI.AmbientScreen"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:ui="using:FluxTV.UI">
+
+    <!-- Écran d'ambiance : une affiche d'un côté, l'heure de l'autre ; ils échangent leurs places toutes les minutes -->
+    <Grid x:Name="Root" Background="{StaticResource AbyssBrush}" Opacity="0">
+        <Grid x:Name="Scene" Margin="72,40" ColumnSpacing="56">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="*" />
+            </Grid.ColumnDefinitions>
+            <Grid x:Name="Posters" AutomationProperties.AccessibilityView="Raw">
+                <ui:RemoteImage x:Name="PictureA" DecodeHeight="420" Radius="16" HorizontalAlignment="Center" VerticalAlignment="Center" Opacity="0" />
+                <ui:RemoteImage x:Name="PictureB" DecodeHeight="420" Radius="16" HorizontalAlignment="Center" VerticalAlignment="Center" Opacity="0" />
+            </Grid>
+            <StackPanel x:Name="Info" Grid.Column="1" VerticalAlignment="Center">
+                <StackPanel.RenderTransform>
+                    <TranslateTransform x:Name="InfoShift" />
+                </StackPanel.RenderTransform>
+                <TextBlock x:Name="ClockText" Style="{StaticResource DisplayText}" FontSize="84" LineHeight="96" MaxLines="1" TextWrapping="NoWrap" />
+                <TextBlock x:Name="DateText" Style="{StaticResource TitleText}" FontSize="20" Foreground="{StaticResource TextDimBrush}" />
+                <TextBlock x:Name="TitleText" Style="{StaticResource BodyText}" FontSize="17" LineHeight="24" MaxLines="2" Margin="0,30,0,0" />
+            </StackPanel>
+        </Grid>
+    </Grid>
+</ui:Modal>

@@ -234,6 +234,16 @@
                 </StackPanel>
             </Border>
 
+            <!-- Accueil -->
+            <TextBlock Text="{ui:T Fr='ACCUEIL', En='HOME'}" Style="{StaticResource EyebrowText}" Margin="0,24,0,0" />
+            <Border Style="{StaticResource Card}">
+                <StackPanel>
+                    <ToggleSwitch x:Name="AmbientSwitch" Header="{ui:T Fr='Écran d’ambiance', En='Ambient screen'}" OnContent="{ui:T Fr='Oui', En='On'}" OffContent="{ui:T Fr='Non', En='Off'}" Toggled="OnToggled" />
+                    <TextBlock Style="{StaticResource SettingText}"
+                               Text="{ui:T Fr='Après 5 minutes sans rien toucher sur l’accueil, les affiches défilent avec l’heure. N’importe quelle touche en sort.', En='After 5 minutes idle on the home screen, posters fade in and out with the time. Press any button to leave.'}" />
+                </StackPanel>
+            </Border>
+
             <!-- Contrôle parental : code à 4 chiffres (jamais affiché), contenus pour adultes, catégories masquées. Avec un
                  code, il est demandé pour afficher les contenus pour adultes et pour réafficher une catégorie. -->
             <TextBlock Text="{ui:T Fr='CONTRÔLE PARENTAL', En='PARENTAL CONTROLS'}" Style="{StaticResource EyebrowText}" Margin="0,24,0,0" />

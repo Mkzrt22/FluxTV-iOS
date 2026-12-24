@@ -38,7 +38,9 @@ namespace FluxTV.Views
 
         readonly AppState app = AppState.Current;
         readonly DispatcherTimer toastTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(2.6) };
-        readonly DispatcherTimer reminderTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(10) };
+        /// <summary>Rappels et écran d'ambiance.</summary>
+        readonly DispatcherTimer quietTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(10) };
+        readonly Ambience ambience = new Ambience();
         /// <summary>Rappel affiché (null : aucun), et moment où il s'efface tout seul.</summary>
         Reminder reminder;
         DateTime reminderUntil;
@@ -85,8 +87,12 @@ namespace FluxTV.Views
                 toastTimer.Stop();
                 ToastHide.Begin();
             };
-            reminderTimer.Tick += (s, e) => CheckReminders();
-            reminderTimer.Start();
+            quietTimer.Tick += (s, e) =>
+            {
+                CheckReminders();
+                CheckAmbience();
+            };
+            quietTimer.Start();
             app.ToastRequested += ShowToast;
             app.PlayRequested += OpenPlayer;
             app.SourceChanged += OnSourceChanged;
@@ -171,7 +177,7 @@ namespace FluxTV.Views
         public void Detach()
         {
             toastTimer.Stop();
-            reminderTimer.Stop();
+            quietTimer.Stop();
             app.ToastRequested -= ShowToast;
             app.PlayRequested -= OpenPlayer;
             app.SourceChanged -= OnSourceChanged;
@@ -710,9 +716,12 @@ namespace FluxTV.Views
                 return;
             }
             if (app.TestMode || app.Library.Data.Reminders.Count == 0) return;
-            if (introBlocking || setupMode || rateOpen || PinPad.IsOpen || Modal.IsAnyOpen) return;
+            if (introBlocking || setupMode || rateOpen || PinPad.IsOpen || (Modal.IsAnyOpen && !AmbientScreen.IsOpen)) return;
             var due = app.TakeDueReminder(player?.LiveChannelId);
-            if (due != null) ShowReminder(due);
+            if (due == null) return;
+            // Écran d'ambiance : il laisse d'abord la place
+            AmbientScreen.CloseNow();
+            ShowReminder(due);
         }
 
         /// <summary>Bandeau affiché jusqu'à 30 s après le début du programme (30 s au moins), par-dessus la page ou le lecteur.</summary>
@@ -797,6 +806,37 @@ namespace FluxTV.Views
             if (rateOpen) CloseRate();
             Modal.CloseAll();
             app.Play(ch, app.ZapList(ch));
+        }
+
+        // ───────────────────────────── Écran d'ambiance ─────────────────────────────
+
+        /// <summary>Touche (App), souris ou doigt : l'écran d'ambiance s'en va, ou attend de nouveau 5 minutes.</summary>
+        public void NoteInput()
+        {
+            ambience.Touch();
+            AmbientScreen.Wake();
+        }
+
+        /// <summary>Toutes les 10 s : l'écran d'ambiance vient après 5 minutes sans rien toucher, l'accueil seul à l'écran.</summary>
+        void CheckAmbience()
+        {
+            var alone = ContentFrame.Content is HomePage && app.Settings.AmbientScreen && !app.TestMode && Window.Current.Visible
+                        && player == null && reminder == null && !setupMode && !introBlocking && !rateOpen && !PinPad.IsOpen && !Modal.IsAnyOpen;
+            if (ambience.Tick(alone, quietTimer.Interval)) ShowAmbience();
+        }
+
+        void ShowAmbience()
+        {
+            if (!(ContentFrame.Content is HomePage home)) return;
+            var target = TvPage.CaptureFocus();
+            AmbientScreen.Show(home.AmbientSlides(), () =>
+            {
+                ambience.Touch();
+                // Accueil refait entre-temps (listes mises à jour) : le focus va sur la même carte, sinon la page choisit
+                if (ReferenceEquals(FocusManager.GetFocusedElement(), target.Element)) return;
+                railQuietUntil = DateTime.UtcNow.AddMilliseconds(600);
+                if (!home.Refocus(target)) home.FocusDefault();
+            });
         }
 
         // ───────────────────────────── Note de l'app ─────────────────────────────
@@ -1037,6 +1077,11 @@ namespace FluxTV.Views
                     app.Play(channels[screen == "play-live" ? 0 : 1], channels);
                     await Task.Delay(6000);
                     player?.ShowForTest(screen == "play-channels" ? "channels" : screen == "play-categories" ? "categories" : screen == "play-radio" ? "radio" : "controls");
+                    break;
+                case "ambiance":
+                    // Écran d'ambiance (il vient d'ordinaire après 5 minutes sans rien toucher)
+                    await Task.Delay(1500);
+                    ShowAmbience();
                     break;
                 case "rappel":
                     // Rappel d'un programme qui commence (« Me prévenir »), par-dessus l'accueil

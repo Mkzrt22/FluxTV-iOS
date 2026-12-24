@@ -304,6 +304,9 @@ namespace FluxTV.Core
             ["Aspect des sous-titres en texte. Ceux en images (Blu-ray, DVD) gardent le leur."] = "Aparência das legendas em texto. As que são imagens (Blu-ray, DVD) mantêm a delas.",
             ["Questions fréquentes, adresse pour nous écrire et politique de confidentialité."] = "Perguntas frequentes, e-mail para falar com a gente e política de privacidade.",
             ["Aide et contact"] = "Ajuda e contato",
+            ["ACCUEIL"] = "INÍCIO",
+            ["Écran d’ambiance"] = "Tela de descanso",
+            ["Après 5 minutes sans rien toucher sur l’accueil, les affiches défilent avec l’heure. N’importe quelle touche en sort."] = "Após 5 minutos sem usar o app na tela inicial, os pôsteres se alternam com a hora. Qualquer botão sai dela.",
             // ── Views/SettingsPage.xaml.cs ──
             ["FluxTV Player pour Xbox · version "] = "FluxTV Player para Xbox · versão ",
             ["FluxTV Player · version "] = "FluxTV Player · versão ",

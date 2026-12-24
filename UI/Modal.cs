@@ -132,8 +132,11 @@ namespace FluxTV.UI
             if (e.NewFocusedElement is DependencyObject to && !Tv.IsInside(to, this)) e.TryCancel();
         }
 
+        /// <summary>Le retour du système levé par l'appui en cours (Ⓑ ou Échap) est déjà pris.</summary>
+        protected static void TakeBack() => lastBackKey = DateTime.UtcNow;
+
         /// <summary>Ouverture : le fond s'assombrit, la carte grandit un peu.</summary>
-        void Animate()
+        protected virtual void Animate()
         {
             var story = new Storyboard();
             void Add(DependencyObject on, string property, double from, double seconds, EasingFunctionBase ease)

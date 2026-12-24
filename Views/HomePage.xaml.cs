@@ -719,6 +719,17 @@ namespace FluxTV.Views
             app.Toast(Tr.T("Retiré de «\u00A0Continuer à regarder\u00A0»", "Removed from “Continue watching”"));
         }
 
+        /// <summary>
+        /// Affiches de l'écran d'ambiance : les films et les séries de l'accueil, déjà chargés. Tout le salon le voit : rien pour
+        /// adultes, même quand ces contenus sont affichés dans l'app.
+        /// </summary>
+        public List<(string Image, string Title)> AmbientSlides()
+        {
+            var movies = TextTools.IsAdult(moviesGroup) ? new List<Movie>() : latestMovies.Where(m => !m.IsAdult && !app.IsHidden(m));
+            var series = TextTools.IsAdult(seriesGroup) ? new List<Series>() : featuredSeries.Where(s => !s.IsAdult && !app.IsHidden(s));
+            return Ambience.Slides(movies.Select(m => (m.Poster, m.Name)).Concat(series.Select(s => (s.Cover, s.Name))), new Random());
+        }
+
         // ───────────────────────────── Films et séries ─────────────────────────────
 
         async Task LoadRowsAsync()

@@ -285,6 +285,7 @@ namespace FluxTV.Views
                 + (app.Choices.HasAnyOrder ? Tr.T(" · catégories dans ton ordre", " · categories in your order") : "");
 
             AutoplaySwitch.IsOn = app.Settings.AutoplayNext;
+            AmbientSwitch.IsOn = app.Settings.AmbientScreen;
             RefreshRateSwitch.IsOn = app.Settings.MatchFrameRate;
             RefreshRateLiveSwitch.IsOn = app.Settings.MatchFrameRateLive;
             RefreshRateLivePanel.Visibility = RefreshRateSwitch.IsOn ? Visibility.Visible : Visibility.Collapsed;
@@ -573,6 +574,7 @@ namespace FluxTV.Views
         {
             if (loading) return;
             app.Settings.AutoplayNext = AutoplaySwitch.IsOn;
+            app.Settings.AmbientScreen = AmbientSwitch.IsOn;
             app.Settings.MatchFrameRate = RefreshRateSwitch.IsOn;
             app.Settings.MatchFrameRateLive = RefreshRateLiveSwitch.IsOn;
             // « Aussi pour le direct » n'a de sens que si la fréquence est adaptée

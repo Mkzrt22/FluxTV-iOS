@@ -8,6 +8,7 @@ using FluxTV.Views;
 using Windows.ApplicationModel;
 using Windows.ApplicationModel.Activation;
 using Windows.ApplicationModel.Core;
+using Windows.Foundation;
 using Windows.UI.Core;
 using Windows.UI.ViewManagement;
 using Windows.UI.Xaml;
@@ -20,6 +21,8 @@ namespace FluxTV
     sealed partial class App : Application
     {
         bool started;
+        /// <summary>Dernière place connue de la souris (PC).</summary>
+        Point? pointer;
         /// <summary>App passée en arrière-plan (tableau de bord, autre app) : à son retour, les listes périmées sont mises à jour.</summary>
         bool inBackground;
 
@@ -53,6 +56,10 @@ namespace FluxTV
                 // Focus perdu (élément retiré de l'écran) : il revient à la première touche ; pendant la lecture, la touche
                 // elle-même est confiée au lecteur (ShellPage.RouteKeyToPlayer)
                 Window.Current.CoreWindow.KeyDown += OnCoreKeyDown;
+                // PC : la souris, le pavé tactile ou un doigt comptent aussi comme un geste (écran d'ambiance)
+                Window.Current.CoreWindow.PointerMoved += OnCorePointerMoved;
+                Window.Current.CoreWindow.PointerPressed += (s, e) => ShellPage.Current?.NoteInput();
+                Window.Current.CoreWindow.PointerWheelChanged += (s, e) => ShellPage.Current?.NoteInput();
                 // Pack Soutien : thème Or dès le premier écran, puis à chaque changement
                 Accent.Apply(Support.GoldActive);
                 Support.Changed += () => Accent.Apply(Support.GoldActive);
@@ -205,11 +212,22 @@ namespace FluxTV
             try
             {
                 var shell = ShellPage.Current;
+                shell?.NoteInput();
                 // Lecteur ouvert : une touche qui ne lui parvient pas (focus perdu, ou resté ailleurs) lui est rendue
                 if (shell != null && shell.RouteKeyToPlayer(args.VirtualKey, args.KeyStatus.WasKeyDown)) return;
                 if (FocusManager.GetFocusedElement() == null) shell?.RecoverFocus();
             }
             catch (Exception) { }
+        }
+
+        /// <summary>Souris vraiment déplacée (un tremblement ne compte pas).</summary>
+        void OnCorePointerMoved(CoreWindow sender, PointerEventArgs args)
+        {
+            var at = args.CurrentPoint.Position;
+            var first = pointer == null;
+            if (pointer is Point from && Math.Abs(at.X - from.X) + Math.Abs(at.Y - from.Y) < 4) return;
+            pointer = at;
+            if (!first) ShellPage.Current?.NoteInput();
         }
 
         void OnSuspending(object sender, SuspendingEventArgs e)
