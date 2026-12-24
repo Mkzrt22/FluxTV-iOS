@@ -409,6 +409,22 @@
                 </StackPanel>
             </Border>
 
+            <!-- Assistance : aide du site, e-mail, infos techniques, confidentialité (écran à part) -->
+            <TextBlock Text="{ui:T Fr='ASSISTANCE', En='HELP'}" Style="{StaticResource EyebrowText}" Margin="0,24,0,0" />
+            <Border Style="{StaticResource Card}">
+                <StackPanel>
+                    <TextBlock Text="{ui:T Fr='Besoin d’aide&#160;?', En='Need help?'}" Style="{StaticResource SettingTitle}" />
+                    <TextBlock Style="{StaticResource SettingText}"
+                               Text="{ui:T Fr='Questions fréquentes, adresse pour nous écrire et politique de confidentialité.', En='FAQ, our email address and the privacy policy.'}" />
+                    <Button x:Name="AssistanceButton" Style="{StaticResource ChipButton}" Margin="0,10,0,0" Click="OnAssistance">
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock Text="&#xE897;" Style="{StaticResource IconText}" FontSize="13" />
+                            <TextBlock Text="{ui:T Fr='Aide et contact', En='Help and contact'}" Margin="8,0,0,0" VerticalAlignment="Center" />
+                        </StackPanel>
+                    </Button>
+                </StackPanel>
+            </Border>
+
             <!-- À propos -->
             <TextBlock Text="{ui:T Fr='À PROPOS', En='ABOUT'}" Style="{StaticResource EyebrowText}" Margin="0,24,0,0" />
             <Border Style="{StaticResource Card}">

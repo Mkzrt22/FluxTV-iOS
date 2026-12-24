@@ -2,6 +2,8 @@ using System;
 using System.Globalization;
 using System.Linq;
 using System.Threading.Tasks;
+using FluxTV.Core;
+using Windows.Graphics.Display;
 using Windows.Graphics.Display.Core;
 
 namespace FluxTV.Services
@@ -17,6 +19,22 @@ namespace FluxTV.Services
         static bool changed;
         /// <summary>Retours au mode d'origine demandés : un changement de mode qui aboutit après l'un d'eux est annulé.</summary>
         static int restores;
+
+        /// <summary>« 3840 × 2160 · 59,94 Hz » : l'écran en ce moment (sans fréquence sur PC, où Windows ne la dit pas).</summary>
+        public static string Describe()
+        {
+            try
+            {
+                var mode = HdmiDisplayInformation.GetForCurrentView()?.GetCurrentDisplayMode();
+                if (mode != null) return mode.ResolutionWidthInRawPixels + " × " + mode.ResolutionHeightInRawPixels + " · " + MediaInfo.Number(mode.RefreshRate) + " Hz";
+                var screen = DisplayInformation.GetForCurrentView();
+                return screen.ScreenWidthInRawPixels + " × " + screen.ScreenHeightInRawPixels;
+            }
+            catch (Exception)
+            {
+                return null;
+            }
+        }
 
         /// <summary>
         /// Change le mode de l'écran si besoin. Renvoie true si l'écran est à la bonne fréquence.

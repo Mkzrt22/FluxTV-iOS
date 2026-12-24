@@ -131,6 +131,8 @@ namespace FluxTV.Views
 
         void OnBottomFocus(object sender, RoutedEventArgs e) => Scroller.ChangeView(null, Scroller.ScrollableHeight, null);
 
+        void OnAssistance(object sender, RoutedEventArgs e) => AssistanceScreen.Show();
+
         async void OnCredits(object sender, RoutedEventArgs e)
         {
             var show = Credits.Visibility != Visibility.Visible;

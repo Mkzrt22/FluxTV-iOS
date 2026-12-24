@@ -302,6 +302,8 @@ namespace FluxTV.Core
             ["Enregistrer une sauvegarde"] = "Salvar um backup",
             ["Sous-titres"] = "Legendas",
             ["Aspect des sous-titres en texte. Ceux en images (Blu-ray, DVD) gardent le leur."] = "Aparência das legendas em texto. As que são imagens (Blu-ray, DVD) mantêm a delas.",
+            ["Questions fréquentes, adresse pour nous écrire et politique de confidentialité."] = "Perguntas frequentes, e-mail para falar com a gente e política de privacidade.",
+            ["Aide et contact"] = "Ajuda e contato",
             // ── Views/SettingsPage.xaml.cs ──
             ["FluxTV Player pour Xbox · version "] = "FluxTV Player para Xbox · versão ",
             ["FluxTV Player · version "] = "FluxTV Player · versão ",
@@ -554,6 +556,20 @@ namespace FluxTV.Core
             ["Télécharge la sauvegarde pour la garder, ou choisis un fichier à restaurer."] = "Baixe o backup para guardá-lo ou escolha um arquivo para restaurar.",
             ["La console n’a pas pu ouvrir la page pour le téléphone. Réessaie."] = "O console não conseguiu abrir a página para o celular. Tente de novo.",
             ["Le PC n’a pas pu ouvrir la page pour le téléphone. Réessaie."] = "O PC não conseguiu abrir a página para o celular. Tente de novo.",
+            // ── UI/AssistanceScreen.xaml.cs ──
+            ["Si on te les demande, prends cet écran en photo\u00A0: ni ton serveur ni tes identifiants n’y figurent."] = "Se pedirmos, tire uma foto desta tela: seu servidor e seus dados de acesso não aparecem aqui.",
+            ["Ni ton serveur ni tes identifiants n’y figurent\u00A0: tu peux les envoyer sans crainte."] = "Seu servidor e seus dados de acesso não aparecem aqui: você pode enviar sem receio.",
+            ["Aide et questions fréquentes"] = "Ajuda e perguntas frequentes",
+            ["Politique de confidentialité"] = "Política de privacidade",
+            ["Scanne ce QR code avec ton téléphone pour la lire\u00A0:"] = "Escaneie este QR code com seu celular para ler:",
+            ["Scanne ce QR code avec ton téléphone, ou écris-nous\u00A0:"] = "Escaneie este QR code com seu celular ou escreva para nós:",
+            ["Infos copiées"] = "Informações copiadas",
+            // ── UI/AssistanceScreen.xaml ──
+            ["ASSISTANCE"] = "SUPORTE",
+            ["Besoin d’aide\u00A0?"] = "Precisa de ajuda?",
+            ["Ouvrir la page"] = "Abrir a página",
+            ["Écrire à l’assistance"] = "Escrever para o suporte",
+            ["Copier ces infos"] = "Copiar estas informações",
             // ── Services/AppState.cs ──
             ["Compte non vérifié\u00A0: "] = "Conta não verificada: ",
             ["Actualisation des listes…"] = "Atualizando listas…",
@@ -684,6 +700,13 @@ namespace FluxTV.Core
             ["Normale"] = "Normal",
             ["Grande"] = "Grande",
             ["Très grande"] = "Muito grande",
+            // ── Core/Assistance.cs ──
+            ["Appareil"] = "Dispositivo",
+            ["Système"] = "Sistema",
+            ["Écran"] = "Tela",
+            ["Langue"] = "Idioma",
+            ["Source"] = "Fonte",
+            ["Mémoire tampon"] = "Buffer",
         };
     }
 }

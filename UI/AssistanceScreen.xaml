@@ -1,0 +1,49 @@
+<ui:Modal
+    x:Class="FluxTV.UI.AssistanceScreen"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:ui="using:FluxTV.UI">
+
+    <!-- Assistance (réglages), toute la page : infos techniques à gauche ; à droite, QR code de l'aide ou de la confidentialité -->
+    <Grid Background="{StaticResource AbyssBrush}">
+        <Grid Margin="72,40,64,30">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="44" />
+                <ColumnDefinition Width="300" />
+            </Grid.ColumnDefinitions>
+            <StackPanel VerticalAlignment="Center">
+                <TextBlock Text="{ui:T Fr='ASSISTANCE', En='HELP'}" Style="{StaticResource EyebrowText}" />
+                <TextBlock Text="{ui:T Fr='Besoin d’aide&#160;?', En='Need help?'}" Style="{StaticResource DisplayText}" FontSize="28" LineHeight="34" Margin="0,10,0,0" />
+                <TextBlock Text="{ui:T Fr='Infos techniques', En='Technical info'}" Style="{StaticResource SectionText}" Margin="0,16,0,0" />
+                <!-- Titres et valeurs, ligne à ligne -->
+                <Grid Margin="0,8,0,0" ColumnSpacing="16">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="*" />
+                    </Grid.ColumnDefinitions>
+                    <TextBlock x:Name="DetailTitles" Style="{StaticResource DimText}" LineHeight="22" AutomationProperties.AccessibilityView="Raw" />
+                    <TextBlock x:Name="DetailValues" Grid.Column="1" Style="{StaticResource LabelText}" LineHeight="22" />
+                </Grid>
+                <TextBlock x:Name="Note" Style="{StaticResource FaintText}" TextWrapping="WrapWholeWords" MaxLines="2" Margin="0,10,0,0" />
+                <!-- PC seulement : la page, un message ou les infos s'ouvrent directement -->
+                <StackPanel x:Name="PcButtons" Orientation="Horizontal" Margin="0,18,0,0" Visibility="Collapsed">
+                    <Button x:Name="OpenButton" Style="{StaticResource PrimaryButton}" Content="{ui:T Fr='Ouvrir la page', En='Open the page'}" Click="OnOpenPage" />
+                    <Button x:Name="MailButton" Style="{StaticResource FluxButton}" Content="{ui:T Fr='Écrire à l’assistance', En='Email support'}" Margin="12,0,0,0" Click="OnMail" />
+                    <Button x:Name="CopyButton" Style="{StaticResource FluxButton}" Content="{ui:T Fr='Copier ces infos', En='Copy this info'}" Margin="12,0,0,0" Click="OnCopy" />
+                </StackPanel>
+                <StackPanel Orientation="Horizontal" Margin="0,14,0,0">
+                    <Button x:Name="OtherButton" Style="{StaticResource FluxButton}" Click="OnOther" />
+                    <Button x:Name="BackButton" Style="{StaticResource FluxButton}" Content="{ui:T Fr='Retour', En='Back'}" Margin="12,0,0,0" Click="OnBackClick" />
+                </StackPanel>
+            </StackPanel>
+            <StackPanel Grid.Column="2" VerticalAlignment="Center">
+                <ui:QrCard x:Name="Qr" Width="250" Height="250" HorizontalAlignment="Center" />
+                <TextBlock x:Name="PageTitle" Style="{StaticResource StrongText}" FontSize="17" HorizontalAlignment="Center" Margin="0,16,0,0" />
+                <TextBlock x:Name="PageText" Style="{StaticResource DimText}" TextWrapping="WrapWholeWords" TextAlignment="Center" MaxLines="3" Margin="0,4,0,0" />
+                <TextBlock x:Name="PageAddress" Style="{StaticResource LabelText}" Foreground="{StaticResource AccentBrightBrush}" TextAlignment="Center"
+                           LineHeight="22" Margin="0,8,0,0" />
+            </StackPanel>
+        </Grid>
+    </Grid>
+</ui:Modal>
