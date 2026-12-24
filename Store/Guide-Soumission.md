@@ -655,12 +655,16 @@ Les fonctions que les autres apps FluxTV avaient déjà :
   console n'y arrive pas, écran de la radio ;
 - **aide et contact**, **écran d'ambiance** (qui se coupe dans les réglages).
 
+La 1.7 contient toute la 1.6.1 : si la 1.6.1 n'a pas été envoyée au Store, envoie directement la 1.7.
+
 Ce qui change dans la soumission :
 
 1. **Paquet** : `FluxTV-Player-Store.msixupload` en version 1.7.0.0 (ligne « Identité » de `store.txt`).
-2. **Nouveautés** : texte 1.7 de `Fiche-Store-Bresil.md`, pour les trois fiches.
+2. **Nouveautés** : texte 1.7 de `Fiche-Store-Bresil.md`, pour les trois fiches ; si la 1.6.1 n'a pas été envoyée, colle
+   dessous son texte (moins de 1200 caractères en tout).
 3. **Notes pour la certification** : nouveau `Notes-certification.txt` (section « NEW IN 1.7 »).
-4. **Déclarations, classification par âge, captures** : rien à changer.
+4. **Captures** : si la 1.6.1 n'a pas été envoyée, remplace `guide.png`, `guide-en.png` et `guide-pt.png` ; sinon, rien à changer.
+5. **Déclarations, classification par âge** : rien à changer.
 
 Avant d'envoyer, essaie la 1.7 sur ta Xbox (`FluxTV-Xbox.zip` de la même compilation), par-dessus la version en place : tes
 favoris et tes reprises sont toujours là ; un replay d'avant-hier ; un rappel, pendant un film ; la sauvegarde avec ton
