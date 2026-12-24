@@ -1026,10 +1026,12 @@ namespace FluxTV.Views
                 case "play-live":
                 case "play-channels":
                 case "play-categories":
+                case "play-radio":
+                    // « play-radio » : la chaîne comme si elle n'envoyait que du son
                     var channels = Demo.Channels;
                     app.Play(channels[screen == "play-live" ? 0 : 1], channels);
                     await Task.Delay(6000);
-                    player?.ShowForTest(screen == "play-channels" ? "channels" : screen == "play-categories" ? "categories" : "controls");
+                    player?.ShowForTest(screen == "play-channels" ? "channels" : screen == "play-categories" ? "categories" : screen == "play-radio" ? "radio" : "controls");
                     break;
                 case "rappel":
                     // Rappel d'un programme qui commence (« Me prévenir »), par-dessus l'accueil

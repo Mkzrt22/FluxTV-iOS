@@ -21,6 +21,7 @@ using Windows.UI.Xaml;
 using Windows.UI.Xaml.Controls;
 using Windows.UI.Xaml.Input;
 using Windows.UI.Xaml.Media;
+using Windows.UI.Xaml.Media.Animation;
 
 namespace FluxTV.Views
 {
@@ -472,6 +473,7 @@ namespace FluxTV.Views
             subtitlesStyled = false;
             styledTrack = null;
             TechPanel.Visibility = Visibility.Collapsed;
+            HideRadio();
             try
             {
                 player.Pause();
@@ -904,6 +906,7 @@ namespace FluxTV.Views
             StyleSubtitles(true);
             MatchFrameRate();
             UpdateInfo();
+            UpdateRadio();
         }
 
         /// <summary>Fréquence de la télé calée sur la vidéo : films et séries (réglage), direct seulement si « aussi en direct ».</summary>
@@ -1582,6 +1585,12 @@ namespace FluxTV.Views
                 Tv.Later(() => _ = Tv.FocusItemAsync(SpeedList, ((List<OptionItem>)SpeedList.ItemsSource).First(o => o.IsCurrent)));
             }
             else if (what == "subtitles") ShowSubtitlesForTest();
+            else if (what == "radio")
+            {
+                radioForTest = true;
+                HideOverlay();
+                UpdateRadio();
+            }
             else
             {
                 techInfo = what == "infos";
@@ -1636,6 +1645,7 @@ namespace FluxTV.Views
             }
             overlay = o;
             UpdateInfo();
+            UpdateRadio();
             if (o == Overlay.Full && focus)
             {
                 var focused = FocusManager.GetFocusedElement() as DependencyObject;
@@ -1656,6 +1666,7 @@ namespace FluxTV.Views
             overlay = Overlay.Hidden;
             ControlsOut.Begin();
             Focus(FocusState.Programmatic);
+            UpdateRadio();
         }
 
         void OnTick()
@@ -1699,6 +1710,7 @@ namespace FluxTV.Views
                 CheckCredits(lastPosition, player.PlaybackSession.NaturalDuration.TotalSeconds);
             }
             if (IsChannel && opened && playing && !viaFFmpeg && (now - openedAt).TotalSeconds > 10) playedWell = true;
+            UpdateRadio();
             UpdateTechInfo(now);
             StyleSubtitles(false);
             // Temps regardé (invitation à noter l'app) : seulement pendant la lecture, sans compter la veille
@@ -3110,6 +3122,82 @@ namespace FluxTV.Views
             else settings.SubtitleBackground = !settings.SubtitleBackground;
             o.Detail = SubtitleLookOptions()[o.Index].Detail;
             StyleSubtitles(true);
+        }
+
+        // ───────────────────────────── Radio ─────────────────────────────
+
+        bool radioForTest;
+        /// <summary>La carte de la radio est affichée (et pas effacée derrière les commandes) ; ses barres de son bougent.</summary>
+        bool radioCardShown, radioPlaying;
+        /// <summary>Dernier changement de place de la carte.</summary>
+        DateTime radioMovedAt;
+        static readonly Random Chance = new Random();
+
+        /// <summary>Radio, ou chaîne qui n'envoie que du son : aucune piste d'image.</summary>
+        bool IsSoundOnly()
+        {
+            if (radioForTest) return true;
+            try { return item.AudioTracks.Count > 0 && item.VideoTracks.Count == 0 && player.PlaybackSession.NaturalVideoWidth == 0; }
+            catch (Exception) { return false; }
+        }
+
+        /// <summary>
+        /// Radio : logo, nom et programme (ou catégorie) au lieu d'un écran noir. La carte s'efface quand les commandes, qui
+        /// disent la même chose, ou un panneau s'affichent ; elle change de place toutes les 20 s, sans sortir de la zone sûre.
+        /// </summary>
+        void UpdateRadio()
+        {
+            if (!opened || item == null || !IsSoundOnly())
+            {
+                HideRadio();
+                return;
+            }
+            var ch = current.IsReplay ? app.Channel(current.ChannelId) : current.IsLive ? CurrentChannel : null;
+            if (current.IsLive && ch != null) app.RequestProgrammes(ch);
+            var programme = current.IsReplay ? current.Programme : current.IsLive ? app.NowNext(ch).Now : null;
+            RadioLogo.Url = ch?.Logo ?? current.Artwork;
+            RadioName.Text = ch?.Name ?? current.Title ?? "";
+            var now = programme?.Title ?? (ch != null ? app.CategoryName(ch.CategoryId) : current.Subtitle) ?? "";
+            RadioNow.Text = now;
+            RadioNow.Visibility = now.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
+            if (Radio.Visibility != Visibility.Visible)
+            {
+                Radio.Visibility = Visibility.Visible;
+                radioMovedAt = DateTime.UtcNow;
+            }
+            var playing = player.PlaybackSession.PlaybackState == MediaPlaybackState.Playing;
+            if (playing != radioPlaying)
+            {
+                radioPlaying = playing;
+                if (playing) RadioBars.Begin();
+                else RadioBars.Pause();
+            }
+            ShowRadioCard(overlay == Overlay.Hidden && SidePanel.Visibility != Visibility.Visible && UpNext.Visibility != Visibility.Visible
+                          && LoadingPanel.Visibility != Visibility.Visible);
+            if ((DateTime.UtcNow - radioMovedAt).TotalSeconds < 20) return;
+            radioMovedAt = DateTime.UtcNow;
+            ((DoubleAnimation)RadioDrift.Children[0]).To = (Chance.NextDouble() * 2 - 1) * Math.Max(0, (Radio.ActualWidth - RadioCard.ActualWidth) / 2 - 48);
+            ((DoubleAnimation)RadioDrift.Children[1]).To = (Chance.NextDouble() * 2 - 1) * Math.Max(0, (Radio.ActualHeight - RadioCard.ActualHeight) / 2 - 27);
+            RadioDrift.Begin();
+        }
+
+        void ShowRadioCard(bool shown)
+        {
+            if (shown == radioCardShown) return;
+            radioCardShown = shown;
+            ((DoubleAnimation)RadioFade.Children[0]).To = shown ? 1 : 0;
+            RadioFade.Begin();
+        }
+
+        void HideRadio()
+        {
+            if (Radio.Visibility != Visibility.Visible) return;
+            Radio.Visibility = Visibility.Collapsed;
+            ShowRadioCard(false);
+            radioPlaying = false;
+            RadioBars.Stop();
+            // La prochaine fois, la carte repart du centre
+            RadioDrift.Stop();
         }
 
         // ───────────────────────────── Infos techniques ─────────────────────────────

@@ -30,6 +30,28 @@
                 <LinearDoubleKeyFrame KeyTime="0:0:4.4" Value="0" />
             </DoubleAnimationUsingKeyFrames>
         </Storyboard>
+        <!-- Radio : barres de son animées pendant la lecture, carte qui change de place, et qui s'efface devant les commandes -->
+        <Storyboard x:Name="RadioBars">
+            <DoubleAnimation Storyboard.TargetName="RadioBar1" Storyboard.TargetProperty="ScaleY" From="0.3" To="0.8" Duration="0:0:0.52" AutoReverse="True" RepeatBehavior="Forever" />
+            <DoubleAnimation Storyboard.TargetName="RadioBar2" Storyboard.TargetProperty="ScaleY" From="1" To="0.4" Duration="0:0:0.44" AutoReverse="True" RepeatBehavior="Forever" />
+            <DoubleAnimation Storyboard.TargetName="RadioBar3" Storyboard.TargetProperty="ScaleY" From="0.4" To="0.9" Duration="0:0:0.6" AutoReverse="True" RepeatBehavior="Forever" />
+            <DoubleAnimation Storyboard.TargetName="RadioBar4" Storyboard.TargetProperty="ScaleY" From="0.7" To="0.25" Duration="0:0:0.48" AutoReverse="True" RepeatBehavior="Forever" />
+        </Storyboard>
+        <Storyboard x:Name="RadioFade">
+            <DoubleAnimation Storyboard.TargetName="RadioCard" Storyboard.TargetProperty="Opacity" To="1" Duration="0:0:0.4" />
+        </Storyboard>
+        <Storyboard x:Name="RadioDrift">
+            <DoubleAnimation Storyboard.TargetName="RadioShift" Storyboard.TargetProperty="X" Duration="0:0:2.5">
+                <DoubleAnimation.EasingFunction>
+                    <CubicEase EasingMode="EaseInOut" />
+                </DoubleAnimation.EasingFunction>
+            </DoubleAnimation>
+            <DoubleAnimation Storyboard.TargetName="RadioShift" Storyboard.TargetProperty="Y" Duration="0:0:2.5">
+                <DoubleAnimation.EasingFunction>
+                    <CubicEase EasingMode="EaseInOut" />
+                </DoubleAnimation.EasingFunction>
+            </DoubleAnimation>
+        </Storyboard>
         <!-- Texte à 15 comme les autres boutons de l'app (lisible à 3 m) -->
         <Style x:Key="PlayerButton" TargetType="Button" BasedOn="{StaticResource FluxButton}">
             <Setter Property="Height" Value="40" />
@@ -48,6 +70,45 @@
         <ui:RemoteImage x:Name="LoadingArt" ImageStretch="UniformToFill" DecodeWidth="960" Glyph="" Opacity="0.22" />
 
         <MediaPlayerElement x:Name="Video" AreTransportControlsEnabled="False" Stretch="Uniform" />
+
+        <!-- Radio, ou chaîne sans image : logo, nom et programme au lieu d'un écran noir. La carte change lentement de place
+             toutes les 20 s (écrans OLED) ; elle s'efface quand les commandes ou un panneau s'affichent -->
+        <Grid x:Name="Radio" Visibility="Collapsed" IsHitTestVisible="False">
+            <Grid.Background>
+                <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
+                    <GradientStop Color="#1B1747" Offset="0" />
+                    <GradientStop Color="#0A0A20" Offset="0.55" />
+                    <GradientStop Color="#04040D" Offset="1" />
+                </LinearGradientBrush>
+            </Grid.Background>
+            <StackPanel x:Name="RadioCard" HorizontalAlignment="Center" VerticalAlignment="Center" Opacity="0">
+                <StackPanel.RenderTransform>
+                    <TranslateTransform x:Name="RadioShift" />
+                </StackPanel.RenderTransform>
+                <Grid Width="210" Height="140" HorizontalAlignment="Center">
+                    <Border CornerRadius="20" Background="{StaticResource GlassStrongBrush}" />
+                    <ui:RemoteImage x:Name="RadioLogo" ImageStretch="Uniform" ImagePadding="22,18,22,18" DecodeWidth="210" Glyph="&#xE7F6;" />
+                </Grid>
+                <TextBlock x:Name="RadioName" Style="{StaticResource TitleText}" FontSize="30" MaxWidth="640" HorizontalAlignment="Center"
+                           TextAlignment="Center" Margin="0,22,0,0" />
+                <TextBlock x:Name="RadioNow" Style="{StaticResource DimText}" FontSize="17" MaxWidth="640" HorizontalAlignment="Center"
+                           TextAlignment="Center" Margin="0,6,0,0" />
+                <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" Height="22" Margin="0,18,0,0">
+                    <Border Width="4" CornerRadius="2" Background="{StaticResource AccentBrightBrush}" RenderTransformOrigin="0.5,1">
+                        <Border.RenderTransform><ScaleTransform x:Name="RadioBar1" ScaleY="0.5" /></Border.RenderTransform>
+                    </Border>
+                    <Border Width="4" CornerRadius="2" Background="{StaticResource AccentBrightBrush}" RenderTransformOrigin="0.5,1" Margin="5,0,0,0">
+                        <Border.RenderTransform><ScaleTransform x:Name="RadioBar2" ScaleY="0.9" /></Border.RenderTransform>
+                    </Border>
+                    <Border Width="4" CornerRadius="2" Background="{StaticResource AccentBrightBrush}" RenderTransformOrigin="0.5,1" Margin="5,0,0,0">
+                        <Border.RenderTransform><ScaleTransform x:Name="RadioBar3" ScaleY="0.7" /></Border.RenderTransform>
+                    </Border>
+                    <Border Width="4" CornerRadius="2" Background="{StaticResource AccentBrightBrush}" RenderTransformOrigin="0.5,1" Margin="5,0,0,0">
+                        <Border.RenderTransform><ScaleTransform x:Name="RadioBar4" ScaleY="0.4" /></Border.RenderTransform>
+                    </Border>
+                </StackPanel>
+            </StackPanel>
+        </Grid>
 
         <StackPanel x:Name="LoadingPanel" VerticalAlignment="Center" HorizontalAlignment="Center" IsHitTestVisible="False">
             <ProgressRing x:Name="BufferRing" Width="52" Height="52" Foreground="{StaticResource WhiteBrush}" IsActive="True" />
