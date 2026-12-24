@@ -15,6 +15,7 @@ using Windows.Media.Streaming.Adaptive;
 using Windows.Networking.Connectivity;
 using Windows.Storage.Streams;
 using Windows.System.Display;
+using Windows.UI;
 using Windows.UI.Core;
 using Windows.UI.Xaml;
 using Windows.UI.Xaml.Controls;
@@ -28,7 +29,8 @@ namespace FluxTV.Views
     /// Direct : ⬆⬇ ou LB/RB zappent, ⧉ revient à la chaîne précédente, les chiffres (télécommande, clavier) tapent un
     /// numéro de chaîne, Ⓧ ouvre la liste des chaînes (où Ⓨ met une chaîne en favori) ; « Depuis le début » rejoue le
     /// programme en cours (serveur avec replay). Films, séries et replays : ⬅➡ reculent ou avancent (un seul saut quand
-    /// les appuis s'arrêtent), Ⓐ met en pause. Ⓨ : audio, sous-titres, format d'image et minuterie de mise en veille.
+    /// les appuis s'arrêtent), Ⓐ met en pause. Ⓨ : audio, sous-titres, format d'image, vitesse, minuterie de mise en veille
+    /// et infos techniques (LB/RB d'une rubrique à l'autre).
     /// Ⓑ : masque, puis ferme ; pendant un replay lancé depuis le direct, revient à la chaîne.
     /// </summary>
     public sealed partial class PlayerView : UserControl
@@ -52,6 +54,14 @@ namespace FluxTV.Views
         const double VodWatchdogSeconds = 30;
         /// <summary>FFmpeg absent ou inutilisable sur cet appareil (fichier manquant dans le paquet) : plus essayé de la session.</summary>
         static bool ffmpegBroken;
+        /// <summary>
+        /// Chaînes (et replays) refusés par le lecteur de la console et que FFmpeg a su ouvrir pendant cette session, avec
+        /// l'adresse qui a marché : directement avec lui les fois suivantes. Oubliés si la source change.
+        /// </summary>
+        static readonly Dictionary<string, string> ffmpegChannels = new Dictionary<string, string>(StringComparer.Ordinal);
+        static Source ffmpegChannelsSource;
+        /// <summary>Écran de test de la CI (« play-direct-ffmpeg ») : le lecteur de la console refuse toutes les chaînes.</summary>
+        internal static bool RefuseChannelsForTest;
         /// <summary>
         /// Écran de test de la CI (« play-mkv ») : image toujours confiée au décodeur du système, comme sur la Xbox (le serveur
         /// de la CI n'a pas de carte graphique : FFmpeg y décoderait l'image lui-même).
@@ -89,6 +99,12 @@ namespace FluxTV.Views
         bool ffmpegOpenFailed;
         /// <summary>FFmpeg déjà réessayé après un format refusé par le lecteur de la console (une seule fois par élément).</summary>
         bool ffmpegRetried;
+        /// <summary>Chaîne ou replay confié à FFmpeg : le lecteur de la console en refuse l'image ou le son.</summary>
+        bool channelFFmpeg;
+        /// <summary>Chaîne ou replay : ce qui a été essayé, tant que le lecteur de la console en refuse le format.</summary>
+        FormatFallback fallback = new FormatFallback();
+        /// <summary>Le lecteur de la console a déjà lu cette chaîne une dizaine de secondes : un échec n'est plus une affaire de format.</summary>
+        bool playedWell;
         /// <summary>Fermetures de sources FFmpeg en cours, hors du fil de l'interface (voir <see cref="CloseFFmpeg"/>).</summary>
         Task ffmpegClosing = Task.CompletedTask;
         string currentUrl;
@@ -330,6 +346,7 @@ namespace FluxTV.Views
             BottomShade.Height = live ? 340 : 300;
             Back10Button.Visibility = live ? Visibility.Collapsed : Visibility.Visible;
             Forward30Button.Visibility = live ? Visibility.Collapsed : Visibility.Visible;
+            TracksText.Text = live ? Tr.T("Audio, sous-titres, veille", "Audio, subtitles, sleep") : Tr.T("Audio, sous-titres, vitesse", "Audio, subtitles, speed");
             UpdateChannelButtons();
             // Pendant un replay, le favori est celui de la chaîne (un replay ne se garde pas en favori)
             FavoriteButton.Visibility = live || app.Channel(req.Item.ChannelId) != null ? Visibility.Visible : Visibility.Collapsed;
@@ -374,6 +391,8 @@ namespace FluxTV.Views
                 ffmpegOpenFailed = false;
                 ffmpegRetried = false;
             }
+            fallback = new FormatFallback();
+            playedWell = false;
             upNextSet = false;
             bufferingSince = default(DateTime);
             stallSince = default(DateTime);
@@ -403,6 +422,14 @@ namespace FluxTV.Views
                 var alt = AlternateUrl(pi.Url);
                 if (alt != null && alt.EndsWith("." + workingLiveExt, StringComparison.OrdinalIgnoreCase)) currentUrl = alt;
             }
+            // Chaîne (ou replay) que seul FFmpeg a su lire pendant cette session : directement avec lui
+            if (!object.Equals(ffmpegChannelsSource, app.Source))
+            {
+                ffmpegChannelsSource = app.Source;
+                ffmpegChannels.Clear();
+            }
+            channelFFmpeg = ffmpegChannels.TryGetValue(ChannelKey(pi), out var known);
+            if (channelFFmpeg && pi.IsLive) currentUrl = known;
             startUrl = currentUrl;
             retryBaseUrl = currentUrl;
             if (pi.IsReplay) ShowReplayTitle(pi);
@@ -441,6 +468,10 @@ namespace FluxTV.Views
             httpClient = null;
             ffmpeg = null;
             viaFFmpeg = false;
+            averageBitrate = 0;
+            subtitlesStyled = false;
+            styledTrack = null;
+            TechPanel.Visibility = Visibility.Collapsed;
             try
             {
                 player.Pause();
@@ -520,9 +551,14 @@ namespace FluxTV.Views
                 if (gen != generation || closed) return;
             }
             // Films et épisodes : FFmpeg d'abord (formats et sons que le lecteur de la console refuse) ; s'il n'ouvre pas
-            // le fichier, le lecteur de la console prend le relais tout de suite
+            // le fichier, le lecteur de la console prend le relais tout de suite. Chaînes et replays : l'inverse
             if (UsesFFmpeg(url) && await OpenWithFFmpegAsync(gen, url)) return;
             if (gen != generation || closed) return;
+            if (RefuseChannelsForTest && IsChannel)
+            {
+                OnFailed(MediaPlayerError.SourceNotSupported, 0, 0);
+                return;
+            }
             MediaSource source;
             AdaptiveMediaSource ams = null;
             Windows.Web.Http.HttpClient http = null;
@@ -601,28 +637,39 @@ namespace FluxTV.Views
         void Begin(MediaPlaybackItem playback, double start)
         {
             ApplyDisplayProperties(playback, current);
-            playback.VideoTracksChanged += (s, e) => Ui(() => { if (ReferenceEquals(s, item)) MatchFrameRate(); });
+            playback.VideoTracksChanged += (s, e) => Ui(() => { if (ReferenceEquals(s, item) && !(opened && TakenOverByFFmpeg())) MatchFrameRate(); });
             // Langues préférées appliquées aussi aux pistes qui arrivent après l'ouverture (HLS)
-            playback.AudioTracksChanged += (s, e) => Ui(() => { if (ReferenceEquals(s, item)) ApplyAudioPreference(); });
+            playback.AudioTracksChanged += (s, e) => Ui(() => { if (ReferenceEquals(s, item) && !(opened && TakenOverByFFmpeg())) ApplyAudioPreference(); });
             playback.TimedMetadataTracksChanged += (s, e) => Ui(() => { if (ReferenceEquals(s, item)) ApplySubtitlePreference(); });
             item = playback;
             startCheck = start;
+            ApplySpeed();
             player.Source = playback;
             player.Play();
         }
 
-        /// <summary>
-        /// Films et épisodes (MKV, MP4, AVI… en http ou https) : lus par FFmpeg, qui comprend les formats et les sons que le
-        /// lecteur de la console refuse (DTS, TrueHD, AC3 dans un MKV…). Le direct, le replay et les listes HLS restent au
-        /// lecteur de la console, comme FFmpeg après un échec sur cet élément.
-        /// </summary>
-        bool UsesFFmpeg(string url) =>
-            !ffmpegBroken && !nativeFallback && current != null && !current.IsLive && !current.IsReplay && url != null && !IsHls(url)
-            && (url.StartsWith("http://", StringComparison.OrdinalIgnoreCase) || url.StartsWith("https://", StringComparison.OrdinalIgnoreCase));
+        /// <summary>L'élément en cours est une chaîne ou un replay (pas un film ni un épisode).</summary>
+        bool IsChannel => current != null && (current.IsLive || current.IsReplay);
+
+        /// <summary>Nom d'une chaîne, ou de ses replays, dans <see cref="ffmpegChannels"/> (vide pour un film ou un épisode).</summary>
+        static string ChannelKey(PlayItem pi) => (pi.IsReplay ? "replay " + pi.ChannelId : pi.IsLive ? pi.Ref?.Id : null) ?? "";
 
         /// <summary>
-        /// Ouvre le film ou l'épisode avec FFmpeg. false : FFmpeg n'a pas pu l'ouvrir (le lecteur de la console prend le
-        /// relais) ; true : lecture lancée, ou devenue inutile (élément changé ou lecteur fermé entre-temps).
+        /// Films et épisodes (MKV, MP4, AVI… en http ou https) : lus par FFmpeg, qui comprend les formats et les sons que le
+        /// lecteur de la console refuse (DTS, TrueHD, AC3 dans un MKV…). Leurs listes HLS restent au lecteur de la console,
+        /// comme FFmpeg après un échec sur cet élément. Chaînes et replays : le lecteur de la console d'abord (ouverture plus
+        /// rapide), FFmpeg seulement quand il en refuse le format (voir <see cref="FormatFallback"/>).
+        /// </summary>
+        bool UsesFFmpeg(string url) =>
+            !ffmpegBroken && current != null && IsWeb(url) && (IsChannel ? channelFFmpeg : !nativeFallback && !IsHls(url));
+
+        static bool IsWeb(string url) =>
+            url != null && (url.StartsWith("http://", StringComparison.OrdinalIgnoreCase) || url.StartsWith("https://", StringComparison.OrdinalIgnoreCase));
+
+        /// <summary>
+        /// Ouvre l'élément avec FFmpeg. false : FFmpeg n'a pas pu ouvrir ce film ou cet épisode (le lecteur de la console
+        /// prend le relais) ; true : lecture lancée, ou devenue inutile (élément changé ou lecteur fermé entre-temps), ou
+        /// échec d'une chaîne ou d'un replay, déjà traité.
         /// </summary>
         async Task<bool> OpenWithFFmpegAsync(int gen, string url)
         {
@@ -632,7 +679,7 @@ namespace FluxTV.Views
             MediaPlaybackItem playback;
             try
             {
-                source = await FFmpegMediaSource.CreateFromUriAsync(url, FFmpegConfig(current.UserAgent ?? HttpLoader.UserAgent));
+                source = await FFmpegMediaSource.CreateFromUriAsync(url, FFmpegConfig(current.UserAgent ?? HttpLoader.UserAgent, IsChannel));
                 if (gen != generation || closed)
                 {
                     // Élément changé (ou lecteur fermé) pendant l'ouverture : rien ne reste ouvert
@@ -645,6 +692,13 @@ namespace FluxTV.Views
             {
                 if (source != null) _ = CloseFFmpeg(source);
                 if (gen != generation || closed) return true;
+                if (IsChannel)
+                {
+                    if (LibraryMissing(e)) ffmpegBroken = true;
+                    // Déjà lue par FFmpeg : la connexion ou le serveur ; sinon, un format que lui non plus ne connaît pas
+                    OnFailed(ffmpegChannels.ContainsKey(ChannelKey(current)) ? MediaPlayerError.NetworkError : MediaPlayerError.SourceNotSupported, e.HResult, 0);
+                    return true;
+                }
                 viaFFmpeg = false;
                 nativeFallback = true;
                 ffmpegOpenFailed = true;
@@ -660,31 +714,48 @@ namespace FluxTV.Views
         }
 
         /// <summary>
-        /// Réglages de FFmpeg pour un film ou un épisode : image décodée par la console elle-même (son décodeur matériel,
-        /// comme avant ; le décodage graphique propre à FFmpeg fige l'image sur certaines Xbox), son décodé par FFmpeg,
-        /// reconnexion automatique quand le serveur coupe, et jusqu'à 30 s d'avance en mémoire.
+        /// Réglages de FFmpeg : image décodée par la console elle-même (son décodeur matériel, comme avant ; le décodage
+        /// graphique propre à FFmpeg fige l'image sur certaines Xbox), son décodé par FFmpeg, jusqu'à 30 s d'avance en
+        /// mémoire. Film ou épisode : reconnexion automatique quand le serveur coupe. Chaîne ou replay
+        /// (<paramref name="channel"/>) : analyse plus courte, et une coupure est reprise par le lecteur (OnFailed).
         /// </summary>
-        static MediaSourceConfig FFmpegConfig(string userAgent)
+        MediaSourceConfig FFmpegConfig(string userAgent, bool channel)
         {
             var config = new MediaSourceConfig();
-            config.FFmpegOptions = new PropertySet
+            var options = new PropertySet
             {
                 // Même identification que le reste de l'app (certains fournisseurs refusent celle de FFmpeg)
                 { "user_agent", userAgent },
-                // Connexion coupée ou perdue : reprise automatique au même endroit du fichier (essais pendant 4 s au plus)
-                { "reconnect", "1" },
-                { "reconnect_streamed", "1" },
-                { "reconnect_on_network_error", "1" },
-                { "reconnect_delay_max", "4" },
                 // Serveur muet plus de 15 s : échec au lieu d'une attente sans fin (en microsecondes)
                 { "rw_timeout", "15000000" },
             };
+            if (channel)
+            {
+                // Formats cherchés dans les 3 premières secondes du flux (en microsecondes)
+                options.Add("analyzeduration", "3000000");
+            }
+            else
+            {
+                // Connexion coupée ou perdue : reprise automatique au même endroit du fichier (essais pendant 4 s au plus)
+                options.Add("reconnect", "1");
+                options.Add("reconnect_streamed", "1");
+                options.Add("reconnect_on_network_error", "1");
+                options.Add("reconnect_delay_max", "4");
+            }
+            config.FFmpegOptions = options;
             config.Video.VideoDecoderMode = SystemDecoderForTest ? VideoDecoderMode.ForceSystemDecoder : VideoDecoderMode.AutomaticSystemDecoder;
             // H.264 au-delà du niveau 4.1 (courant en 1080p) : décodé par la console aussi, comme avec son lecteur
             config.Video.SystemDecoderH264MaxLevel = -1;
             config.General.ReadAheadBufferEnabled = true;
             config.General.ReadAheadBufferDuration = TimeSpan.FromSeconds(30);
             config.General.ReadAheadBufferSize = 32 * 1024 * 1024;
+            config.General.MaxSupportedPlaybackRate = PlaybackSpeed.All.Max();
+            // Taille et fond des sous-titres choisis (sinon : l'aspect prévu par la vidéo)
+            if (OwnSubtitleLook)
+            {
+                ShapeSubtitles(config.Subtitles.SubtitleStyle);
+                config.Subtitles.OverrideSubtitleStyles = subtitlesStyled = true;
+            }
             return config;
         }
 
@@ -760,14 +831,43 @@ namespace FluxTV.Views
             catch (Exception) { }
         }
 
+        /// <summary>
+        /// Chaîne ou replay que le lecteur de la console ouvre sans savoir en décoder l'image, ou aucun des sons (chaîne
+        /// noire, ou muette) : FFmpeg la reprend, une fois. true : c'est lancé.
+        /// </summary>
+        bool TakenOverByFFmpeg()
+        {
+            if (viaFFmpeg || ffmpegBroken || playedWell || !IsChannel || fallback.Done || !IsWeb(currentUrl)) return false;
+            try
+            {
+                bool Refused(MediaDecoderStatus s) => s == MediaDecoderStatus.UnsupportedSubtype || s == MediaDecoderStatus.UnsupportedEncoderProperties;
+                var sounds = item.AudioTracks;
+                var pictures = item.VideoTracks;
+                var mute = sounds.Count > 0 && sounds.All(t => Refused(t.SupportInfo.DecoderStatus));
+                if (!mute && !(pictures.Count > 0 && pictures.All(t => Refused(t.SupportInfo.DecoderStatus)))) return false;
+                Journal.Write((mute ? "Son" : "Image") + " que le lecteur de la console ne décode pas : FFmpeg");
+            }
+            catch (Exception)
+            {
+                return false;
+            }
+            fallback.TakeOver();
+            channelFFmpeg = true;
+            opened = false;
+            RetryLater(300, false);
+            return true;
+        }
+
         void OnOpened()
         {
+            if (TakenOverByFFmpeg()) return;
             opened = true;
             attempting = false;
             advanced = false;
             openedAt = DateTime.UtcNow;
             CoverVideo(false);
-            if (current.IsLive && !everOpened && !string.Equals(currentUrl, startUrl, StringComparison.Ordinal))
+            if (IsChannel && ffmpeg != null) ffmpegChannels[ChannelKey(current)] = currentUrl;
+            else if (current.IsLive && !everOpened && !string.Equals(currentUrl, startUrl, StringComparison.Ordinal))
             {
                 // L'ouverture a échoué dans le format d'origine et réussi dans l'autre : il servira pour les chaînes suivantes
                 workingLiveExt = currentUrl.EndsWith(".ts", StringComparison.OrdinalIgnoreCase) ? "ts" : "m3u8";
@@ -779,11 +879,18 @@ namespace FluxTV.Views
                 // Déplacements (avance, recul, reprise) calés sur l'image clé la plus proche : plus rapides sur le réseau.
                 // Hors du fil de l'interface : FFmpeg peut être occupé un moment par sa lecture réseau.
                 var source = ffmpeg;
-                var session = player.PlaybackSession;
+                var session = current.IsLive ? null : player.PlaybackSession;
                 _ = Task.Run(() =>
                 {
-                    try { source.PlaybackSession = session; }
+                    long bitrate = 0;
+                    try
+                    {
+                        if (session != null) source.PlaybackSession = session;
+                        bitrate = source.FormatInfo?.Bitrate ?? 0;
+                    }
                     catch (Exception) { }
+                    // Débit moyen du fichier : pour les infos techniques
+                    Ui(() => { if (ReferenceEquals(source, ffmpeg)) averageBitrate = bitrate; });
                 });
                 // Journal : formats lus et décodeur utilisé (aucune adresse), pour comprendre un fichier qui pose problème
                 if (!everOpened) Journal.Write("Lecture par FFmpeg : " + FFmpegSummary());
@@ -791,8 +898,10 @@ namespace FluxTV.Views
             everOpened = true;
             // Reprise : l'élément démarre déjà à la bonne position (voir OpenAsync ; vérifié par CheckStartPosition)
             UpdateState();
+            ApplySpeed();
             ApplyAudioPreference();
             ApplySubtitlePreference();
+            StyleSubtitles(true);
             MatchFrameRate();
             UpdateInfo();
         }
@@ -957,7 +1066,9 @@ namespace FluxTV.Views
             stallSince = default(DateTime);
             Journal.Write("Lecture impossible : " + error + " (0x" + code.ToString("X8") + (status > 0 ? ", HTTP " + status : "") + ")"
                           + (live ? ", direct" : "") + (viaFFmpeg ? ", FFmpeg" : ""));
-            if (viaFFmpeg && !nativeFallback && FFmpegGaveUp(error, code, wasOpened))
+            // Chaîne ou replay dont le lecteur de la console refuse le format : l'autre format, puis FFmpeg, tout de suite
+            if (IsChannel && TryOtherFormat(error, status)) return;
+            if (viaFFmpeg && !IsChannel && !nativeFallback && FFmpegGaveUp(error, code, wasOpened))
             {
                 // FFmpeg ne lit pas ce fichier (refusé à l'ouverture ou juste après, ou image jamais démarrée) : le lecteur
                 // de la console prend le relais tout de suite, sans compter d'essai. Blocage : peut-être le réseau, FFmpeg
@@ -1000,9 +1111,9 @@ namespace FluxTV.Views
                 failures++;
                 if (live)
                 {
-                    // Direct : même format d'abord, puis l'autre (HLS ↔ TS), en alternance
+                    // Direct : même format d'abord, puis l'autre (HLS ↔ TS), en alternance (FFmpeg : toujours l'adresse qu'il a lue)
                     if (failures == 1) retryBaseUrl = currentUrl;
-                    var alt = AlternateUrl(retryBaseUrl);
+                    var alt = channelFFmpeg ? null : AlternateUrl(retryBaseUrl);
                     currentUrl = failures % 2 == 0 && alt != null ? alt : retryBaseUrl;
                 }
                 // Films et séries : nouveaux essais silencieux, à la position courante
@@ -1010,6 +1121,34 @@ namespace FluxTV.Views
                 return;
             }
             ShowError(error, code, status);
+        }
+
+        /// <summary>
+        /// Échec d'une chaîne ou d'un replay que le lecteur de la console n'a pas encore vraiment lu. S'il en refuse le
+        /// format : l'autre format du direct tout de suite, puis FFmpeg (voir <see cref="FormatFallback"/>). false : essais
+        /// habituels, puis message d'erreur. Une chaîne qui marche ne passe jamais par ici.
+        /// </summary>
+        bool TryOtherFormat(MediaPlayerError error, int status)
+        {
+            if (viaFFmpeg)
+            {
+                // FFmpeg a déjà lu cette chaîne : panne passagère, les essais habituels se font avec lui
+                if (ffmpegChannels.ContainsKey(ChannelKey(current))) return false;
+                // Il ne la lit pas non plus : essais habituels, avec le lecteur de la console
+                channelFFmpeg = false;
+                Journal.Write("FFmpeg ne lit pas non plus ce flux : lecteur de la console");
+                return false;
+            }
+            if (playedWell || ffmpegBroken || !IsWeb(currentUrl)) return false;
+            var refused = status == 0 && (error == MediaPlayerError.SourceNotSupported || error == MediaPlayerError.DecodingError);
+            var alternate = current.IsLive ? AlternateUrl(currentUrl) : null;
+            if (!(fallback.After(currentUrl, alternate, refused) is (string Url, bool FFmpeg) next)) return false;
+            if (next.FFmpeg) Journal.Write("Format refusé par le lecteur de la console : FFmpeg");
+            else failures++;
+            channelFFmpeg = next.FFmpeg;
+            currentUrl = next.Url;
+            RetryLater(300, false);
+            return true;
         }
 
         /// <summary>Nouvel essai un peu plus tard ; l'essai raté est coupé tout de suite.</summary>
@@ -1098,7 +1237,7 @@ namespace FluxTV.Views
                 }
             }
             else stallSince = default(DateTime);
-            if (attempting && (now - attemptAt).TotalSeconds > (viaFFmpeg ? VodWatchdogSeconds : WatchdogSeconds))
+            if (attempting && (now - attemptAt).TotalSeconds > (viaFFmpeg && !current.IsLive ? VodWatchdogSeconds : WatchdogSeconds))
                 OnFailed(MediaPlayerError.NetworkError, TimeoutCode, 0);
         }
 
@@ -1146,6 +1285,8 @@ namespace FluxTV.Views
         {
             failedShown = true;
             attempting = false;
+            // « Réessayer » repartira du lecteur de la console
+            ffmpegChannels.Remove(ChannelKey(current));
             // Plus d'image ni de son derrière le message, et une ouverture encore en cours n'aboutira pas
             generation++;
             ReleaseSource();
@@ -1211,8 +1352,8 @@ namespace FluxTV.Views
                     return Tr.T("Le format de cette vidéo n’est pas pris en charge par le lecteur de la Xbox.", "This video format isn’t supported by the Xbox player.");
                 case MediaPlayerError.SourceNotSupported:
                     return live
-                        ? Tr.T("Ce flux n’est pas lisible par le lecteur de la Xbox. Dans les réglages, essaie l’autre «\u00A0Format du direct\u00A0».",
-                            "The Xbox player can’t play this stream. In Settings, try the other “Live format”.")
+                        ? Tr.T("Cette chaîne n’envoie rien de lisible\u00A0: elle est peut-être hors service en ce moment. Réessaie plus tard.",
+                            "This channel isn’t sending anything playable: it may be off air right now. Try again later.")
                         : Tr.T("Ce fichier n’est pas lisible par le lecteur de la Xbox (format ou codec non pris en charge).",
                             "The Xbox player can’t play this file (format or codec not supported).");
                 case MediaPlayerError.Aborted:
@@ -1431,7 +1572,38 @@ namespace FluxTV.Views
                 if (what == "categories") OpenPanelCategories();
             }
             else if (what == "options") OpenOptions();
-            else ShowOverlay(Overlay.Full);
+            else if (what == "speed")
+            {
+                // Vitesse 1,25× choisie, et infos techniques affichées
+                speed = 1.25;
+                ApplySpeed();
+                techInfo = true;
+                OpenOptions();
+                Tv.Later(() => _ = Tv.FocusItemAsync(SpeedList, ((List<OptionItem>)SpeedList.ItemsSource).First(o => o.IsCurrent)));
+            }
+            else if (what == "subtitles") ShowSubtitlesForTest();
+            else
+            {
+                techInfo = what == "infos";
+                ShowOverlay(Overlay.Full);
+            }
+        }
+
+        /// <summary>Première piste de sous-titres en texte, en grand sur fond sombre (réglages remis aussitôt : rien n'est gardé).</summary>
+        void ShowSubtitlesForTest()
+        {
+            var tracks = item?.TimedMetadataTracks;
+            for (int i = 0; tracks != null && i < tracks.Count; i++)
+            {
+                if (!IsTextSubtitle(tracks[i])) continue;
+                tracks.SetPresentationMode((uint)i, TimedMetadataTrackPresentationMode.PlatformPresented);
+                break;
+            }
+            app.Settings.SubtitleSize = "large";
+            app.Settings.SubtitleBackground = true;
+            StyleSubtitles(true);
+            app.Settings.SubtitleSize = SubtitleSizes.Normal;
+            app.Settings.SubtitleBackground = false;
         }
 
         /// <summary>Retour de veille : le direct reprend en temps réel.</summary>
@@ -1526,6 +1698,9 @@ namespace FluxTV.Views
                 if ((now - lastSave).TotalSeconds > 15) SaveProgress();
                 CheckCredits(lastPosition, player.PlaybackSession.NaturalDuration.TotalSeconds);
             }
+            if (IsChannel && opened && playing && !viaFFmpeg && (now - openedAt).TotalSeconds > 10) playedWell = true;
+            UpdateTechInfo(now);
+            StyleSubtitles(false);
             // Temps regardé (invitation à noter l'app) : seulement pendant la lecture, sans compter la veille
             var step = (now - lastTick).TotalSeconds;
             if (playing && lastTick != default(DateTime) && step > 0 && step < 3)
@@ -1647,7 +1822,7 @@ namespace FluxTV.Views
             {
                 var left = Math.Max(0, duration - position);
                 // Durée fausse et démesurée dans certains fichiers : l'heure de fin reste calculable (10 jours au plus)
-                RemainText.Text = "−" + Format.Clock(left) + Tr.T(" · fin à ", " · ends at ") + Format.Hour(DateTimeOffset.Now.AddSeconds(Math.Min(left, 864000)));
+                RemainText.Text = "−" + Format.Clock(left) + Tr.T(" · fin à ", " · ends at ") + Format.Hour(DateTimeOffset.Now.AddSeconds(Math.Min(left, 864000) / speed));
                 var width = SeekTrack.ActualWidth;
                 var fill = Math.Max(0, Math.Min(1, position / duration)) * width;
                 SeekFill.Width = fill;
@@ -2615,13 +2790,19 @@ namespace FluxTV.Views
             HideOverlay();
             PanelTitle.Text = Tr.T("Options de lecture", "Playback options");
             PanelAcceptHint.Text = Tr.T("Choisir", "Select");
-            PanelFavoriteHint.Visibility = PanelPagesHint.Visibility = PanelCategoriesHint.Visibility = Visibility.Collapsed;
-            PanelBackHint.Visibility = Visibility.Visible;
+            PanelFavoriteHint.Visibility = PanelCategoriesHint.Visibility = Visibility.Collapsed;
+            PanelBackHint.Visibility = PanelPagesHint.Visibility = Visibility.Visible;
             // Pistes inhabituelles d'un fichier : le panneau s'ouvre quand même (liste de secours), l'erreur va au journal
             AudioList.ItemsSource = SafeOptions("son", AudioOptions, Tr.T("Piste par défaut", "Default track"), -1);
             SubtitleList.ItemsSource = SafeOptions("sous-titres", SubtitleOptions, Tr.T("Désactivés", "Off"), -1);
+            // Taille et fond : seulement s'il y a des sous-titres en texte (ceux en images gardent les leurs)
+            SubtitleLookList.ItemsSource = SubtitleLookOptions();
+            SubtitleLookList.Visibility = HasTextSubtitles() ? Visibility.Visible : Visibility.Collapsed;
             ImageList.ItemsSource = ImageOptions();
+            SpeedList.ItemsSource = SpeedOptions();
+            SpeedTitle.Visibility = SpeedList.Visibility = current != null && current.IsLive ? Visibility.Collapsed : Visibility.Visible;
             SleepList.ItemsSource = SafeOptions("minuterie", SleepOptions, Tr.T("Désactivée", "Off"), 0);
+            MoreList.ItemsSource = new List<OptionItem> { new OptionItem { Title = Tr.T("Infos techniques", "Technical info"), Detail = Tr.T("Image, son, débit", "Picture, sound, bitrate"), IsCurrent = techInfo } };
             PanelChannels.Visibility = Visibility.Collapsed;
             PanelOptions.Visibility = Visibility.Visible;
             SidePanel.Visibility = Visibility.Visible;
@@ -2773,6 +2954,268 @@ namespace FluxTV.Views
             if (!app.TestMode) app.Settings.VideoStretch = StretchKey(stretch);
             ShowFlash(o.Title);
             foreach (var x in (List<OptionItem>)ImageList.ItemsSource) x.IsCurrent = x == o;
+        }
+
+        /// <summary>LB, RB : début de la rubrique précédente ou suivante des options (son, sous-titres, image, vitesse, veille…).</summary>
+        void MoveOptionSection(int step)
+        {
+            var lists = new[] { AudioList, SubtitleList, ImageList, SpeedList, SleepList, MoreList }.Where(l => l.Visibility == Visibility.Visible).ToList();
+            var focused = FocusManager.GetFocusedElement() as DependencyObject;
+            // « Taille » et « Fond » suivent la liste des sous-titres : même rubrique
+            var at = Tv.IsInside(focused, SubtitleLookList) ? lists.IndexOf(SubtitleList) : lists.FindIndex(l => Tv.IsInside(focused, l));
+            if (at < 0 || at + step < 0 || at + step >= lists.Count) return;
+            var list = lists[at + step];
+            if (list.ItemsSource is List<OptionItem> options && options.Count > 0) _ = Tv.FocusItemAsync(list, options.FirstOrDefault(o => o.IsCurrent) ?? options[0]);
+        }
+
+        // ───────────────────────────── Vitesse ─────────────────────────────
+
+        /// <summary>Vitesse des films, épisodes et replays : gardée d'une vidéo à l'autre tant que le lecteur est ouvert. Toujours 1 en direct.</summary>
+        double speed = 1;
+
+        List<OptionItem> SpeedOptions() =>
+            PlaybackSpeed.All.Select((s, i) => new OptionItem { Title = PlaybackSpeed.Label(s), Index = i, IsCurrent = s == speed }).ToList();
+
+        /// <summary>Vitesse choisie donnée au lecteur (à chaque ouverture : il ne la garde pas forcément d'un élément à l'autre).</summary>
+        void ApplySpeed()
+        {
+            var wanted = current == null || current.IsLive ? 1 : speed;
+            try
+            {
+                if (player.PlaybackSession.PlaybackRate != wanted) player.PlaybackSession.PlaybackRate = wanted;
+            }
+            catch (Exception) { }
+        }
+
+        void OnSpeedClick(object sender, ItemClickEventArgs e)
+        {
+            if (!(e.ClickedItem is OptionItem o) || current == null || current.IsLive) return;
+            var wanted = PlaybackSpeed.All[o.Index];
+            bool possible;
+            try { possible = wanted == 1 || player.PlaybackSession.IsSupportedPlaybackRateRange(wanted, wanted); }
+            catch (Exception) { possible = true; }
+            if (!possible)
+            {
+                ShowFlash(Tr.T("Cette vidéo ne se lit qu’à la vitesse normale", "This video only plays at normal speed"), true);
+                return;
+            }
+            speed = wanted;
+            ApplySpeed();
+            ShowFlash(wanted == 1 ? Tr.T("Vitesse normale", "Normal speed") : Tr.T("Vitesse ", "Speed ") + o.Title);
+            foreach (var x in (List<OptionItem>)SpeedList.ItemsSource) x.IsCurrent = x == o;
+        }
+
+        // ───────────────────────────── Taille et fond des sous-titres ─────────────────────────────
+
+        /// <summary>Style des sous-titres du lecteur de la console, quand une taille ou un fond est choisi (celui de FFmpeg est dans ses réglages).</summary>
+        TimedTextStyle consoleSubtitles;
+        /// <summary>Les sous-titres de l'élément en cours ont reçu une taille ou un fond choisi.</summary>
+        bool subtitlesStyled;
+        /// <summary>Piste dont les répliques ont le style choisi, et combien d'entre elles l'ont reçu.</summary>
+        TimedMetadataTrack styledTrack;
+        int styledCues;
+
+        /// <summary>Une taille ou un fond a été choisi ; sinon, les sous-titres gardent l'aspect prévu par la vidéo et par la console.</summary>
+        bool OwnSubtitleLook => app.Settings.SubtitleSize != SubtitleSizes.Normal || app.Settings.SubtitleBackground;
+
+        /// <summary>Donne à un style la taille et le fond choisis (le reste ne change pas).</summary>
+        void ShapeSubtitles(TimedTextStyle style)
+        {
+            style.FontSize = new TimedTextDouble { Value = Math.Round(100 * SubtitleSizes.Scale(app.Settings.SubtitleSize)), Unit = TimedTextUnit.Percentage };
+            style.Background = app.Settings.SubtitleBackground ? Color.FromArgb(0xB3, 0, 0, 0) : Color.FromArgb(0, 0, 0, 0);
+        }
+
+        /// <summary>
+        /// Taille et fond choisis donnés aux répliques en texte de la piste affichée : à l'ouverture et à chaque changement
+        /// (<paramref name="all"/>), puis aux nouvelles répliques, à mesure qu'elles arrivent. Rien à faire tant que rien n'a
+        /// été choisi ; taille et fond remis à la normale : les répliques déjà modifiées aussi.
+        /// </summary>
+        void StyleSubtitles(bool all)
+        {
+            var it = item;
+            var own = OwnSubtitleLook;
+            if (it == null || (!own && !subtitlesStyled)) return;
+            subtitlesStyled = own;
+            try
+            {
+                TimedTextStyle style;
+                if (ffmpeg != null)
+                {
+                    var config = ffmpeg.Configuration.Subtitles;
+                    if (all)
+                    {
+                        ShapeSubtitles(config.SubtitleStyle);
+                        config.OverrideSubtitleStyles = own;
+                    }
+                    style = config.SubtitleStyle;
+                }
+                else
+                {
+                    if (consoleSubtitles == null)
+                    {
+                        consoleSubtitles = new TimedTextStyle
+                        {
+                            FontFamily = "default",
+                            FontWeight = TimedTextWeight.Normal,
+                            Foreground = Colors.White,
+                            LineAlignment = TimedTextLineAlignment.Center,
+                            FlowDirection = TimedTextFlowDirection.LeftToRight,
+                            OutlineColor = Color.FromArgb(0x80, 0, 0, 0),
+                            OutlineRadius = new TimedTextDouble { Value = 1, Unit = TimedTextUnit.Percentage },
+                            OutlineThickness = new TimedTextDouble { Value = 4.5, Unit = TimedTextUnit.Percentage },
+                        };
+                    }
+                    if (all) ShapeSubtitles(consoleSubtitles);
+                    style = consoleSubtitles;
+                }
+                TimedMetadataTrack shown = null;
+                var tracks = it.TimedMetadataTracks;
+                for (int i = 0; i < tracks.Count && shown == null; i++)
+                    if (IsTextSubtitle(tracks[i]) && tracks.GetPresentationMode((uint)i) == TimedMetadataTrackPresentationMode.PlatformPresented) shown = tracks[i];
+                if (shown == null) return;
+                var cues = shown.Cues;
+                if (!all && ReferenceEquals(shown, styledTrack) && cues.Count == styledCues) return;
+                foreach (var cue in cues)
+                    if (cue is TimedTextCue text && !ReferenceEquals(text.CueStyle, style)) text.CueStyle = style;
+                styledTrack = shown;
+                styledCues = cues.Count;
+            }
+            catch (Exception) { }
+        }
+
+        static bool IsTextSubtitle(TimedMetadataTrack t) => IsSubtitle(t) && t.TimedMetadataKind != TimedMetadataKind.ImageSubtitle;
+
+        bool HasTextSubtitles()
+        {
+            try { return item != null && item.TimedMetadataTracks.Any(IsTextSubtitle); }
+            catch (Exception) { return false; }
+        }
+
+        static List<OptionItem> SubtitleLookOptions()
+        {
+            var settings = AppState.Current.Settings;
+            return new List<OptionItem>
+            {
+                new OptionItem { Title = Tr.T("Taille", "Size"), Detail = SubtitleSizes.Label(settings.SubtitleSize), Index = 0 },
+                new OptionItem { Title = Tr.T("Fond", "Background"), Detail = settings.SubtitleBackground ? Tr.T("Sombre", "Dark") : Tr.T("Aucun", "None"), Index = 1 },
+            };
+        }
+
+        /// <summary>« Taille », « Fond » : chaque appui passe au choix suivant, vu tout de suite et gardé pour les prochaines vidéos.</summary>
+        void OnSubtitleLookClick(object sender, ItemClickEventArgs e)
+        {
+            if (!(e.ClickedItem is OptionItem o)) return;
+            var settings = app.Settings;
+            if (o.Index == 0) settings.SubtitleSize = SubtitleSizes.Next(settings.SubtitleSize);
+            else settings.SubtitleBackground = !settings.SubtitleBackground;
+            o.Detail = SubtitleLookOptions()[o.Index].Detail;
+            StyleSubtitles(true);
+        }
+
+        // ───────────────────────────── Infos techniques ─────────────────────────────
+
+        /// <summary>Infos techniques demandées (options, « Infos techniques ») : gardées tant que le lecteur est ouvert.</summary>
+        bool techInfo;
+        DateTime techInfoAt;
+        /// <summary>Débit moyen du fichier donné par FFmpeg (0 : inconnu).</summary>
+        long averageBitrate;
+
+        void OnMoreClick(object sender, ItemClickEventArgs e)
+        {
+            if (!(e.ClickedItem is OptionItem o)) return;
+            o.IsCurrent = techInfo = !techInfo;
+            techInfoAt = default(DateTime);
+            UpdateTechInfo(DateTime.UtcNow);
+        }
+
+        /// <summary>Panneau des infos techniques, en haut à gauche, relu chaque seconde.</summary>
+        void UpdateTechInfo(DateTime now)
+        {
+            if (!techInfo || !opened || item == null)
+            {
+                TechPanel.Visibility = Visibility.Collapsed;
+                return;
+            }
+            if ((now - techInfoAt).TotalMilliseconds < 900) return;
+            techInfoAt = now;
+            var lines = ReadMediaInfo().Lines();
+            TechTitles.Text = string.Join("\n", lines.Select(l => l.Title));
+            TechValues.Text = string.Join("\n", lines.Select(l => l.Value));
+            TechPanel.Visibility = Visibility.Visible;
+        }
+
+        /// <summary>
+        /// Ce que le lecteur sait de la vidéo en cours. Avec FFmpeg : ses formats d'origine (le lecteur, lui, ne voit que le son
+        /// déjà décodé), lus dans des listes qu'il donne sans attendre sa lecture réseau.
+        /// </summary>
+        MediaInfo ReadMediaInfo()
+        {
+            var info = new MediaInfo
+            {
+                Player = ffmpeg != null ? "FFmpeg" : Device.IsXbox ? "Xbox" : "Windows",
+                Container = Extension(currentUrl),
+                AverageBitrate = averageBitrate,
+            };
+            try
+            {
+                var session = player.PlaybackSession;
+                info.Width = (int)session.NaturalVideoWidth;
+                info.Height = (int)session.NaturalVideoHeight;
+                info.ReceivedBitrate = adaptive?.InboundBitsPerSecond ?? 0;
+                var at = session.Position;
+                foreach (var r in session.GetBufferedRanges())
+                    if (r.Start <= at && r.End > at) info.Buffered = (r.End - at).TotalSeconds;
+            }
+            catch (Exception) { }
+            try
+            {
+                var tracks = item.VideoTracks;
+                if (tracks.Count > 0)
+                {
+                    var p = tracks[Math.Max(0, tracks.SelectedIndex)].GetEncodingProperties();
+                    info.VideoCodec = p.Subtype;
+                    if (p.FrameRate != null && p.FrameRate.Denominator > 0) info.FrameRate = p.FrameRate.Numerator / (double)p.FrameRate.Denominator;
+                    if (info.AverageBitrate <= 0) info.AverageBitrate = p.Bitrate;
+                }
+                var streams = ffmpeg?.VideoStreams;
+                if (streams != null && streams.Count > 0)
+                {
+                    var s = streams.FirstOrDefault(v => v.IsActive) ?? streams[0];
+                    info.VideoCodec = s.CodecName;
+                    if (s.FramesPerSecond > 0) info.FrameRate = s.FramesPerSecond;
+                }
+            }
+            catch (Exception) { }
+            try
+            {
+                var tracks = item.AudioTracks;
+                if (tracks.Count > 0)
+                {
+                    var index = Math.Max(0, tracks.SelectedIndex);
+                    var p = tracks[index].GetEncodingProperties();
+                    info.AudioCodec = p.Subtype;
+                    info.Channels = (int)p.ChannelCount;
+                    info.SampleRate = (int)p.SampleRate;
+                    var streams = ffmpeg?.AudioStreams;
+                    if (streams != null && index < streams.Count)
+                    {
+                        info.AudioCodec = streams[index].CodecName;
+                        info.Channels = streams[index].Channels;
+                        info.SampleRate = streams[index].SampleRate;
+                    }
+                }
+            }
+            catch (Exception) { }
+            return info;
+        }
+
+        /// <summary>Extension du fichier d'une adresse (« mkv », « ts », « m3u8 ») ; null si elle n'en a pas.</summary>
+        static string Extension(string url)
+        {
+            var path = (url ?? "").Split('?')[0];
+            var dot = path.LastIndexOf('.');
+            var ext = dot > path.LastIndexOf('/') ? path.Substring(dot + 1) : "";
+            return ext.Length > 0 && ext.Length <= 5 && ext.All(char.IsLetterOrDigit) ? ext : null;
         }
 
         // ───────────────────────────── Langues et format des pistes ─────────────────────────────
@@ -3145,6 +3588,12 @@ namespace FluxTV.Views
                 else if (PanelCategories.Visibility == Visibility.Visible && Keys.IsMenu(k))
                 {
                     if (!repeat) ShowPanelCategory(panelCategory);
+                    return true;
+                }
+                // Options : LB/RB d'une rubrique à l'autre
+                else if (PanelOptions.Visibility == Visibility.Visible && (Keys.IsPreviousPage(k) || Keys.IsNextPage(k)))
+                {
+                    if (!repeat) MoveOptionSection(Keys.IsNextPage(k) ? 1 : -1);
                     return true;
                 }
                 return false;

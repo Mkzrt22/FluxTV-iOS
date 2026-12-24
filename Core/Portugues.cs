@@ -147,6 +147,8 @@ namespace FluxTV.Core
             ["Lire maintenant"] = "Assistir agora",
             ["Autre chaîne"] = "Outro canal",
             ["AUDIO"] = "ÁUDIO",
+            ["VITESSE"] = "VELOCIDADE",
+            ["PLUS"] = "MAIS",
             // ── Views/PlayerView.xaml.cs ──
             ["Connexion à la chaîne…"] = "Conectando ao canal…",
             ["Chargement…"] = "Carregando…",
@@ -158,7 +160,6 @@ namespace FluxTV.Core
             ["Ce flux est introuvable sur le serveur (code 404)."] = "Este conteúdo não foi encontrado no servidor (código 404).",
             ["La connexion au flux a échoué. Vérifie la connexion de la console, ou réessaie dans un instant."] = "Falha ao conectar à transmissão. Verifique a conexão do console ou tente de novo daqui a pouco.",
             ["Le format de cette vidéo n’est pas pris en charge par le lecteur de la Xbox."] = "O formato deste vídeo não é compatível com o player do Xbox.",
-            ["Ce flux n’est pas lisible par le lecteur de la Xbox. Dans les réglages, essaie l’autre «\u00A0Format du direct\u00A0»."] = "O player do Xbox não consegue reproduzir esta transmissão. Nas Configurações, experimente o outro “Formato da TV ao vivo”.",
             ["Ce fichier n’est pas lisible par le lecteur de la Xbox (format ou codec non pris en charge)."] = "O player do Xbox não consegue reproduzir este arquivo (formato ou codec não compatível).",
             ["La lecture a été interrompue."] = "A reprodução foi interrompida.",
             ["Erreur de lecture (code 0x"] = "Erro de reprodução (código 0x",
@@ -199,6 +200,17 @@ namespace FluxTV.Core
             ["Arrêt du lecteur à "] = "O player desliga às ",
             ["Arrêt du lecteur dans 1 min"] = "O player desliga em 1 min",
             ["Liste en cours"] = "Lista atual",
+            ["Cette chaîne n’envoie rien de lisible\u00A0: elle est peut-être hors service en ce moment. Réessaie plus tard."] = "Este canal não envia nada que possa ser reproduzido: talvez esteja fora do ar no momento. Tente de novo mais tarde.",
+            ["Infos techniques"] = "Informações técnicas",
+            ["Image, son, débit"] = "Imagem, áudio, taxa",
+            ["Cette vidéo ne se lit qu’à la vitesse normale"] = "Este vídeo só toca na velocidade normal",
+            ["Vitesse normale"] = "Velocidade normal",
+            ["Vitesse "] = "Velocidade ",
+            ["Taille"] = "Tamanho",
+            ["Fond"] = "Fundo",
+            ["Sombre"] = "Escuro",
+            ["Aucun"] = "Nenhum",
+            ["Audio, sous-titres, vitesse"] = "Áudio, legendas, velocidade",
             // ── Views/SearchPage.xaml ──
             ["Rechercher"] = "Buscar",
             ["Chaîne, film, série…"] = "Canal, filme, série…",
@@ -288,6 +300,8 @@ namespace FluxTV.Core
             ["Tes favoris, ton historique, tes reprises et les épisodes vus, sans aucun identifiant de compte. Le même fichier se restaure dans FluxTV sur un autre appareil. Il s’ajoute à ce qui est déjà là\u00A0: rien n’est perdu."] = "Seus favoritos, histórico, progresso e episódios assistidos, sem nenhum dado de acesso. O mesmo arquivo pode ser restaurado no FluxTV em outro dispositivo. Ele se soma ao que já está aqui: nada se perde.",
             ["Avec mon téléphone"] = "Com o meu celular",
             ["Enregistrer une sauvegarde"] = "Salvar um backup",
+            ["Sous-titres"] = "Legendas",
+            ["Aspect des sous-titres en texte. Ceux en images (Blu-ray, DVD) gardent le leur."] = "Aparência das legendas em texto. As que são imagens (Blu-ray, DVD) mantêm a delas.",
             // ── Views/SettingsPage.xaml.cs ──
             ["FluxTV Player pour Xbox · version "] = "FluxTV Player para Xbox · versão ",
             ["FluxTV Player · version "] = "FluxTV Player · versão ",
@@ -366,6 +380,9 @@ namespace FluxTV.Core
             ["La sauvegarde n’a pas pu être enregistrée. Réessaie."] = "Não foi possível salvar o backup. Tente de novo.",
             ["Sauvegarde enregistrée"] = "Backup salvo",
             ["Pour ouvrir la sauvegarde."] = "Para abrir o backup.",
+            ["Taille\u00A0: "] = "Tamanho: ",
+            ["Fond\u00A0: sombre"] = "Fundo: escuro",
+            ["Fond\u00A0: aucun"] = "Fundo: nenhum",
             // ── Views/SetupPage.xaml ──
             ["Bienvenue sur FluxTV\u00A0Player"] = "Boas-vindas ao FluxTV\u00A0Player",
             ["La TV en direct, le guide des programmes, les films et les séries de ton abonnement IPTV, sur ta Xbox."] = "TV ao vivo, guia de programação, filmes e séries da sua assinatura IPTV, no seu Xbox.",
@@ -653,6 +670,20 @@ namespace FluxTV.Core
             // ── Core/Backup.cs ──
             ["Ce fichier n’est pas une sauvegarde FluxTV lisible."] = "Este arquivo não é um backup legível do FluxTV.",
             ["Aucun favori ni reprise dans ce fichier."] = "Nenhum favorito nem progresso neste arquivo.",
+            // ── Core/MediaInfo.cs ──
+            ["Image"] = "Imagem",
+            [" images/s"] = " quadros/s",
+            ["Vidéo"] = "Vídeo",
+            ["Son"] = "Áudio",
+            ["Débit reçu"] = "Taxa recebida",
+            ["Débit moyen"] = "Taxa média",
+            ["D’avance"] = "Em memória",
+            ["Lecteur"] = "Player",
+            ["Stéréo"] = "Estéreo",
+            ["Petite"] = "Pequeno",
+            ["Normale"] = "Normal",
+            ["Grande"] = "Grande",
+            ["Très grande"] = "Muito grande",
         };
     }
 }

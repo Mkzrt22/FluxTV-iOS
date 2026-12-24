@@ -298,7 +298,8 @@ namespace FluxTV.UI
     public sealed class OptionItem : Bindable
     {
         public string Title { get; set; }
-        public string Detail { get; set; }
+        string detail;
+        public string Detail { get => detail; set => Set(ref detail, value); }
         public int Index { get; set; }
         public bool HasDetail => !string.IsNullOrEmpty(Detail);
 

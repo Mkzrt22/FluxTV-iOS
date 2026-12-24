@@ -178,6 +178,18 @@
                             <TextBlock Text="{ui:T Fr='Revenir aux pistes par défaut', En='Back to default tracks'}" Margin="8,0,0,0" VerticalAlignment="Center" />
                         </StackPanel>
                     </Button>
+                    <!-- Taille et fond des sous-titres : chaque appui passe au choix suivant (aussi dans les options du lecteur) -->
+                    <TextBlock Text="{ui:T Fr='Sous-titres', En='Subtitles'}" Style="{StaticResource SettingTitle}" Margin="0,18,0,0" />
+                    <TextBlock Style="{StaticResource SettingText}"
+                               Text="{ui:T Fr='Aspect des sous-titres en texte. Ceux en images (Blu-ray, DVD) gardent le leur.', En='The look of text subtitles. Picture subtitles (Blu-ray, DVD) keep their own.'}" />
+                    <StackPanel Orientation="Horizontal" Margin="0,10,0,0">
+                        <Button x:Name="SubtitleSizeButton" Style="{StaticResource ChipButton}" Click="OnSubtitleSize">
+                            <TextBlock x:Name="SubtitleSizeText" />
+                        </Button>
+                        <Button x:Name="SubtitleBackgroundButton" Style="{StaticResource ChipButton}" Margin="12,0,0,0" Click="OnSubtitleBackground">
+                            <TextBlock x:Name="SubtitleBackgroundText" />
+                        </Button>
+                    </StackPanel>
                     <!-- Fréquence de la télé : Xbox seulement ; le direct à part (la télé se resynchronise à chaque chaîne) -->
                     <StackPanel x:Name="RefreshRatePanel">
                         <ToggleSwitch x:Name="RefreshRateSwitch" Header="{ui:T Fr='Adapter la fréquence de la télé', En='Match TV refresh rate'}" OnContent="{ui:T Fr='Oui', En='On'}" OffContent="{ui:T Fr='Non', En='Off'}"

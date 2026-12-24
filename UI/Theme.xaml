@@ -936,7 +936,7 @@
                        HorizontalAlignment="Left" Visibility="{x:Bind IsCurrent, Mode=OneWay}" AutomationProperties.AccessibilityView="Raw" />
             <StackPanel Grid.Column="1" VerticalAlignment="Center">
                 <TextBlock Text="{x:Bind Title}" Style="{StaticResource LabelText}" />
-                <TextBlock Text="{x:Bind Detail}" Style="{StaticResource CardSubText}" Visibility="{x:Bind HasDetail}" />
+                <TextBlock Text="{x:Bind Detail, Mode=OneWay}" Style="{StaticResource CardSubText}" Visibility="{x:Bind HasDetail}" />
             </StackPanel>
         </Grid>
     </DataTemplate>

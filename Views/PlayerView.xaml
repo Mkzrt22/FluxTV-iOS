@@ -185,7 +185,8 @@
                         <Button x:Name="TracksButton" Style="{StaticResource PlayerButton}" Click="OnTracks">
                             <StackPanel Orientation="Horizontal">
                                 <TextBlock Text="&#xE190;" Style="{StaticResource IconText}" FontSize="15" />
-                                <TextBlock Text="{ui:T Fr='Audio, sous-titres, veille', En='Audio, subtitles, sleep'}" Margin="8,0,0,0" VerticalAlignment="Center" />
+                                <!-- Posé par le code : « Audio, sous-titres, vitesse », ou « … veille » en direct -->
+                                <TextBlock x:Name="TracksText" Margin="8,0,0,0" VerticalAlignment="Center" />
                             </StackPanel>
                         </Button>
                         <Button x:Name="NextButton" Style="{StaticResource PlayerButton}" Click="OnNextEpisode">
@@ -224,7 +225,16 @@
             </StackPanel>
         </Border>
 
-        <!-- Panneau latéral : chaînes, ou audio / sous-titres / image (marges de la zone sûre : 48 à droite, 32 en bas).
+        <!-- Infos techniques (options), relues chaque seconde : en haut à gauche, sous le titre ; ne prennent jamais le focus -->
+        <Border x:Name="TechPanel" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="48,100,0,0" Padding="16,12" CornerRadius="12"
+                Background="#B304040D" Visibility="Collapsed" IsHitTestVisible="False">
+            <StackPanel Orientation="Horizontal">
+                <TextBlock x:Name="TechTitles" Style="{StaticResource DimText}" FontSize="13" LineHeight="20" TextWrapping="NoWrap" MinWidth="104" />
+                <TextBlock x:Name="TechValues" Style="{StaticResource LabelText}" FontSize="13" LineHeight="20" TextWrapping="NoWrap" Margin="12,0,0,0" />
+            </StackPanel>
+        </Border>
+
+        <!-- Panneau latéral : chaînes, ou options de lecture (marges de la zone sûre : 48 à droite, 32 en bas).
              Largeur 380 : avec les logos agrandis des lignes de chaînes, le nom et le programme gardent ~190 epx. -->
         <Grid x:Name="SidePanel" Visibility="Collapsed">
             <Rectangle Width="512" HorizontalAlignment="Right" Fill="{StaticResource PanelShade}" />
@@ -234,7 +244,7 @@
                     <RowDefinition Height="*" />
                     <RowDefinition Height="Auto" />
                 </Grid.RowDefinitions>
-                <!-- Liste des chaînes : nom de la catégorie, et LB/RB pour passer à la voisine -->
+                <!-- Liste des chaînes : nom de la catégorie, et LB/RB pour passer à la voisine ; options : LB/RB d'une rubrique à l'autre -->
                 <Grid Margin="12,0,0,10">
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="*" />
@@ -265,13 +275,26 @@
                         <ListView x:Name="SubtitleList" Style="{StaticResource ColumnListStyle}" ItemContainerStyle="{StaticResource RowItemStyle}"
                                   ItemTemplate="{StaticResource OptionTemplate}" ItemClick="OnSubtitleClick" Padding="4,2,4,2"
                                   ScrollViewer.VerticalScrollMode="Disabled" />
+                        <!-- Taille et fond des sous-titres en texte : chaque appui passe au choix suivant -->
+                        <ListView x:Name="SubtitleLookList" Style="{StaticResource ColumnListStyle}" ItemContainerStyle="{StaticResource RowItemStyle}"
+                                  ItemTemplate="{StaticResource OptionTemplate}" ItemClick="OnSubtitleLookClick" Padding="4,2,4,2"
+                                  ScrollViewer.VerticalScrollMode="Disabled" />
                         <TextBlock Text="{ui:T Fr='IMAGE', En='PICTURE'}" Style="{StaticResource PanelHeader}" />
                         <ListView x:Name="ImageList" Style="{StaticResource ColumnListStyle}" ItemContainerStyle="{StaticResource RowItemStyle}"
                                   ItemTemplate="{StaticResource OptionTemplate}" ItemClick="OnImageClick" Padding="4,2,4,2"
                                   ScrollViewer.VerticalScrollMode="Disabled" />
+                        <!-- Films, épisodes et replays seulement -->
+                        <TextBlock x:Name="SpeedTitle" Text="{ui:T Fr='VITESSE', En='SPEED'}" Style="{StaticResource PanelHeader}" />
+                        <ListView x:Name="SpeedList" Style="{StaticResource ColumnListStyle}" ItemContainerStyle="{StaticResource RowItemStyle}"
+                                  ItemTemplate="{StaticResource OptionTemplate}" ItemClick="OnSpeedClick" Padding="4,2,4,2"
+                                  ScrollViewer.VerticalScrollMode="Disabled" />
                         <TextBlock Text="{ui:T Fr='MISE EN VEILLE', En='SLEEP TIMER'}" Style="{StaticResource PanelHeader}" />
                         <ListView x:Name="SleepList" Style="{StaticResource ColumnListStyle}" ItemContainerStyle="{StaticResource RowItemStyle}"
                                   ItemTemplate="{StaticResource OptionTemplate}" ItemClick="OnSleepClick" Padding="4,2,4,2"
+                                  ScrollViewer.VerticalScrollMode="Disabled" />
+                        <TextBlock Text="{ui:T Fr='PLUS', En='MORE'}" Style="{StaticResource PanelHeader}" />
+                        <ListView x:Name="MoreList" Style="{StaticResource ColumnListStyle}" ItemContainerStyle="{StaticResource RowItemStyle}"
+                                  ItemTemplate="{StaticResource OptionTemplate}" ItemClick="OnMoreClick" Padding="4,2,4,2"
                                   ScrollViewer.VerticalScrollMode="Disabled" />
                     </StackPanel>
                 </ScrollViewer>

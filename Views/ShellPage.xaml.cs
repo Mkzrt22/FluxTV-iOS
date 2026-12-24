@@ -1042,9 +1042,19 @@ namespace FluxTV.Views
                     break;
                 case "play-movie":
                 case "play-options":
+                case "play-vitesse":
+                    // « play-vitesse » : options à la rubrique Vitesse (1,25×), avec les infos techniques à gauche
                     app.Play(Demo.Movies[1], Demo.VodCategory.Name, true);
                     await Task.Delay(6000);
-                    player?.ShowForTest(screen == "play-options" ? "options" : "controls");
+                    player?.ShowForTest(screen == "play-options" ? "options" : screen == "play-vitesse" ? "speed" : "controls");
+                    break;
+                case "play-direct-ffmpeg":
+                    // Chaîne dont le lecteur de la console refuse le format (refus simulé) : FFmpeg prend le relais ; les infos
+                    // techniques disent qui la lit
+                    PlayerView.RefuseChannelsForTest = true;
+                    app.Play(Demo.Channels[1], Demo.Channels);
+                    await Task.Delay(10000);
+                    player?.ShowForTest("infos");
                     break;
                 case "play-file":
                     // Film de la démo en fichier (pas en HLS) : lu par FFmpeg, comme les films et épisodes des fournisseurs
@@ -1054,6 +1064,7 @@ namespace FluxTV.Views
                     break;
                 case "play-mkv":
                 case "play-mkv-options":
+                case "play-mkv-sous-titres":
                 case "play-mkv-touches":
                 case "play-mkv-focus":
                     // Film en MKV avec son Dolby Digital 5.1 (AC3) et 10 sous-titres (Sintel, Blender, licence CC-BY) : le
@@ -1066,14 +1077,15 @@ namespace FluxTV.Views
                                            "https://archive.org/download/satplus-sintel/Sintel.2010.1080p.mkv");
                     // Reprise à 2 min 30, comme depuis « Continuer à regarder » : la reprise est vérifiée aussi, et l'image
                     // est claire à ce moment-là (le film commence dans le noir)
-                    app.Library.SavePosition(sintel.Ref(Demo.VodCategory.Name), 150, 888);
+                    // (« sous-titres » : à 1 min 45, début du dialogue ; sous-titres en grand, sur fond sombre)
+                    app.Library.SavePosition(sintel.Ref(Demo.VodCategory.Name), screen == "play-mkv-sous-titres" ? 105 : 150, 888);
                     app.Play(sintel, Demo.VodCategory.Name);
                     // « touches » : la manette est simulée au clavier par le serveur de compilation (Entrée, puis M) ;
                     // « focus » : pareil, le focus étant sans cesse repris hors du lecteur (focus perdu sur la console)
                     if (screen == "play-mkv-focus") StealFocusForTest();
                     if (screen == "play-mkv-touches" || screen == "play-mkv-focus") break;
-                    await Task.Delay(9000);
-                    player?.ShowForTest(screen == "play-mkv-options" ? "options" : "controls");
+                    await Task.Delay(screen == "play-mkv-sous-titres" ? 6000 : 9000);
+                    player?.ShowForTest(screen == "play-mkv-options" ? "options" : screen == "play-mkv-sous-titres" ? "subtitles" : "controls");
                     break;
                 case "row":
                     if (ContentFrame.Content is HomePage home) home.FocusFirstRow();

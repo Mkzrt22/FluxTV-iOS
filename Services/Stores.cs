@@ -72,6 +72,10 @@ namespace FluxTV.Services
         public string PreferredAudioLanguage { get => Get("prefAudioLang", ""); set => Put("prefAudioLang", value ?? ""); }
         /// <summary>Sous-titres préférés : vide = aucun choix (défaut du flux), « off » = désactivés, sinon code de langue.</summary>
         public string PreferredSubtitleLanguage { get => Get("prefSubLang", ""); set => Put("prefSubLang", value ?? ""); }
+        /// <summary>Taille des sous-titres en texte : voir <see cref="SubtitleSizes"/> (« normal » : celle de la console).</summary>
+        public string SubtitleSize { get => SubtitleSizes.Of(Get("subtitleSize", SubtitleSizes.Normal)); set => Put("subtitleSize", SubtitleSizes.Of(value)); }
+        /// <summary>Fond sombre derrière les sous-titres en texte.</summary>
+        public bool SubtitleBackground { get => Get("subtitleBackground", false); set => Put("subtitleBackground", value); }
         /// <summary>Format d'image du lecteur : "uniform" (adapter), "uniformToFill" (remplir) ou "fill" (étirer).</summary>
         public string VideoStretch { get => Get("videoStretch", "uniform"); set => Put("videoStretch", value ?? "uniform"); }
         /// <summary>Retard voulu sur le direct HLS, en secondes : 0 = celui du flux ; plus grand = moins de coupures.</summary>

@@ -292,6 +292,7 @@ namespace FluxTV.Views
             FillStart();
             FillBuffer();
             FillTracks();
+            FillSubtitles();
             loading = false;
         }
 
@@ -406,6 +407,25 @@ namespace FluxTV.Views
                   + (subtitles == "off" ? Tr.T("Désactivés", "Off") : TrackName(subtitles))
                 : Tr.T("Pistes par défaut de chaque vidéo.", "Each video’s default tracks.");
             ResetTracksButton.Visibility = any ? Visibility.Visible : Visibility.Collapsed;
+        }
+
+        /// <summary>« Taille : normale », « Fond : aucun » : les mêmes choix que dans les options du lecteur.</summary>
+        void FillSubtitles()
+        {
+            SubtitleSizeText.Text = Tr.T("Taille\u00A0: ", "Size: ") + SubtitleSizes.Label(app.Settings.SubtitleSize).ToLower(Tr.Culture);
+            SubtitleBackgroundText.Text = app.Settings.SubtitleBackground ? Tr.T("Fond\u00A0: sombre", "Background: dark") : Tr.T("Fond\u00A0: aucun", "Background: none");
+        }
+
+        void OnSubtitleSize(object sender, RoutedEventArgs e)
+        {
+            app.Settings.SubtitleSize = SubtitleSizes.Next(app.Settings.SubtitleSize);
+            FillSubtitles();
+        }
+
+        void OnSubtitleBackground(object sender, RoutedEventArgs e)
+        {
+            app.Settings.SubtitleBackground = !app.Settings.SubtitleBackground;
+            FillSubtitles();
         }
 
         static string TrackName(string code) =>
