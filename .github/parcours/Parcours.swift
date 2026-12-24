@@ -221,7 +221,7 @@ final class ParcoursTV: Parcours {
         remote("up")
         guard reach("Lecture", "left", max: 2) else { return }
         remote("select wait:12 photo:54-film select wait:1 photo:55-film-pause select right 3 wait:1 photo:56-film-avance wait:3 down wait:1 photo:57-film-options")
-        if reach("Português", "down") { remote("photo:58-film-son select wait:3 photo:58-film-son-choisi") }
+        if reach("Portugais", "down") { remote("photo:58-film-son select wait:3 photo:58-film-son-choisi") }
         remote("down 6 photo:58-film-options-bas menu wait:1 photo:59-film-ferme-options wait:6 photo:60-film-seul menu wait:3 photo:61-fiche-retour")
         // La reprise : proposée sur la fiche, puis à l'accueil
         remote("select wait:8 photo:61-film-reprise wait:6 menu wait:3")

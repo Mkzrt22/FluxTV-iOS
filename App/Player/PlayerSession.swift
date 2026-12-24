@@ -363,6 +363,9 @@ final class PlayerSession: ObservableObject {
 
     var audioChoices: [TrackChoice] { Self.choices(engine.audioTracks) }
 
+    /// Un sous-titre s'écrit en bas de l'image.
+    var showsSubtitle: Bool { engine.currentSubtitle >= 0 }
+
     var subtitleChoices: [TrackChoice] {
         let list = Self.choices(engine.subtitleTracks)
         return list.isEmpty ? [] : [TrackChoice(id: -1, title: T("Désactivés", "Off"))] + list

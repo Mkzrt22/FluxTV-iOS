@@ -23,7 +23,7 @@ struct PlayerControls: View {
         ZStack {
             VStack(spacing: 0) {
                 LinearGradient(colors: [.black.opacity(0.75), .clear], startPoint: .top, endPoint: .bottom)
-                    .frame(height: Theme.s(150))
+                    .frame(height: Theme.s(topShade))
                 Spacer()
                 LinearGradient(colors: [.clear, .black.opacity(0.85)], startPoint: .top, endPoint: .bottom)
                     .frame(height: Theme.s(220))
@@ -42,7 +42,7 @@ struct PlayerControls: View {
                 #if os(iOS)
                 actionRow
                 #else
-                RemoteHelp(isLive: item.isLive, hasPrevious: session.previousChannel != nil)
+                remoteHelp.opacity(helpOnTop ? 0 : 1)
                 #endif
             }
             .padding(.horizontal, Theme.pagePadding)
@@ -51,6 +51,17 @@ struct PlayerControls: View {
     }
 
     // ───────────────────────────── En haut ─────────────────────────────
+
+    #if os(tvOS)
+    /// Film sous-titré : VLC écrit le sous-titre tout en bas de l'image, là où est l'aide. Elle passe alors sous le titre
+    /// (sa place reste vide en bas : la barre d'avancement ne descend pas sur le sous-titre).
+    private var helpOnTop: Bool { !item.isLive && session.showsSubtitle }
+    private var topShade: CGFloat { helpOnTop ? 210 : 150 }
+
+    private var remoteHelp: some View { RemoteHelp(isLive: item.isLive, hasPrevious: session.previousChannel != nil) }
+    #else
+    private let topShade: CGFloat = 150
+    #endif
 
     private var topBar: some View {
         HStack(alignment: .top, spacing: Theme.s(12)) {
@@ -62,6 +73,9 @@ struct PlayerControls: View {
                 if let sub = item.subtitle, !sub.isEmpty, !item.isLive {
                     Text(sub).font(Theme.body(14)).foregroundStyle(.white.opacity(0.75)).lineLimit(1)
                 }
+                #if os(tvOS)
+                if helpOnTop { remoteHelp.padding(.top, Theme.s(6)) }
+                #endif
             }
             .allowsHitTesting(false)
             Spacer(minLength: 0)
