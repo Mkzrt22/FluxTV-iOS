@@ -4,6 +4,7 @@ import SwiftUI
 
 /// Affiche verticale (film, série) avec titre, année ou avancement.
 struct PosterCard: View {
+    @Environment(\.dynamicTypeSize) private var textSize
     let title: String
     let image: String?
     var subtitle: String?
@@ -36,10 +37,11 @@ struct PosterCard: View {
             .overlay(RoundedRectangle(cornerRadius: Theme.s(12), style: .continuous).strokeBorder(Theme.stroke, lineWidth: 1))
             .cardFocus(12)
 
+            // En grands caractères (réglage de l'iPhone), deux lignes, avec la même place partout : les rangées restent alignées.
             Text(title)
                 .font(Theme.label(13))
                 .foregroundStyle(Theme.text)
-                .lineLimit(1)
+                .lineLimit(textSize > .xLarge ? 2 : 1, reservesSpace: textSize > .xLarge)
                 // VoiceOver commence par le titre, avant « Vu », « MULTI »…
                 .accessibilitySortPriority(1)
             HStack(spacing: Theme.s(6)) {

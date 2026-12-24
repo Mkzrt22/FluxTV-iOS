@@ -333,15 +333,19 @@ private struct GuideRow: View {
         let p = c.programme, live = c.start <= now && now < c.stop, past = c.stop <= now
         let replay = p.map { past && Catchup.canReplay(channel, $0, now: now) } ?? false
         let w = width * c.length / window.length
+        // Une case trop étroite pour quelques lettres reste vide, au lieu d'afficher seulement « … ».
+        let readable = w > Theme.s(52)
         let title = p?.title ?? (programmes == nil ? T("Chargement…", "Loading…") : T("Pas d’info", "No info"))
         return Button { press(c) } label: {
             VStack(alignment: .leading, spacing: Theme.s(2)) {
-                HStack(spacing: Theme.s(5)) {
-                    if replay { Image(systemName: "arrow.counterclockwise").foregroundStyle(Theme.accentBright) }
-                    if let p, !past, !live, app.hasReminder(p, channel) { Image(systemName: "bell.fill").foregroundStyle(Theme.gold) }
-                    Text(title).foregroundStyle(p == nil ? Theme.textFaint : past && !replay ? Theme.textDim : Theme.text).lineLimit(1)
+                if readable {
+                    HStack(spacing: Theme.s(5)) {
+                        if replay { Image(systemName: "arrow.counterclockwise").foregroundStyle(Theme.accentBright) }
+                        if let p, !past, !live, app.hasReminder(p, channel) { Image(systemName: "bell.fill").foregroundStyle(Theme.gold) }
+                        Text(title).foregroundStyle(p == nil ? Theme.textFaint : past && !replay ? Theme.textDim : Theme.text).lineLimit(1)
+                    }
+                    .font(Theme.label(14))
                 }
-                .font(Theme.label(14))
                 if let p, w > Theme.s(100) {
                     Text(Format.hours(p)).font(Theme.body(13)).foregroundStyle(live ? Theme.text.opacity(0.85) : Theme.textDim).lineLimit(1)
                 }

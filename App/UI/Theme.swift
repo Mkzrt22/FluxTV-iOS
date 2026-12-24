@@ -200,7 +200,7 @@ struct ProgressLine: View {
     }
 }
 
-/// Note sur 10 (« ★ 7.8 »).
+/// Note sur 10 (« ★ 7,8 », ou « ★ 7.8 » en anglais).
 struct RatingLabel: View {
     let rating: Double
     var body: some View {
@@ -210,7 +210,7 @@ struct RatingLabel: View {
             .accessibilityLabel(Self.spoken(rating))
     }
 
-    static func text(_ rating: Double) -> String { String(format: "%.1f", rating) }
+    static func text(_ rating: Double) -> String { String(format: "%.1f", locale: Tr.locale, rating) }
 
     /// Ce que lit VoiceOver.
     static func spoken(_ rating: Double) -> String {
