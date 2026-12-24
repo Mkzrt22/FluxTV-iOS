@@ -1,6 +1,6 @@
 # Notes pour l'équipe de validation d'Apple
 
-À coller dans App Store Connect › version 1.2 › Informations pour la vérification de l'app ›
+À coller dans App Store Connect › version 1.3 › Informations pour la vérification de l'app ›
 Notes (même texte pour iOS et tvOS). En anglais : l'équipe de validation travaille en anglais.
 « Connexion requise » : décochée.
 
@@ -25,9 +25,13 @@ WHERE TO LOOK
 - Settings: gear button on the Home screen (iPhone, iPad) or "Settings" tab (Apple TV). The app language can be changed there.
 - Privacy policy: Settings > About > "Privacy policy" (iPhone, iPad). On Apple TV, Settings > "Licenses and privacy" shows the policy summary and its web address.
 - Apple TV remote: during live TV, Select shows the channel list and Play/Pause opens the options; during a movie, Select pauses. Back closes panels first.
+- "TV guide" in "Live TV": program grid. Press and hold a category in "Live TV", "Movies" or "Series" to hide it; Settings > "Parental controls" shows it again and can protect these settings with a 4-digit PIN.
+
+APPLE TV: "FROM MY PHONE"
+To avoid typing with the remote, the "Welcome" screen can show a QR code. It opens a small web page served by the Apple TV itself, on the local network only, while that screen is displayed. The page is protected by a one-time code and nothing goes through our servers (we have none). Settings > "Backup and restore" uses the same page. The demo does not need it.
 
 PRIVACY
-FluxTV requires no FluxTV account and has no analytics, advertising or tracking. It stores source credentials locally in the Keychain or, if unavailable, in a file protected by the operating system. The app uses the credentials to connect to the user's chosen provider. Adult categories are hidden by default (Settings > Content).
+FluxTV requires no FluxTV account and has no analytics, advertising or tracking. It stores source credentials locally in the Keychain or, if unavailable, in a file protected by the operating system. The app uses the credentials to connect to the user's chosen provider. Adult categories are hidden by default (Settings > "Parental controls").
 
 NETWORK
 Some providers still use HTTP. NSAllowsArbitraryLoads enables playback of streams from those sources.

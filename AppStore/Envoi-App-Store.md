@@ -59,7 +59,7 @@ Avec `VERIFIER` au lieu de `ENVOYER`, seule l'étape 1 a lieu.
    dans l'app.
 2. Conseillé : installer l'app **TestFlight** sur ton iPhone et ton Apple TV, et essayer FluxTV
    avec ton abonnement avant de la soumettre (tu es testeur interne d'office).
-3. Page de la version **1.2** (iOS, puis tvOS) › section **Build** › « + » › choisir le build ›
+3. Page de la version **1.3** (iOS, puis tvOS) › section **Build** › « + » › choisir le build ›
    **Terminé** › **Enregistrer**.
 4. Tout est rempli (voir `Fiche-App-Store.md`) : **Ajouter pour vérification** › **Soumettre pour vérification**.
    Apple ne met pas deux plateformes dans la même soumission : iOS d'abord, puis tvOS à part.

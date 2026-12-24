@@ -4,23 +4,23 @@
 l'ordre des écrans. Les textes entre `…` se copient tels quels. Toutes les limites d'Apple sont
 vérifiées (nombre de caractères indiqué entre parenthèses).
 
-Langue principale de la fiche : **français**. Ajouter ensuite **English (U.S.)** (menu des langues
-en haut à droite de la fiche) et recopier la partie anglaise.
+Langue principale de la fiche : **français**. Ajouter ensuite **English (U.S.)** et **Portuguese (Brazil)**
+(menu des langues en haut à droite de la fiche) et recopier les parties anglaise et portugaise.
 
 ---
 
-## 1. Version : 1.0 → 1.2
+## 1. Version : 1.3
 
-L'app envoyée porte le numéro **1.2**. Sur la page de la version (colonne de gauche,
-« iOS 1.0 »), remplacer **1.0** par `1.2` dans le champ « Version », puis « Enregistrer ».
-Même chose pour « tvOS 1.0 ».
+L'app envoyée porte le numéro **1.3**. Sur la page de la version en préparation (colonne de gauche,
+« iOS 1.2 »), remplacer **1.2** par `1.3` dans le champ « Version », puis « Enregistrer ».
+Même chose pour « tvOS 1.2 ».
 
 ## 2. Informations sur l'app (Général › Informations sur l'app)
 
-| Champ | Français | English (U.S.) |
-|---|---|---|
-| Nom | `FluxTV` | `FluxTV+` |
-| Sous-titre (30 max) | `Lecteur IPTV pour vos listes` (28) | `IPTV player for your playlists` (30) |
+| Champ | Français | English (U.S.) | Portuguese (Brazil) |
+|---|---|---|---|
+| Nom | `FluxTV` | `FluxTV+` | `FluxTV+` |
+| Sous-titre (30 max) | `Lecteur IPTV pour vos listes` (28) | `IPTV player for your playlists` (30) | `Player IPTV para suas listas` (28) |
 
 - **Catégorie principale** : Divertissement · **secondaire** : Photo et vidéo
 - **Droits sur le contenu**. La démo intègre une mire originale et deux films de la Blender
@@ -41,12 +41,12 @@ Même chose pour « tvOS 1.0 ».
 
 - **URL de la politique de confidentialité** :
   `https://getfluxtv.com/confidentialite/`
-  (en anglais : `https://getfluxtv.com/en/privacy/`)
+  (en anglais et en portugais : `https://getfluxtv.com/en/privacy/`)
 - **Pratiques de confidentialité** › « Commencer » › « Collectez-vous des données à partir de
   cette app ? » › **Non, nous ne collectons pas de données** › Publier. La fiche affichera
   « Données non collectées ».
 
-## 5. Page de la version 1.2 (iOS, puis tvOS)
+## 5. Page de la version 1.3 (iOS, puis tvOS)
 
 ### Captures d'écran
 Fichiers fournis par Claude (`FluxTV-AppStore-captures.zip`), un dossier par emplacement
@@ -78,6 +78,9 @@ FR (149) :
 EN (137) :
 `Watch your live TV, movies and series on iPhone, iPad and Apple TV with your own subscription. No ads, no tracking. No channels included.`
 
+PT (152) :
+`Assista aos seus canais, filmes e séries no iPhone, iPad e Apple TV com sua própria assinatura. Sem propaganda, sem rastreamento. Nenhum canal incluído.`
+
 ### Mots-clés (100 max, séparés par des virgules, sans espaces)
 Pas besoin de répéter les mots du nom et du sous-titre (Apple les prend déjà en compte).
 
@@ -85,11 +88,13 @@ FR (94) : `m3u,m3u8,xtream,tv,direct,chaînes,guide,epg,xmltv,films,séries,play
 
 EN (93) : `m3u,m3u8,xtream,live,tv,channels,guide,epg,xmltv,movies,series,stream,vod,lists,hls,subtitles`
 
+PT (94) : `m3u,m3u8,xtream,tv,ao vivo,canais,guia,epg,xmltv,filmes,séries,playlist,replay,legendas,stream`
+
 ### URL
 - **URL de l'assistance** (obligatoire) : `https://getfluxtv.com/assistance/`
-  (anglais : `https://getfluxtv.com/en/help/`). En ligne depuis le 4 novembre
+  (anglais et portugais : `https://getfluxtv.com/en/help/`). En ligne depuis le 4 novembre
   2026 : questions fréquentes et contact `fluxtv.support@gmail.com`.
-- Laisser le champ **URL marketing** vide pour la version 1.2.
+- Laisser le champ **URL marketing** vide.
 
 ### Description (français)
 ```
@@ -97,13 +102,16 @@ FluxTV est un lecteur élégant pour regarder VOS propres listes : chaînes en d
 
 AJOUTEZ VOTRE SOURCE
 • Compte Xtream (serveur, utilisateur, mot de passe) ou lien de playlist M3U
-• Guide des programmes XMLTV facultatif
+• Sur Apple TV, depuis votre téléphone : scannez un QR code, sans rien taper à la télécommande
+• Guide des programmes XMLTV
 • Mode démonstration pour découvrir l'app sans abonnement
 
 TV EN DIRECT
-• Catégories claires, chaînes favorites et récentes
-• Programme en cours et suivant, avec barre d'avancement
-• Zapping rapide et liste des chaînes pendant la lecture
+• Guide TV en grille, et programme de la journée pour chaque chaîne
+• Replay et retour au début, si votre fournisseur les propose
+• Rappel quand un programme commence, l'app ouverte
+• Chaînes favorites et récentes, zapping rapide, liste des chaînes pendant la lecture
+• Radios, avec un écran adapté
 
 FILMS ET SÉRIES
 • Grandes affiches, fiches détaillées, tri par nouveautés, titre ou note
@@ -112,15 +120,21 @@ FILMS ET SÉRIES
 
 LECTEUR COMPLET
 • Lit les formats les plus courants : HLS, MPEG-TS, MP4, MKV, AVI
-• Son AC3, E-AC3 et DTS, choix de la piste audio et des sous-titres
-• Format d'image adapté, rempli ou étiré
+• Son AC3, E-AC3 et DTS ; langues du son et des sous-titres retenues
+• Taille des sous-titres, vitesse de lecture, format d'image, minuterie d'arrêt
+• Reconnexion automatique si le flux s'interrompt
+
+À VOTRE FAÇON
+• Mes pays et catégories : gardez ce qui vous intéresse, dans l'ordre que vous voulez
+• Contrôle parental : code à 4 chiffres, catégories masquées, contenus pour adultes masqués d'office
+• Sauvegarde et restauration de vos favoris et de vos reprises
 
 PENSÉ POUR CHAQUE ÉCRAN
 • Apple TV : tout se pilote à la télécommande Siri Remote
 • iPad : catégories en barre latérale
 • iPhone : navigation à une main
 
-EN FRANÇAIS ET EN ANGLAIS
+EN FRANÇAIS, EN ANGLAIS ET EN PORTUGAIS DU BRÉSIL
 • Langue demandée au premier lancement, modifiable dans les réglages
 
 VOS DONNÉES RESTENT CHEZ VOUS
@@ -141,13 +155,16 @@ FluxTV is an elegant player to watch YOUR own playlists: live channels, movies a
 
 ADD YOUR SOURCE
 • Xtream account (server, username, password) or M3U playlist link
-• Optional XMLTV program guide
+• On Apple TV, from your phone: scan a QR code, nothing to type with the remote
+• XMLTV program guide
 • Demo mode to explore the app without a subscription
 
 LIVE TV
-• Clear categories, favorite and recent channels
-• Current and next program, with a progress bar
-• Fast channel surfing and the channel list during playback
+• TV guide in a grid, and the day's schedule for each channel
+• Replay and restart from the beginning, if your provider offers them
+• Reminder when a program starts, while the app is open
+• Favorite and recent channels, fast channel surfing, channel list during playback
+• Radio stations, with their own screen
 
 MOVIES AND SERIES
 • Big posters, detailed pages, sort by newest, title or rating
@@ -156,15 +173,21 @@ MOVIES AND SERIES
 
 A COMPLETE PLAYER
 • Plays the most common formats: HLS, MPEG-TS, MP4, MKV, AVI
-• AC3, E-AC3 and DTS audio, choice of audio track and subtitles
-• Picture fit, fill or stretched
+• AC3, E-AC3 and DTS audio; audio and subtitle languages remembered
+• Subtitle size, playback speed, picture format, sleep timer
+• Reconnects by itself if the stream drops
+
+YOUR WAY
+• My countries and categories: keep what you care about, in the order you like
+• Parental controls: 4-digit PIN, hidden categories, adult content hidden by default
+• Backup and restore of your favorites and watch progress
 
 DESIGNED FOR EVERY SCREEN
 • Apple TV: everything works with the Siri Remote
 • iPad: categories in a sidebar
 • iPhone: one-handed navigation
 
-IN ENGLISH AND FRENCH
+IN ENGLISH, FRENCH AND BRAZILIAN PORTUGUESE
 • Language asked at first launch, changeable anytime in Settings
 
 YOUR DATA STAYS WITH YOU
@@ -177,6 +200,59 @@ DEMO CREDITS
 Big Buck Bunny (film and stills in screenshots) © 2008 Blender Foundation / www.bigbuckbunny.org
 Tears of Steel © 2012 Blender Foundation / mango.blender.org
 Creative Commons Attribution 3.0 license (creativecommons.org/licenses/by/3.0/)
+```
+
+### Description (Portuguese, Brazil)
+```
+O FluxTV é um player elegante para assistir às SUAS próprias listas: canais ao vivo, filmes e séries, no iPhone, iPad e Apple TV.
+
+ADICIONE SUA FONTE
+• Conta Xtream (servidor, usuário e senha) ou link de playlist M3U
+• Na Apple TV, pelo celular: escaneie um QR code, sem digitar nada com o controle
+• Guia de programação XMLTV
+• Modo de demonstração para conhecer o app sem assinatura
+
+TV AO VIVO
+• Guia de TV em grade e a programação do dia de cada canal
+• Replay e volta ao início, se o seu provedor oferecer
+• Lembrete quando um programa começa, com o app aberto
+• Canais favoritos e recentes, troca rápida de canal, lista de canais durante a reprodução
+• Rádios, com uma tela própria
+
+FILMES E SÉRIES
+• Pôsteres grandes, páginas detalhadas, ordenação por novidades, título ou nota
+• Continua de onde você parou
+• Temporadas e episódios, o próximo episódio começa sozinho
+
+PLAYER COMPLETO
+• Reproduz os formatos mais comuns: HLS, MPEG-TS, MP4, MKV, AVI
+• Áudio AC3, E-AC3 e DTS; idiomas do áudio e das legendas memorizados
+• Tamanho das legendas, velocidade, formato da imagem, timer para desligar
+• Reconecta sozinho se a transmissão cair
+
+DO SEU JEITO
+• Meus países e categorias: mantenha o que interessa a você, na ordem que quiser
+• Controle parental: PIN de 4 dígitos, categorias ocultas, conteúdo adulto oculto por padrão
+• Backup e restauração dos seus favoritos e do seu progresso
+
+FEITO PARA CADA TELA
+• Apple TV: tudo funciona com o Siri Remote
+• iPad: categorias em uma barra lateral
+• iPhone: navegação com uma só mão
+
+EM PORTUGUÊS DO BRASIL, INGLÊS E FRANCÊS
+• Idioma perguntado na primeira abertura, com troca a qualquer momento nas Configurações
+
+SEUS DADOS FICAM COM VOCÊ
+• Nenhuma coleta de dados, nenhum rastreamento, nenhuma propaganda
+• Seus dados de acesso ficam salvos no seu dispositivo, nas Chaves do sistema ou, se não for possível, em um arquivo protegido pelo sistema.
+
+Fora da demonstração, o FluxTV não fornece canais, filmes nem séries. Você precisa ter suas próprias fontes e os direitos necessários para assisti-las. O FluxTV não vende assinaturas.
+
+CRÉDITOS DA DEMONSTRAÇÃO
+Big Buck Bunny (filme e imagens das capturas de tela) © 2008 Blender Foundation / www.bigbuckbunny.org
+Tears of Steel © 2012 Blender Foundation / mango.blender.org
+Licença Creative Commons Atribuição 3.0 (creativecommons.org/licenses/by/3.0/)
 ```
 
 ### Nouveautés de cette version
@@ -204,7 +280,7 @@ choisir le jour de la sortie.
 2. **Prix** : conseil, **gratuit** (comme sur Android et Xbox). Une app payante demande en plus
    le contrat « Apps payantes » d'Apple, avec coordonnées bancaires et fiscales.
 3. **Classification par âge**. Tenir compte de la démo dans les réponses. Le filtre « Masquer
-   les contenus pour adultes » est activé par défaut et se désactive sans code. Le titulaire a choisi
+   les contenus pour adultes » est activé par défaut ; un code parental peut le protéger. Le titulaire a choisi
    le classement **18+**, sous réserve des classifications régionales gérées par Apple.
 4. **Statut de commerçant (DSA, Union européenne)** : obligatoire pour être visible dans l'UE.
    « Commerçant » affiche ton adresse, ton téléphone et ton e-mail sur la fiche. Pour une app
@@ -213,6 +289,6 @@ choisir le jour de la sortie.
 
 ## Captures : comment elles sont faites
 Sur des Mac de GitHub (workflow « App Store - préparation », branche `appstore`), avec la
-démonstration. Les images du lecteur proviennent de *Big Buck Bunny*, crédité dans les deux
+démonstration. Les images du lecteur proviennent de *Big Buck Bunny*, crédité dans les trois
 descriptions. Captures brutes : branche `ci-appstore`. Titre ajouté au-dessus des captures iPhone
 et iPad par `AppStore/Captures/montage.py` (polices et couleurs de l'app).
