@@ -122,5 +122,39 @@ namespace FluxTV.Tests
             foreach (var name in new[] { "Action", "Ação", "Comédies", "Ultimate Fighting", "Documentários", "", null })
                 Assert.False(TextTools.IsNewReleases(name), name ?? "(rien)");
         }
+
+        /// <summary>
+        /// Identification demandée par la playlist (« http-user-agent ») gardée pour les films et les épisodes, comme pour les
+        /// chaînes, et retrouvée pour ceux enregistrés avant la 1.6.1.
+        /// </summary>
+        public static void TestPlaylistUserAgent()
+        {
+            var cat = M3U.Catalog("#EXTM3U\n"
+                + "#EXTINF:-1 group-title=\"Films\",Le Film (2020)\n#EXTVLCOPT:http-user-agent=Lecteur Films\nhttp://cdn.example/movie/film.mp4\n"
+                + "#EXTINF:-1 group-title=\"Films\",Sans demande\nhttp://cdn.example/movie/autre.mp4\n"
+                + "#EXTINF:-1 group-title=\"Séries\",La Série S01E02\nhttp://cdn.example/series/e2.mkv|User-Agent=Lecteur%20S%C3%A9ries\n");
+            var film = cat.Movies[0];
+            var episode = cat.Series[0].Episodes[0];
+            Assert.Equal("Lecteur Films", film.UserAgent);
+            Assert.Null(cat.Movies[1].UserAgent, "rien demandé");
+            Assert.Equal("Lecteur Séries", episode.UserAgent);
+            Assert.Equal("Mon Lecteur", M3U.SplitUrlOptions("http://cdn.example/a.mkv|User-Agent=Mon%20%0ALecteur").UserAgent, "sur une ligne");
+            // Gardée avec le favori, la reprise et l'historique
+            Assert.Equal("Lecteur Films", film.Ref("Films").UserAgent);
+            Assert.Equal("Lecteur Films", Movie.FromRef(film.Ref("Films")).UserAgent);
+            Assert.Equal("Lecteur Séries", episode.Ref("s", "La Série", null).UserAgent);
+
+            var source = Link("http://cdn.example/liste.m3u");
+            var old = new ContentRef { Id = film.Id, Kind = ContentKind.Movie, Name = "Le Film", Url = film.Url };
+            var oldEpisode = new ContentRef { Id = episode.Id, Kind = ContentKind.Episode, Name = "S01E02", Url = episode.Url };
+            Assert.Null(PlaybackResolver.UserAgent(old, source), "playlist pas encore chargée");
+            PlaybackResolver.Remember(source, cat);
+            Assert.Equal("Lecteur Films", PlaybackResolver.UserAgent(old, source));
+            Assert.Equal("Lecteur Séries", PlaybackResolver.UserAgent(oldEpisode, source));
+            var gone = new ContentRef { Id = "u:disparu", Kind = ContentKind.Movie, Url = "http://cdn.example/x.mp4", UserAgent = "Gardée" };
+            Assert.Equal("Gardée", PlaybackResolver.UserAgent(gone, source), "plus dans la playlist : celle enregistrée");
+            PlaybackResolver.Forget(source);
+            GC.KeepAlive(cat);
+        }
     }
 }

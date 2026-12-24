@@ -127,9 +127,11 @@ namespace FluxTV.Core
         public string Url { get; }
         /// <summary>Contenu pour adultes d'après le fournisseur (« is_adult » de Xtream) ; faux pour une playlist.</summary>
         public bool IsAdult { get; }
+        /// <summary>Identification demandée par la playlist (« http-user-agent ») ; null : celle de l'app.</summary>
+        public string UserAgent { get; }
 
         public Movie(string id, string streamId, string rawName, string poster, double? rating, DateTimeOffset? added,
-                     string ext, string categoryId, int? year = null, string url = null, bool isAdult = false)
+                     string ext, string categoryId, int? year = null, string url = null, bool isAdult = false, string userAgent = null)
         {
             Id = id;
             StreamId = streamId;
@@ -145,16 +147,18 @@ namespace FluxTV.Core
             CategoryId = categoryId ?? "";
             Url = url;
             IsAdult = isAdult;
+            UserAgent = userAgent;
         }
 
         /// <summary>Film reconstruit depuis un favori ou l'historique.</summary>
         public static Movie FromRef(ContentRef r) =>
-            new Movie(r.Id, r.NumericId, r.Name, r.Image, null, null, r.Ext ?? "mp4", r.CategoryId ?? r.Group ?? "", url: r.Url, isAdult: r.Adult);
+            new Movie(r.Id, r.NumericId, r.Name, r.Image, null, null, r.Ext ?? "mp4", r.CategoryId ?? r.Group ?? "", url: r.Url, isAdult: r.Adult,
+                      userAgent: r.UserAgent);
 
         public ContentRef Ref(string group) => new ContentRef
         {
             Id = Id, Kind = ContentKind.Movie, Name = Name, Image = Poster, Group = group, Ext = Ext, Url = Url,
-            Adult = IsAdult, CategoryId = CategoryId,
+            UserAgent = UserAgent, Adult = IsAdult, CategoryId = CategoryId,
         };
     }
 
@@ -225,9 +229,11 @@ namespace FluxTV.Core
         public string Image { get; }
         public int? DurationSecs { get; }
         public string Url { get; }
+        /// <summary>Identification demandée par la playlist (« http-user-agent ») ; null : celle de l'app.</summary>
+        public string UserAgent { get; }
 
         public Episode(string id, string episodeId, string title, int season, int number, string ext, string plot, string image,
-                       int? durationSecs, string url)
+                       int? durationSecs, string url, string userAgent = null)
         {
             Id = id;
             EpisodeId = episodeId;
@@ -239,6 +245,7 @@ namespace FluxTV.Core
             Image = image;
             DurationSecs = durationSecs;
             Url = url;
+            UserAgent = userAgent;
         }
 
         public string Label => string.Format(CultureInfo.InvariantCulture, "S{0:00}E{1:00}", Season, Number);
@@ -249,7 +256,7 @@ namespace FluxTV.Core
         {
             Id = Id, Kind = ContentKind.Episode, Name = Label + " · " + Title, Image = Image ?? fallbackImage, Group = seriesName,
             Ext = Ext, SeriesId = seriesId, SeriesName = seriesName, Season = Season, Episode = Number, Url = Url,
-            Adult = adult, CategoryId = categoryId,
+            UserAgent = UserAgent, Adult = adult, CategoryId = categoryId,
         };
     }
 

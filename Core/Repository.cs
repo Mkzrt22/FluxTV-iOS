@@ -252,7 +252,7 @@ namespace FluxTV.Core
         {
             if (r == null) return null;
             // Playlist : l'adresse actuelle du même contenu, sur le même serveur
-            var current = CurrentUrl(r, source);
+            var current = Current(r, source).Url;
             if (current != null) return current;
             var account = source?.Account;
             var num = r.NumericId;
@@ -280,36 +280,48 @@ namespace FluxTV.Core
             Uri.TryCreate(a, UriKind.Absolute, out var ua) && Uri.TryCreate(b, UriKind.Absolute, out var ub)
             && string.Equals(ua.Host, ub.Host, StringComparison.OrdinalIgnoreCase);
 
-        static string CurrentUrl(ContentRef r, Source source)
+        /// <summary>
+        /// Identification à envoyer pour lire un contenu, demandée par la playlist (« http-user-agent ») ; null : celle de
+        /// l'app. Celle de la playlist en place passe d'abord (un film enregistré avant la 1.6.1 ne l'a pas gardée).
+        /// </summary>
+        public static string UserAgent(ContentRef r, Source source)
         {
-            if (source == null || source.Kind != SourceKind.Playlist || r.Id == null) return null;
+            if (r == null) return null;
+            var current = Current(r, source);
+            return current.Url != null ? current.UserAgent : r.UserAgent;
+        }
+
+        /// <summary>Le même contenu dans la playlist chargée, sur le même serveur : son adresse (null : introuvable) et l'identification demandée.</summary>
+        static (string Url, string UserAgent) Current(ContentRef r, Source source)
+        {
+            if (source == null || source.Kind != SourceKind.Playlist || r.Id == null) return (null, null);
             M3UCatalog cat;
             lock (knownGate)
             {
-                if (knownKey != source.CacheKey || known == null || !known.TryGetTarget(out cat)) return null;
+                if (knownKey != source.CacheKey || known == null || !known.TryGetTarget(out cat)) return (null, null);
             }
-            string url = null;
+            (string Url, string UserAgent) found = (null, null);
             switch (r.Kind)
             {
                 case ContentKind.Live:
-                    url = cat.Live.FirstOrDefault(c => c.Id == r.Id)?.Url;
+                    if (cat.Live.FirstOrDefault(c => c.Id == r.Id) is LiveChannel ch) found = (ch.Url, ch.UserAgent);
                     break;
                 case ContentKind.Movie:
-                    url = cat.Movies.FirstOrDefault(m => m.Id == r.Id)?.Url;
+                    if (cat.Movies.FirstOrDefault(m => m.Id == r.Id) is Movie movie) found = (movie.Url, movie.UserAgent);
                     break;
                 case ContentKind.Episode:
                     foreach (var s in cat.Series)
                     {
                         var e = s.Episodes?.FirstOrDefault(x => x.Id == r.Id);
                         if (e == null) continue;
-                        url = e.Url;
+                        found = (e.Url, e.UserAgent);
                         break;
                     }
                     break;
             }
-            if (url == null) return null;
+            if (found.Url == null) return (null, null);
             // Même serveur seulement : un autre fournisseur peut donner le même identifiant à autre chose
-            return string.IsNullOrEmpty(r.Url) || SameHost(url, r.Url) ? url : null;
+            return string.IsNullOrEmpty(r.Url) || SameHost(found.Url, r.Url) ? found : (null, null);
         }
     }
 

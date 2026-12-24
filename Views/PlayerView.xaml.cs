@@ -2322,7 +2322,7 @@ namespace FluxTV.Views
             Start(new PlayItem
             {
                 Ref = r, Url = url, Title = s.Name, Subtitle = e.Label + " · " + e.Title, Artwork = e.Image ?? cover,
-                StartAt = resume,
+                StartAt = resume, UserAgent = PlaybackResolver.UserAgent(r, app.Source),
             });
             ShowOverlay(Overlay.Banner);
         }

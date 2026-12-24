@@ -1155,6 +1155,7 @@ namespace FluxTV.Services
                 Item = new PlayItem
                 {
                     Ref = r, Url = url, Title = m.Name, Subtitle = m.Year?.ToString() ?? group, Artwork = m.Poster, StartAt = start,
+                    UserAgent = PlaybackResolver.UserAgent(r, Source),
                 },
             });
         }
@@ -1171,7 +1172,7 @@ namespace FluxTV.Services
                 Item = new PlayItem
                 {
                     Ref = r, Url = url, Title = s.Name, Subtitle = e.Label + " · " + e.Title, Artwork = e.Image ?? cover ?? s.Cover,
-                    StartAt = start,
+                    StartAt = start, UserAgent = PlaybackResolver.UserAgent(r, Source),
                 },
                 Episodes = episodes ?? new List<Episode>(),
                 Series = s,
@@ -1216,7 +1217,7 @@ namespace FluxTV.Services
             {
                 Item = new PlayItem
                 {
-                    Ref = r, Url = url, IsLive = false, UserAgent = r.UserAgent, Artwork = r.Image,
+                    Ref = r, Url = url, IsLive = false, UserAgent = PlaybackResolver.UserAgent(r, Source), Artwork = r.Image,
                     Title = r.Kind == ContentKind.Episode ? (r.SeriesName ?? r.Name) : r.Name,
                     Subtitle = r.Kind == ContentKind.Episode ? r.Name : r.Group,
                     StartAt = Library.Resume(r.Id)?.Position,

@@ -161,7 +161,8 @@ namespace FluxTV.Core
                 var value = part.Substring(eq + 1);
                 try { value = Uri.UnescapeDataString(value.Replace('+', ' ')); }
                 catch (UriFormatException) { }
-                value = value.Trim();
+                // Une identification tient sur une ligne
+                value = new string(value.Where(c => !char.IsControl(c)).ToArray()).Trim();
                 ua = value.Length == 0 ? null : value;
             }
             return (line.Substring(0, bar).Trim(), ua);
@@ -320,7 +321,7 @@ namespace FluxTV.Core
                         break;
                     case EntryKind.Movie:
                         if (vodSeen.Add(e.Group)) vodGroups.Add(e.Group);
-                        cat.Movies.Add(new Movie(id, Ids.NumericPart(id), e.Name, e.Logo, null, null, ExtensionOf(e.Url, "mp4"), e.Group, url: e.Url));
+                        cat.Movies.Add(new Movie(id, Ids.NumericPart(id), e.Name, e.Logo, null, null, ExtensionOf(e.Url, "mp4"), e.Group, url: e.Url, userAgent: e.UserAgent));
                         break;
                     case EntryKind.Episode:
                         var marker = EpisodeMarker(e.Name);
@@ -337,7 +338,7 @@ namespace FluxTV.Core
                         int number = marker?.Episode ?? show.Episodes.Count + 1;
                         show.Episodes.Add(new Episode(
                             id, Ids.NumericPart(id) ?? id, marker?.Title ?? Tr.T("Épisode ", "Episode ") + number, marker?.Season ?? 1, number,
-                            ExtensionOf(e.Url, "mkv"), null, e.Logo, null, e.Url));
+                            ExtensionOf(e.Url, "mkv"), null, e.Logo, null, e.Url, e.UserAgent));
                         break;
                 }
             }
