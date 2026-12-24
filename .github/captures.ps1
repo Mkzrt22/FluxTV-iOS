@@ -60,10 +60,11 @@ $ecrans = @(
     @('noter', 8),
     # Écrans de la 1.7, après les autres pour ne rien changer à leurs captures : programme d'une chaîne jour par jour, fiche et
     # rappel d'un programme, pays et catégories, sauvegarde, assistance, écran d'ambiance ; lecteur : catégories dans la liste
-    # des chaînes, vitesse, radio, chaîne refusée par le lecteur de Windows puis lue par FFmpeg (avec les infos techniques)
+    # des chaînes, vitesse, radio, chaîne refusée par le lecteur de Windows puis lue par FFmpeg (avec les infos techniques ;
+    # le film de cette chaîne commence par 9 s de noir)
     @('programme-demain', 10), @('programme-fiche', 10), @('programme-rappel', 11), @('rappel', 8), @('pays', 9), @('pays-ordre', 9),
     @('sauvegarde', 8), @('sauvegarde-telephone', 9), @('reglages-lecture', 8), @('reglages-accueil', 8), @('assistance', 9), @('ambiance', 10),
-    @('play-categories', 13), @('play-vitesse', 13), @('play-radio', 13), @('rappel-lecture', 13), @('play-direct-ffmpeg', 18),
+    @('play-categories', 13), @('play-vitesse', 13), @('play-radio', 13), @('rappel-lecture', 13), @('play-direct-ffmpeg', 30),
     # Film en MKV avec son Dolby Digital 5.1 et sous-titres (Sintel), image décodée par le système comme sur la Xbox, son par
     # FFmpeg ; juste avant la remise à zéro : ce film hors démo n'apparaît dans aucune autre capture
     @('play-mkv', 16), @('play-mkv-options', 16),
@@ -84,7 +85,7 @@ $ecrans = @(
     @('play-movie@pt', 13), @('play-options@pt', 13), @('soutien@pt', 8), @('soutien-or@pt', 8), @('noter@pt', 8),
     @('programme-demain@pt', 10), @('programme-rappel@pt', 11), @('rappel@pt', 8), @('pays@pt', 9), @('pays-ordre@pt', 9),
     @('sauvegarde@pt', 8), @('sauvegarde-telephone@pt', 9), @('reglages-lecture@pt', 8), @('reglages-accueil@pt', 8), @('assistance@pt', 9), @('ambiance@pt', 10),
-    @('play-categories@pt', 13), @('play-vitesse@pt', 13), @('play-radio@pt', 13), @('play-direct-ffmpeg@pt', 18),
+    @('play-categories@pt', 13), @('play-vitesse@pt', 13), @('play-radio@pt', 13), @('play-direct-ffmpeg@pt', 30),
     # En dernier : le changement de langue dans les réglages, vers l'anglais puis vers le portugais (enregistré)
     @('switch', 9), @('switch-pt', 9)
 )

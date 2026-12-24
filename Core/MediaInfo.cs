@@ -20,6 +20,8 @@ namespace FluxTV.Core
         public string Container;
         /// <summary>Débit reçu en ce moment, ou débit moyen du fichier, en bits par seconde (0 : inconnu).</summary>
         public double ReceivedBitrate, AverageBitrate;
+        /// <summary>En dessous, ce n'est pas le débit de la vidéo (chaîne HLS lue par FFmpeg : la ligne disait « 0 Mbit/s »).</summary>
+        const double LeastBitrate = 50000;
         /// <summary>Vidéo déjà reçue après la position en cours, en secondes (0 : inconnu).</summary>
         public double Buffered;
 
@@ -32,8 +34,8 @@ namespace FluxTV.Core
             Add(Tr.T("Vidéo", "Video"), Codec(VideoCodec));
             Add(Tr.T("Son", "Sound"), string.Join(" · ", new[] { Codec(AudioCodec), Layout(Channels), SampleRate > 0 ? Number(SampleRate / 1000.0) + " kHz" : null }.Where(x => x != null)));
             Add("Format", Format(Container));
-            if (ReceivedBitrate > 0) Add(Tr.T("Débit reçu", "Incoming bitrate"), Number(ReceivedBitrate / 1e6) + " Mbit/s");
-            else if (AverageBitrate > 0) Add(Tr.T("Débit moyen", "Average bitrate"), Number(AverageBitrate / 1e6) + " Mbit/s");
+            if (ReceivedBitrate >= LeastBitrate) Add(Tr.T("Débit reçu", "Incoming bitrate"), Number(ReceivedBitrate / 1e6) + " Mbit/s");
+            else if (AverageBitrate >= LeastBitrate) Add(Tr.T("Débit moyen", "Average bitrate"), Number(AverageBitrate / 1e6) + " Mbit/s");
             if (Buffered >= 1) Add(Tr.T("D’avance", "Buffered"), (int)Buffered + " s");
             Add(Tr.T("Lecteur", "Player"), Player);
             return lines;

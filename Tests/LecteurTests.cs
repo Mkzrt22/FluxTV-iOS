@@ -19,6 +19,7 @@ namespace FluxTV.Tests
             Assert.Seq(new[] { "1920 × 1080 · 23,98 images/s", "H.264", "AAC · Stéréo · 44,1 kHz", "MKV", "4,25 Mbit/s", "27 s", "FFmpeg" }, i.Lines().Select(l => l.Value));
             In(Tr.En, () => Assert.Equal("1920 × 1080 · 23.98 fps", i.Lines()[0].Value));
             Assert.Seq(new[] { "Son" }, new MediaInfo { AudioCodec = "{E06D8033-DB46-11CF-B4D1-00805F6CBBEA}", Channels = 6 }.Lines().Select(l => l.Title), "format sans nom : le reste est dit");
+            Assert.Seq(new[] { "Lecteur" }, new MediaInfo { AverageBitrate = 1500, ReceivedBitrate = 1500, Player = "FFmpeg" }.Lines().Select(l => l.Title), "débit sans rapport avec la vidéo : pas de « 0 Mbit/s »");
         }
 
         public static void TestMediaNames()
