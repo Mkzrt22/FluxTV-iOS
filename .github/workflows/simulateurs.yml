@@ -2,15 +2,41 @@
 # captures d'écran sur la branche « ci-simulateurs ». À la demande : envoi sur la branche
 # « simulateur » ou bouton « Run workflow ». Lancé sur une autre branche de travail : les captures
 # sont seulement jointes à l'exécution (« Artifacts »), gardées 5 jours.
+# « parcours » : à la place, l'app est utilisée de bout en bout avec un faux fournisseur (`.github/parcours`).
 name: Simulateurs
 on:
   push:
     branches: [simulateur]
   workflow_dispatch:
+    inputs:
+      parcours:
+        description: "Parcours complet sur « Apple TV », « iPhone » ou « iPad » (vide : captures de la démonstration)"
+        default: ""
+      essai:
+        description: "Un seul essai du parcours, par exemple test4Reglages (vide : tous)"
+        default: ""
 permissions:
   contents: write
 jobs:
+  parcours:
+    if: inputs.parcours != ''
+    runs-on: macos-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - name: Parcours
+        env:
+          APPAREIL: ${{ inputs.parcours }}
+          ESSAI: ${{ inputs.essai }}
+        run: .github/parcours/parcours.sh "$APPAREIL" "$ESSAI"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: captures
+          path: captures
+          retention-days: 5
   essai:
+    if: inputs.parcours == '' || github.event_name == 'push'
     runs-on: macos-latest
     timeout-minutes: 80
     steps:

@@ -1,0 +1,26 @@
+# Projet de vérification (jamais enregistré) : celui de l'app, plus les parcours sur simulateur. Copié à la racine par `parcours.sh`.
+include: project.yml
+targets:
+  ParcoursTV:
+    type: bundle.ui-testing
+    platform: tvOS
+    deploymentTarget: "17.0"
+    sources: [.github/parcours/Parcours.swift]
+    dependencies: [{target: FluxTV TV}]
+    settings:
+      base: {PRODUCT_BUNDLE_IDENTIFIER: bzh.fluxtv.parcours.tv, GENERATE_INFOPLIST_FILE: YES}
+  ParcoursMobile:
+    type: bundle.ui-testing
+    platform: iOS
+    deploymentTarget: "17.0"
+    sources: [.github/parcours/Parcours.swift]
+    dependencies: [{target: FluxTV}]
+    settings:
+      base: {PRODUCT_BUNDLE_IDENTIFIER: bzh.fluxtv.parcours.mobile, GENERATE_INFOPLIST_FILE: YES, TARGETED_DEVICE_FAMILY: "1,2"}
+schemes:
+  ParcoursTV:
+    build: {targets: {FluxTV TV: all, ParcoursTV: [test]}}
+    test: {config: Debug, targets: [ParcoursTV]}
+  ParcoursMobile:
+    build: {targets: {FluxTV: all, ParcoursMobile: [test]}}
+    test: {config: Debug, targets: [ParcoursMobile]}
