@@ -520,8 +520,10 @@ namespace FluxTV.Core
         const int GuideChannelsMax = 200;
         /// <summary>Requêtes du guide en grille en même temps, toutes chaînes confondues : le serveur n'est pas inondé.</summary>
         const int GuideRequestsMax = 4;
-        /// <summary>Replay : durée demandée au plus (un « programme » de plusieurs jours est une erreur du guide).</summary>
-        const int ReplayMinutesMax = 24 * 60;
+        /// <summary>Programme d'une chaîne sur plusieurs jours : jours montrés après aujourd'hui.</summary>
+        const int DaysAhead = 7;
+        /// <summary>Chaînes dont le programme sur plusieurs jours reste en mémoire (les moins récemment ouvertes partent).</summary>
+        const int DaysChannelsMax = 6;
         const string ServerClockName = "server-time.json";
         /// <summary>Nouvel essai après une réponse inutilisable ou un échec.</summary>
         static readonly TimeSpan RetryDelay = TimeSpan.FromMinutes(30);
@@ -679,6 +681,8 @@ namespace FluxTV.Core
 
         readonly object guideGate = new object();
         readonly Dictionary<string, GuideEntry> guides = new Dictionary<string, GuideEntry>(StringComparer.Ordinal);
+        /// <summary>Programme sur plusieurs jours des dernières chaînes ouvertes (<see cref="DaysAsync"/>), par identifiant.</summary>
+        readonly Dictionary<string, GuideEntry> days = new Dictionary<string, GuideEntry>(StringComparer.Ordinal);
         long guideClock;
         readonly SemaphoreSlim guideRequests = new SemaphoreSlim(GuideRequestsMax, GuideRequestsMax);
         /// <summary>Fuseau du serveur enregistré à la dernière vérification du compte (lu une fois).</summary>
@@ -705,7 +709,11 @@ namespace FluxTV.Core
             }
             epg.Clear();
             epgInFlight.Clear();
-            lock (guideGate) guides.Clear();
+            lock (guideGate)
+            {
+                guides.Clear();
+                days.Clear();
+            }
             xmltv = null;
             xmltvTask = null;
             xmltvParsedAt = default;
@@ -1699,17 +1707,6 @@ namespace FluxTV.Core
             lock (guideGate) return guides.TryGetValue(channel.StreamId, out var e) && e.Failed ? GuideGap.Unavailable : GuideGap.NotListed;
         }
 
-        /// <summary>Programme complet (replay inclus) pour le guide ; d'une playlist : la journée en cours au moins.</summary>
-        public async Task<List<Programme>> FullProgrammesAsync(LiveChannel channel)
-        {
-            if (channel.StreamId != null && Source.Kind == SourceKind.Xtream)
-            {
-                try { return XtreamParse.EpgListings(await RawAsync("get_simple_data_table", TimeSpan.FromSeconds(30), ("stream_id", channel.StreamId))); }
-                catch (Exception) { return new List<Programme>(); }
-            }
-            return await ProgrammesAsync(channel);
-        }
-
         /// <summary>
         /// Guide TV en grille : programmes de la chaîne qui chevauchent [<paramref name="from"/>, <paramref name="to"/>],
         /// triés, sans doublon ni chevauchement (voir <see cref="Programme.Window"/>). Liste neuve à chaque appel.
@@ -1770,9 +1767,18 @@ namespace FluxTV.Core
 
         async Task<List<Programme>> FetchGuideAsync(string sid, int gen, CancellationToken cancel)
         {
-            await guideRequests.WaitAsync(cancel).ConfigureAwait(false);
-            List<Programme> list = null;
+            var answer = await AskGuideAsync(sid, cancel).ConfigureAwait(false);
             var at = DateTimeOffset.UtcNow;
+            return Keep(guides, sid, KeptGuide(answer, at), at, IsCurrent(gen), GuideChannelsMax);
+        }
+
+        /// <summary>
+        /// Programmes d'une chaîne Xtream, passés compris, sur tous les jours que le serveur donne ; null s'il ne répond pas (ou
+        /// par une page d'erreur).
+        /// </summary>
+        async Task<List<Programme>> AskGuideAsync(string sid, CancellationToken cancel)
+        {
+            await guideRequests.WaitAsync(cancel).ConfigureAwait(false);
             try
             {
                 var answer = XtreamParse.EpgListings(
@@ -1783,45 +1789,196 @@ namespace FluxTV.Core
                     answer = XtreamParse.EpgListings(
                         await RawAsync("get_short_epg", TimeSpan.FromSeconds(15), cancel, ("stream_id", sid), ("limit", "40")).ConfigureAwait(false),
                         out readable, out _);
-                if (readable) list = KeptGuide(answer, at);
+                return readable ? answer : null;
             }
             catch (OperationCanceledException) when (cancel.IsCancellationRequested) { throw; }
             // Serveur injoignable, page d'erreur : nouvel essai dans 2 min, la dernière réponse sert en attendant
-            catch (Exception) { }
+            catch (Exception) { return null; }
             finally { guideRequests.Release(); }
-            bool current = IsCurrent(gen);
+        }
+
+        /// <summary>
+        /// Range un guide reçu (<paramref name="list"/> ; null : pas de réponse, l'ancien reste) et rend celui qui sert. Les
+        /// chaînes les moins récemment demandées partent au-delà de <paramref name="max"/>.
+        /// </summary>
+        /// <param name="current">Faux : listes oubliées entre-temps (« Actualiser »), rien n'est rangé.</param>
+        List<Programme> Keep(Dictionary<string, GuideEntry> store, string key, List<Programme> list, DateTimeOffset at, bool current, int max)
+        {
             lock (guideGate)
             {
-                guides.TryGetValue(sid, out var old);
+                store.TryGetValue(key, out var old);
                 var result = list ?? old?.List ?? new List<Programme>();
                 if (!current) return result;
-                guides[sid] = new GuideEntry
+                store[key] = new GuideEntry
                 {
                     List = result, Until = at + (list != null ? EpgMaxAge : GuideRetry), Failed = list == null, Used = ++guideClock,
                 };
-                while (guides.Count > GuideChannelsMax)
+                while (store.Count > max)
                 {
                     string oldest = null;
                     long used = long.MaxValue;
-                    foreach (var kv in guides)
+                    foreach (var kv in store)
                         if (kv.Value.Used < used) { used = kv.Value.Used; oldest = kv.Key; }
-                    guides.Remove(oldest);
+                    store.Remove(oldest);
                 }
                 return result;
             }
         }
 
         /// <summary>Partie gardée en mémoire du guide d'une chaîne Xtream : de 24 h avant à 18 h après, résumés raccourcis.</summary>
-        static List<Programme> KeptGuide(List<Programme> list, DateTimeOffset now)
+        static List<Programme> KeptGuide(List<Programme> list, DateTimeOffset now) =>
+            list == null ? null : Clipped(Programme.Window(list, now - GuidePast, XmlTv.Window(now).To), XmlTv.DescriptionMax);
+
+        static List<Programme> Clipped(List<Programme> list, int max)
         {
-            var kept = Programme.Window(list, now - GuidePast, XmlTv.Window(now).To);
-            for (int i = 0; i < kept.Count; i++)
+            for (int i = 0; i < list.Count; i++)
             {
-                var p = kept[i];
-                if (p.Desc != null && p.Desc.Length > XmlTv.DescriptionMax)
-                    kept[i] = new Programme(p.Start, p.Stop, p.Title, XmlTv.Clip(p.Desc, XmlTv.DescriptionMax), p.Archive);
+                var p = list[i];
+                if (p.Desc != null && p.Desc.Length > max) list[i] = new Programme(p.Start, p.Stop, p.Title, XmlTv.Clip(p.Desc, max), p.Archive);
             }
-            return kept;
+            return list;
+        }
+
+        // ───────────────────────────── Programme d'une chaîne, jour par jour ─────────────────────────────
+
+        /// <summary>
+        /// Période du programme d'une chaîne : les jours que le fournisseur garde en replay (7 au plus), la journée en cours,
+        /// puis les 7 jours suivants (jours de l'appareil).
+        /// </summary>
+        public static (DateTimeOffset From, DateTimeOffset To) DaysWindow(LiveChannel channel, DateTimeOffset now)
+        {
+            var today = now.ToLocalTime().Date;
+            // Avant 6 h, la soirée d'hier fait encore partie du « programme du jour »
+            var from = now.AddHours(-6);
+            var midnight = Midnight(today);
+            if (midnight < from) from = midnight;
+            int past = channel?.ReplayDays ?? 0;
+            if (past > 0) from = now.AddDays(-past);
+            return (from, Midnight(today.AddDays(DaysAhead + 1)));
+        }
+
+        /// <summary>Minuit d'un jour, heure de l'appareil (changement d'heure compris).</summary>
+        public static DateTimeOffset Midnight(DateTime day) => new DateTimeOffset(DateTime.SpecifyKind(day.Date, DateTimeKind.Local));
+
+        /// <summary>
+        /// Programmes de la chaîne déjà en mémoire, sur la période de <see cref="DaysWindow"/> : rien n'est demandé. La journée
+        /// en cours s'affiche ainsi tout de suite, pendant que <see cref="DaysAsync"/> cherche les autres. Liste vide si rien n'est connu.
+        /// </summary>
+        public List<Programme> KnownDays(LiveChannel channel)
+        {
+            var now = DateTimeOffset.UtcNow;
+            if (channel == null) return new List<Programme>();
+            var (from, to) = DaysWindow(channel, now);
+            List<Programme> known = null;
+            switch (Source.Kind)
+            {
+                case SourceKind.Demo: return DemoGuide(channel.Id, now, from, to);
+                case SourceKind.Xtream:
+                    if (channel.StreamId == null) return new List<Programme>();
+                    lock (guideGate)
+                    {
+                        if (days.TryGetValue(channel.Id, out var e)) known = e.List;
+                        if ((known == null || known.Count == 0) && guides.TryGetValue(channel.StreamId, out e)) known = e.List;
+                    }
+                    if (known == null || known.Count == 0) known = epg.TryGetValue(channel.StreamId, out var s) ? s.List : null;
+                    break;
+                default:
+                    lock (guideGate) known = days.TryGetValue(channel.Id, out var d) ? d.List : null;
+                    if (known == null || known.Count == 0) known = InGuide(channel);
+                    break;
+            }
+            return InDays(channel, known, from, to);
+        }
+
+        /// <summary>
+        /// Programme d'une chaîne sur plusieurs jours (<see cref="DaysWindow"/>), trié, sans doublon ni chevauchement, résumés
+        /// entiers. Compte Xtream : la réponse complète du serveur, gardée 20 min. Playlist : le guide XMLTV du cache, relu pour
+        /// cette seule chaîne (celui gardé en mémoire pour toutes les chaînes s'arrête à la journée). Gardé pour les
+        /// dernières chaînes ouvertes seulement. Mêmes règles que <see cref="GuideAsync"/> : jamais d'erreur (liste vide :
+        /// <see cref="GuideGapOf"/>) sauf l'annulation, à appeler depuis le fil de l'interface.
+        /// </summary>
+        public async Task<List<Programme>> DaysAsync(LiveChannel channel, CancellationToken cancel = default)
+        {
+            cancel.ThrowIfCancellationRequested();
+            if (channel == null) return new List<Programme>();
+            var now = DateTimeOffset.UtcNow;
+            var (from, to) = DaysWindow(channel, now);
+            switch (Source.Kind)
+            {
+                case SourceKind.Demo:
+                    return DemoGuide(channel.Id, now, from, to);
+                case SourceKind.Xtream:
+                    if (channel.StreamId == null) return new List<Programme>();
+                    break;
+                default:
+                    try { await Cancellable(LoadXmltvIfNeededAsync(), cancel); }
+                    catch (OperationCanceledException) when (cancel.IsCancellationRequested) { throw; }
+                    catch (Exception) { return new List<Programme>(); }
+                    break;
+            }
+            List<Programme> known;
+            lock (guideGate)
+            {
+                if (days.TryGetValue(channel.Id, out var e))
+                {
+                    e.Used = ++guideClock;
+                    if (now < e.Until) return InDays(channel, e.List, from, to);
+                }
+                known = e?.List;
+            }
+            int gen = Generation;
+            try
+            {
+                known = await SharedAsync("days:" + channel.Id,
+                    token => Source.Kind == SourceKind.Xtream ? FetchDaysAsync(channel, gen, token) : Task.FromResult(ReadDays(channel, gen, token)), cancel);
+            }
+            catch (OperationCanceledException) when (cancel.IsCancellationRequested) { throw; }
+            // Lecture arrêtée par une déconnexion, erreur imprévue : rien de neuf
+            catch (Exception) { }
+            var list = InDays(channel, known, from, to);
+            // Rien de mieux que ce que le guide en mémoire sait déjà
+            return list.Count > 0 ? list : KnownDays(channel);
+        }
+
+        async Task<List<Programme>> FetchDaysAsync(LiveChannel channel, int gen, CancellationToken cancel)
+        {
+            var answer = await AskGuideAsync(channel.StreamId, cancel).ConfigureAwait(false);
+            var at = DateTimeOffset.UtcNow;
+            bool current = IsCurrent(gen);
+            // La même réponse sert au guide en grille
+            Keep(guides, channel.StreamId, KeptGuide(answer, at), at, current, GuideChannelsMax);
+            var (from, to) = DaysWindow(channel, at);
+            return Keep(days, channel.Id, answer == null ? null : Clipped(Programme.Window(answer, from, to), XmlTv.FullDescriptionMax), at, current, DaysChannelsMax);
+        }
+
+        /// <summary>
+        /// Programme d'une chaîne de playlist dans les guides du cache : celui du premier guide où elle a encore quelque chose à
+        /// venir, sinon du premier qui la connaît.
+        /// </summary>
+        List<Programme> ReadDays(LiveChannel channel, int gen, CancellationToken cancel)
+        {
+            var at = DateTimeOffset.UtcNow;
+            var (from, to) = DaysWindow(channel, at);
+            List<Programme> found = null;
+            for (int i = 0; i < GuideFilesMax; i++)
+            {
+                if (!cache.Exists(GuideFileName(i))) continue;
+                var read = Programme.Window(XmlTv.ChannelInFile(cache.PathOf(GuideFileName(i)), channel.TvgId, channel.RawName, from, to, cancel), from, to);
+                if (read.Count == 0) continue;
+                if (found == null) found = read;
+                if (read[read.Count - 1].Stop <= at) continue;
+                found = read;
+                break;
+            }
+            return Keep(days, channel.Id, found ?? new List<Programme>(), at, IsCurrent(gen), DaysChannelsMax);
+        }
+
+        /// <summary>Programmes de la période, sans celui commencé avant les jours gardés en replay : il ne peut plus se revoir.</summary>
+        static List<Programme> InDays(LiveChannel channel, List<Programme> list, DateTimeOffset from, DateTimeOffset to)
+        {
+            var shown = Programme.Window(list, from, to);
+            if (channel.HasReplay && shown.Count > 0 && shown[0].Start < from) shown.RemoveAt(0);
+            return shown;
         }
 
         /// <summary>
@@ -1874,47 +2031,53 @@ namespace FluxTV.Core
         // ───────────────────────────── Replay ─────────────────────────────
 
         /// <summary>
-        /// Programme rejouable : compte Xtream, chaîne avec replay (<see cref="LiveChannel.ArchiveDays"/> &gt; 0),
-        /// programme commencé — terminé, ou en cours pour « Depuis le début » — et entièrement dans la fenêtre d'archive
-        /// (début il y a moins de ArchiveDays jours), sauf s'il est terminé et que le serveur le dit absent des
-        /// archives (« has_archive » à 0 ; pour le programme en cours, ce champ n'est pas regardé : les serveurs le
-        /// mettent à 0 tant qu'il n'est pas fini). Rien n'est demandé au serveur.
+        /// Programme rejouable (<see cref="Catchup.CanReplay"/>) : chaîne avec replay d'un compte Xtream, ou d'une playlist qui
+        /// annonce comment le lire. Rien n'est demandé au serveur.
         /// </summary>
         public bool CanReplay(LiveChannel channel, Programme p) => CanReplay(channel, p, DateTimeOffset.UtcNow);
 
-        internal bool CanReplay(LiveChannel channel, Programme p, DateTimeOffset now)
+        internal bool CanReplay(LiveChannel channel, Programme p, DateTimeOffset now) => HasReplay(channel) && Catchup.CanReplay(channel, p, now);
+
+        /// <summary>Cette source sait lire le replay de la chaîne.</summary>
+        public bool HasReplay(LiveChannel channel)
         {
-            if (Source.Kind != SourceKind.Xtream || Source.Account == null || channel?.StreamId == null || p == null) return false;
-            if (channel.ArchiveDays <= 0 || p.Stop <= p.Start || p.Start > now) return false;
-            if (p.Start < now.AddDays(-Math.Min(channel.ArchiveDays, 3650))) return false;
-            return !(p.Stop <= now && p.Archive == false);
+            if (channel == null || !channel.HasReplay) return false;
+            return Source.Kind == SourceKind.Xtream ? Source.Account != null && channel.StreamId != null
+                                                    : Source.Kind == SourceKind.Playlist && channel.ReplayTemplate != null && !string.IsNullOrEmpty(channel.Url);
         }
 
         /// <summary>
-        /// Lecture en replay d'un programme (<see cref="CanReplay"/> à vérifier d'abord) : adresse timeshift du serveur,
-        /// début à la minute dans SON fuseau (<see cref="ServerOffsetAt"/>, heure d'été comprise), durée en minutes
-        /// depuis cette minute, arrondie au-dessus (24 h au plus). Élément non live (IsLive faux : barre de progression,
-        /// avance), <see cref="PlayItem.IsReplay"/> vrai ; titre : le programme ; sous-titre « Chaîne · 20:00–21:00 » ;
-        /// image : le logo. Sa référence est de genre Live avec l'identifiant « replay:&lt;stream_id&gt;:&lt;début Unix UTC&gt; »
+        /// Lecture en replay d'un programme (<see cref="CanReplay"/> à vérifier d'abord). Compte Xtream : adresse timeshift du
+        /// serveur, début à la minute dans SON fuseau (<see cref="ServerOffsetAt"/>, heure d'été comprise), durée en minutes
+        /// depuis cette minute (<see cref="Catchup.Minutes"/>). Playlist : adresse fabriquée d'après ce qu'elle annonce
+        /// (<see cref="Catchup.Url"/>). Élément non live (IsLive faux : barre de progression, avance),
+        /// <see cref="PlayItem.IsReplay"/> vrai ; titre : le programme ; sous-titre « Chaîne · 20:00–21:00 » ; image : le
+        /// logo. Sa référence est de genre Live avec l'identifiant « replay:&lt;chaîne&gt;:&lt;début Unix UTC&gt; »
         /// (<see cref="Ids.Replay"/>) : jamais dans l'historique des chaînes, les favoris ni les reprises
-        /// (<see cref="LibraryData"/> la refuse, et une référence Live n'a pas de position). Null si ce n'est pas un
-        /// compte Xtream ou si la chaîne ou le programme ne conviennent pas.
+        /// (<see cref="LibraryData"/> la refuse, et une référence Live n'a pas de position). Null si la source, la chaîne ou
+        /// le programme ne conviennent pas.
         /// </summary>
-        public PlayItem ReplayItem(LiveChannel channel, Programme p)
+        public PlayItem ReplayItem(LiveChannel channel, Programme p) => ReplayItem(channel, p, DateTimeOffset.UtcNow);
+
+        internal PlayItem ReplayItem(LiveChannel channel, Programme p, DateTimeOffset now)
         {
-            var account = Source.Account;
-            if (Source.Kind != SourceKind.Xtream || account == null || channel?.StreamId == null || p == null || p.Stop <= p.Start) return null;
-            // L'adresse donne la minute du début : la durée se compte depuis cette minute-là
-            var minute = new DateTimeOffset(p.Start.UtcTicks - p.Start.UtcTicks % TimeSpan.TicksPerMinute, TimeSpan.Zero);
-            int minutes = (int)Math.Max(1, Math.Min(ReplayMinutesMax, Math.Ceiling((p.Stop - minute).TotalMinutes)));
+            if (p == null || p.Stop <= p.Start || channel == null) return null;
+            string url = null;
+            if (Source.Kind == SourceKind.Xtream)
+            {
+                if (Source.Account != null && channel.StreamId != null)
+                    url = Source.Account.TimeshiftUrl(channel.StreamId, p.Start, Catchup.Minutes(p.Start, p.Stop), ServerOffsetAt(p.Start));
+            }
+            else if (Source.Kind == SourceKind.Playlist) url = Catchup.Url(channel.Url, channel.ReplayTemplate, p.Start, p.Stop, now);
+            if (url == null) return null;
             return new PlayItem
             {
                 Ref = new ContentRef
                 {
-                    Id = Ids.Replay(channel.StreamId, p.Start), Kind = ContentKind.Live, Name = p.Title, Image = channel.Logo,
-                    Group = channel.Name, TvgId = channel.TvgId, Num = channel.Num,
+                    Id = Ids.Replay(channel.StreamId ?? channel.Id, p.Start), Kind = ContentKind.Live, Name = p.Title, Image = channel.Logo,
+                    Group = channel.Name, TvgId = channel.TvgId, Num = channel.Num, Adult = channel.IsAdult, CategoryId = channel.CategoryId,
                 },
-                Url = account.TimeshiftUrl(channel.StreamId, p.Start, minutes, ServerOffsetAt(p.Start)),
+                Url = url,
                 Title = p.Title,
                 Subtitle = channel.Name + " · " + Format.Hour(p.Start) + "–" + Format.Hour(p.Stop),
                 Artwork = channel.Logo,
@@ -2079,6 +2242,8 @@ namespace FluxTV.Core
             {
                 xmltv = guide;
                 xmltvParsedAt = now;
+                // Programmes sur plusieurs jours : à relire dans le nouveau guide
+                lock (guideGate) days.Clear();
             }
             if (xmltv == null || (p != null && urls.Count == 0)) xmltv = new Dictionary<string, List<Programme>>(StringComparer.Ordinal);
             NoGuide = p != null && urls.Count == 0;

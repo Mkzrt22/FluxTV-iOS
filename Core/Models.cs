@@ -76,8 +76,14 @@ namespace FluxTV.Core
         public string CategoryId { get; }
         public string TvgId { get; }
         public int Num { get; }
-        /// <summary>Jours de replay disponibles (0 = pas de replay).</summary>
+        /// <summary>Jours de replay annoncés par le fournisseur (0 = pas de replay) ; voir <see cref="ReplayDays"/>.</summary>
         public int ArchiveDays { get; }
+        /// <summary>Playlist M3U : comment fabriquer l'adresse du replay ; null si elle n'en annonce pas.</summary>
+        public CatchupTemplate ReplayTemplate { get; }
+        /// <summary>Les programmes passés peuvent se revoir.</summary>
+        public bool HasReplay => ArchiveDays > 0 && (StreamId != null || ReplayTemplate != null);
+        /// <summary>Jours de replay proposés dans l'app (7 au plus, 0 = pas de replay).</summary>
+        public int ReplayDays => HasReplay ? Math.Min(ArchiveDays, Catchup.MaxDays) : 0;
         /// <summary>Playlist M3U : adresse complète.</summary>
         public string Url { get; }
         public string UserAgent { get; }
@@ -85,7 +91,7 @@ namespace FluxTV.Core
         public bool IsAdult { get; }
 
         public LiveChannel(string id, string streamId, string rawName, string logo, string categoryId, string tvgId, int num,
-                           int archiveDays = 0, string url = null, string userAgent = null, bool isAdult = false)
+                           int archiveDays = 0, string url = null, string userAgent = null, bool isAdult = false, CatchupTemplate replay = null)
         {
             Id = id;
             StreamId = streamId;
@@ -98,6 +104,7 @@ namespace FluxTV.Core
             TvgId = tvgId;
             Num = num;
             ArchiveDays = archiveDays;
+            ReplayTemplate = replay;
             Url = url;
             UserAgent = userAgent;
             IsAdult = isAdult;

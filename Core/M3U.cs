@@ -17,6 +17,9 @@ namespace FluxTV.Core
         public string TvgId;
         public int Num;
         public string UserAgent;
+        /// <summary>Replay annoncé par la playlist (null : aucun), et jours gardés.</summary>
+        public CatchupTemplate Replay;
+        public int ReplayDays;
     }
 
     /// <summary>Contenu d'une playlist, réparti comme avec un compte Xtream.</summary>
@@ -54,6 +57,10 @@ namespace FluxTV.Core
             var guides = new List<string>();
             string name = "", logo = null, group = Tr.T("Autres", "Other"), tvgId = null, ua = null;
             int num = 0;
+            // Replay : attributs de l'en-tête, valables pour toutes les chaînes, puis ceux de la chaîne
+            Dictionary<string, string> header = null;
+            CatchupTemplate replay = null;
+            int replayDays = 0;
             bool pending = false;
             bool first = true;
 
@@ -74,6 +81,7 @@ namespace FluxTV.Core
                         if (!a.TryGetValue("x-tvg-url", out var u)) a.TryGetValue("url-tvg", out u);
                         foreach (var g in GuideUrls(u))
                             if (!guides.Contains(g)) guides.Add(g);
+                        header = a;
                     }
                     else if (upper.StartsWith("#EXTINF", StringComparison.Ordinal))
                     {
@@ -85,6 +93,7 @@ namespace FluxTV.Core
                         num = a.TryGetValue("tvg-chno", out var chno) && int.TryParse(chno.Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out var n) ? n : 0;
                         var extName = ExtinfName(line);
                         name = extName.Length == 0 ? (a.TryGetValue("tvg-name", out var tn) ? tn : Tr.T("Sans nom", "Untitled")) : extName;
+                        (replay, replayDays) = Catchup.Announced(a, header);
                     }
                     else if (upper.StartsWith("#EXTGRP", StringComparison.Ordinal))
                     {
@@ -114,6 +123,7 @@ namespace FluxTV.Core
                         Name = name.Length == 0 ? Tr.T("Sans nom", "Untitled") : name, Url = address, Logo = logo, Group = group, TvgId = tvgId, Num = num,
                         // #EXTVLCOPT garde la priorité sur une option collée à l'adresse
                         UserAgent = ua ?? agent,
+                        Replay = replay, ReplayDays = replayDays,
                     });
                 }
                 pending = false;
@@ -123,6 +133,8 @@ namespace FluxTV.Core
                 ua = null;
                 group = Tr.T("Autres", "Other");
                 num = 0;
+                replay = null;
+                replayDays = 0;
             }
             return (entries, guides.Count == 0 ? null : string.Join(",", guides));
         }
@@ -317,7 +329,7 @@ namespace FluxTV.Core
                 {
                     case EntryKind.Live:
                         if (liveSeen.Add(e.Group)) liveGroups.Add(e.Group);
-                        cat.Live.Add(new LiveChannel(id, null, e.Name, e.Logo, e.Group, e.TvgId, e.Num, url: e.Url, userAgent: e.UserAgent));
+                        cat.Live.Add(new LiveChannel(id, null, e.Name, e.Logo, e.Group, e.TvgId, e.Num, e.ReplayDays, e.Url, e.UserAgent, replay: e.Replay));
                         break;
                     case EntryKind.Movie:
                         if (vodSeen.Add(e.Group)) vodGroups.Add(e.Group);

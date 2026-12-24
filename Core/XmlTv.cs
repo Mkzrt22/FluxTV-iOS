@@ -4,6 +4,7 @@ using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Text;
+using System.Threading;
 using System.Xml;
 
 namespace FluxTV.Core
@@ -17,6 +18,9 @@ namespace FluxTV.Core
     {
         /// <summary>Longueur maximale d'un résumé gardé en mémoire (coupé à un espace, suivi de « … »).</summary>
         public const int DescriptionMax = 300;
+
+        /// <summary>La même, pour le programme d'une seule chaîne (<see cref="ChannelInFile"/>) : le résumé s'y lit en entier.</summary>
+        public const int FullDescriptionMax = 2000;
 
         /// <summary>
         /// Identifiant de chaîne tel qu'il est comparé : « TF1.fr » dans la playlist et « tf1.fr » dans le
@@ -90,6 +94,30 @@ namespace FluxTV.Core
             catch (UnauthorizedAccessException) { return new Dictionary<string, List<Programme>>(StringComparer.Ordinal); }
         }
 
+        /// <summary>
+        /// Programme d'une seule chaîne sur une période, lu dans un guide du cache : par son identifiant (« tvg-id »), sinon
+        /// par son nom. Le guide en mémoire s'arrête à la journée (<see cref="Window"/>) ; celui-ci va aussi loin que le
+        /// fichier. Liste vide si le guide ne la connaît pas ; la lecture s'arrête dès l'annulation (OperationCanceledException).
+        /// </summary>
+        public static List<Programme> ChannelInFile(string path, string tvgId, string rawName, DateTimeOffset from, DateTimeOffset to, CancellationToken cancel = default)
+        {
+            string id = Key(tvgId), name = NameKey(rawName);
+            var wanted = new HashSet<string>(StringComparer.Ordinal);
+            if (id.Length > 0) wanted.Add(id);
+            var names = new HashSet<string>(StringComparer.Ordinal);
+            if (name.Length > 0) names.Add(name);
+            Dictionary<string, List<Programme>> read;
+            try
+            {
+                using (var stream = Gzip.OpenFile(path))
+                    read = Parse(stream, wanted, from, to, names, FullDescriptionMax, cancel);
+            }
+            catch (IOException) { return new List<Programme>(); }
+            catch (UnauthorizedAccessException) { return new List<Programme>(); }
+            if (id.Length > 0 && read.TryGetValue(id, out var list)) return list;
+            return name.Length > 0 && read.TryGetValue(name, out list) ? list : new List<Programme>();
+        }
+
         /// <summary>Programme lu, avant le calcul des fins manquantes.</summary>
         sealed class Pending
         {
@@ -102,6 +130,12 @@ namespace FluxTV.Core
         public static Dictionary<string, List<Programme>> Parse(Stream stream, ISet<string> wanted, DateTimeOffset now, ISet<string> names = null)
         {
             var (from, to) = Window(now);
+            return Parse(stream, wanted, from, to, names, DescriptionMax, CancellationToken.None);
+        }
+
+        static Dictionary<string, List<Programme>> Parse(Stream stream, ISet<string> wanted, DateTimeOffset from, DateTimeOffset to, ISet<string> names,
+                                                         int descriptionMax, CancellationToken cancel)
+        {
             // Sans « stop » (attribut facultatif), la fin est le début du programme suivant : on lit un peu
             // plus large pour la connaître
             var looseFrom = from.AddHours(-6);
@@ -157,6 +191,7 @@ namespace FluxTV.Core
                             r.Read();
                             continue;
                         }
+                        cancel.ThrowIfCancellationRequested();
                         var channel = Key(r.GetAttribute("channel"));
                         var start = Date(r.GetAttribute("start"));
                         var stop = Date(r.GetAttribute("stop"));
@@ -194,7 +229,7 @@ namespace FluxTV.Core
                         if (string.IsNullOrEmpty(title)) continue;
                         if (titles.TryGetValue(title, out var known)) title = known;
                         else if (titles.Count < 50000) titles[title] = title;
-                        desc = Clip(desc?.Trim(), DescriptionMax);
+                        desc = Clip(desc?.Trim(), descriptionMax);
                         if (!pending.TryGetValue(channel, out var list)) pending[channel] = list = new List<Pending>();
                         list.Add(new Pending { Start = start.Value, Stop = stop, Title = title, Desc = string.IsNullOrEmpty(desc) ? null : desc });
                     }
