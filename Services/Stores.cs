@@ -359,6 +359,13 @@ namespace FluxTV.Services
             Commit(true);
         }
 
+        /// <summary>Ajoute une sauvegarde à ce qui est déjà là (<see cref="LibraryData.Restore"/>).</summary>
+        public void Restore(BackupContent found)
+        {
+            Data.Restore(found);
+            Commit(true);
+        }
+
         /// <summary>« Mes pays et catégories » (silencieux : les listes sont refaites en quittant l'écran, voir <see cref="AppState.NotifyFilterChanged"/>).</summary>
         public void SetChoices(CatalogChoices choices)
         {

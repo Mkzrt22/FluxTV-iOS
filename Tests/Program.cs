@@ -1225,7 +1225,7 @@ namespace FluxTV.Tests
                     await phone.ConnectAsync(System.Net.IPAddress.Loopback, port);
                     var stream = phone.GetStream();
                     var body = Bytes("type=m3u&url=http%3A%2F%2Flistes.example%2Ftv.m3u");
-                    var head = Bytes("POST /K7P2QX HTTP/1.1\r\nHost: x\r\nContent-Type: application/x-www-form-urlencoded\r\nContent-Length: " + body.Length + "\r\n\r\n");
+                    var head = Bytes("POST /K7P2QX HTTP/1.1\r\nHost: 127.0.0.1:" + port + "\r\nContent-Type: application/x-www-form-urlencoded\r\nContent-Length: " + body.Length + "\r\n\r\n");
                     await stream.WriteAsync(head, 0, head.Length);
                     await Task.Delay(150);
                     await stream.WriteAsync(body, 0, body.Length);

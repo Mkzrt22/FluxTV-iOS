@@ -212,11 +212,18 @@ namespace FluxTV.Core
             else others[id] = data;
         }
 
-        /// <summary>Reprend les données gardées à part pour une source (null : aucune).</summary>
+        /// <summary>
+        /// Reprend les données gardées à part pour une source (null : aucune), avec ce qu'une sauvegarde a apporté pour elle : le
+        /// fichier ne note que le début de son empreinte.
+        /// </summary>
         LibraryData Release(string id)
         {
-            if (!others.TryGetValue(id, out var data)) return null;
-            others.Remove(id);
+            if (others.TryGetValue(id, out var data)) others.Remove(id);
+            var mark = Backup.Mark(id);
+            if (!others.TryGetValue(mark, out var restored)) return data;
+            others.Remove(mark);
+            if (data == null) return restored;
+            data.Merge(restored);
             return data;
         }
 
@@ -255,13 +262,14 @@ namespace FluxTV.Core
             var series = new HashSet<string>(History.Where(h => h.Kind == ContentKind.Episode && h.SeriesId != null).Select(h => h.SeriesId), StringComparer.Ordinal);
             History = Unique(History.Concat(more.History.Where(h => h.Kind != ContentKind.Episode || h.SeriesId == null || !series.Contains(h.SeriesId))).ToList());
             TrimHistory();
+            // Terminé ici depuis : ni l'ancienne reprise, ni l'« épisode suivant » d'une série suivie ici ne reviennent
             foreach (var kv in more.Positions)
-                if (!Positions.TryGetValue(kv.Key, out var p) || kv.Value.Updated > p.Updated) Positions[kv.Key] = kv.Value;
+                if (Positions.TryGetValue(kv.Key, out var p) ? kv.Value.Updated > p.Updated : !IsWatched(kv.Key)) Positions[kv.Key] = kv.Value;
+            foreach (var kv in more.UpNext)
+                if (!UpNext.ContainsKey(kv.Key) && !series.Contains(kv.Key) && !IsWatched(kv.Value.Id)) UpNext[kv.Key] = kv.Value;
             // Les plus anciens d'abord : ils partent les premiers au-delà du maximum
             Watched = more.Watched.Concat(Watched).Distinct(StringComparer.Ordinal).ToList();
             if (Watched.Count > WatchedMax) Watched.RemoveRange(0, Watched.Count - WatchedMax);
-            foreach (var kv in more.UpNext)
-                if (!UpNext.ContainsKey(kv.Key)) UpNext[kv.Key] = kv.Value;
             LastLiveId = LastLiveId ?? more.LastLiveId;
             foreach (var r in more.Reminders) AddReminder(r, DateTimeOffset.UtcNow);
             Choices = Choices.MergedWith(more.Choices);
@@ -697,7 +705,7 @@ namespace FluxTV.Core
             return list.Where(r => seen.Add(r.Id)).ToList();
         }
 
-        static readonly string[] KindNames = { "live", "movie", "episode", "series", "other" };
+        internal static readonly string[] KindNames = { "live", "movie", "episode", "series", "other" };
 
         static string RefJson(ContentRef r)
         {

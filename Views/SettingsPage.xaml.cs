@@ -1,10 +1,14 @@
 using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Linq;
+using System.Runtime.InteropServices.WindowsRuntime;
 using System.Threading.Tasks;
 using FluxTV.Core;
 using FluxTV.Services;
 using FluxTV.UI;
+using Windows.Storage;
+using Windows.Storage.Pickers;
 using Windows.UI.Xaml;
 using Windows.UI.Xaml.Automation;
 using Windows.UI.Xaml.Controls;
@@ -55,6 +59,7 @@ namespace FluxTV.Views
                 DataText.Text = Tr.T("Favoris, reprises et historique restent uniquement sur cet appareil.", "Favorites, resume points and history stay on this device only.");
                 ConfirmText.Text = Tr.T("Appuie encore sur «\u00A0Supprimer la source\u00A0» pour confirmer\u00A0: la source et ses listes seront effacées de cet appareil, tu reviendras à l’écran de bienvenue. Tes favoris et tes reprises sont gardés et reviendront avec elle.",
                                         "Press “Remove source” again to confirm: the source and its lists will be erased from this device and you’ll go back to the welcome screen. Your favorites and progress are kept and will come back with it.");
+                FileBackup.Visibility = Visibility.Visible;
                 ControllerTitle.Text = Tr.T("MANETTE ET CLAVIER", "CONTROLLER AND KEYBOARD");
                 KeyboardText.Visibility = Visibility.Visible;
             }
@@ -418,6 +423,61 @@ namespace FluxTV.Views
 
         // ───────────────────────────── Mes données ─────────────────────────────
 
+        void OnPhoneBackup(object sender, RoutedEventArgs e) => _ = BackUpAsync(null, () =>
+        {
+            BackupScreen.Show();
+            return Task.CompletedTask;
+        });
+
+        void OnSaveBackup(object sender, RoutedEventArgs e) => _ = BackUpAsync(Tr.T("La sauvegarde n’a pas pu être enregistrée. Réessaie.", "The backup couldn’t be saved. Try again."), async () =>
+        {
+            var picker = new FileSavePicker { SuggestedStartLocation = PickerLocationId.DocumentsLibrary, SuggestedFileName = Path.GetFileNameWithoutExtension(Backup.FileName) };
+            picker.FileTypeChoices.Add(Tr.T("Sauvegarde FluxTV", "FluxTV backup"), new List<string> { ".json" });
+            var file = await picker.PickSaveFileAsync();
+            if (file == null) return;
+            await FileIO.WriteTextAsync(file, app.MakeBackup());
+            app.Toast(Tr.T("Sauvegarde enregistrée", "Backup saved"));
+        });
+
+        void OnOpenBackup(object sender, RoutedEventArgs e) => _ = BackUpAsync(Backup.Result(null), async () =>
+        {
+            var picker = new FileOpenPicker { SuggestedStartLocation = PickerLocationId.Downloads };
+            picker.FileTypeFilter.Add(".json");
+            picker.FileTypeFilter.Add(".txt");
+            var file = await picker.PickSingleFileAsync();
+            if (file == null) return;
+            var tooBig = (await file.GetBasicPropertiesAsync()).Size > Backup.MaxBytes;
+            app.Toast(Backup.Result(tooBig ? null : await app.RestoreBackupAsync((await FileIO.ReadBufferAsync(file)).ToArray())));
+            FillTracks();
+        });
+
+        /// <summary>
+        /// Sauvegarde ou restauration, après le code parental s'il existe ; une demande à la fois. <paramref name="failure"/> : à
+        /// dire si le fichier n'a pas pu être écrit ou ouvert.
+        /// </summary>
+        async Task BackUpAsync(string failure, Func<Task> work)
+        {
+            if (pinBusy) return;
+            pinBusy = true;
+            try
+            {
+                if (await PinPad.AskAsync(Tr.T("Pour ouvrir la sauvegarde.", "To open the backup."))) await work();
+            }
+            catch (Exception ex)
+            {
+                Journal.Write("Sauvegarde : " + ex.GetType().Name);
+                if (failure != null) app.Toast(failure);
+            }
+            finally { pinBusy = false; }
+        }
+
+        /// <summary>Captures d'écran : la carte « Mes données » au milieu de l'écran.</summary>
+        public void ShowBackupForTest()
+        {
+            PhoneBackupButton.Focus(FocusState.Keyboard);
+            BackupTitle.StartBringIntoView(new BringIntoViewOptions { VerticalAlignmentRatio = 0.3, AnimationDesired = false });
+        }
+
         void ResetClearConfirm()
         {
             confirmClearHistory = confirmClearFavorites = false;
@@ -507,8 +567,8 @@ namespace FluxTV.Views
             PinGlyph.Text = has ? "" : "";
             PinTitle.Text = has ? Tr.T("Code actif", "PIN active") : Tr.T("Aucun code", "No PIN");
             PinDetail.Text = has
-                ? Tr.T("Il est demandé pour changer ou supprimer la source, afficher les contenus pour adultes, et masquer ou réafficher une catégorie.",
-                       "It’s required to change or remove the source, show adult content, and hide or unhide a category.")
+                ? Tr.T("Il est demandé pour changer ou supprimer la source, ouvrir la sauvegarde, afficher les contenus pour adultes, et masquer ou réafficher une catégorie.",
+                       "It’s required to change or remove the source, open the backup, show adult content, and hide or unhide a category.")
                 : Tr.T("Crée un code à 4 chiffres pour protéger la source, les contenus pour adultes et les catégories masquées.",
                        "Create a 4-digit PIN to protect the source, adult content and hidden categories.");
             PinCreateButton.Visibility = has ? Visibility.Collapsed : Visibility.Visible;

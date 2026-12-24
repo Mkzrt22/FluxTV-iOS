@@ -267,7 +267,7 @@ namespace FluxTV.Core
             return null;
         }
 
-        static string ExtensionOf(string url, string fallback)
+        internal static string ExtensionOf(string url, string fallback)
         {
             int q = url.IndexOf('?');
             var path = q >= 0 ? url.Substring(0, q) : url;

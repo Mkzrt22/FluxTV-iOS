@@ -27,8 +27,11 @@ namespace FluxTV.Core
         public const int MaxHead = 8 * 1024;
         public const int MaxBody = 16 * 1024;
 
-        /// <summary>En-tête complet dans les octets reçus, sinon null (il en manque). FormatException si invalide.</summary>
-        public static HttpRequestHead TryParseHead(byte[] buffer, int count)
+        /// <summary>
+        /// En-tête complet dans les octets reçus, sinon null (il en manque). FormatException si invalide, ou s'il annonce un corps
+        /// de plus de <paramref name="maxBody"/> octets.
+        /// </summary>
+        public static HttpRequestHead TryParseHead(byte[] buffer, int count, int maxBody = MaxBody)
         {
             int end = -1;
             for (int i = 3; i < count; i++)
@@ -56,7 +59,7 @@ namespace FluxTV.Core
             if (head.Headers.TryGetValue("Content-Length", out var len))
             {
                 if (!int.TryParse(len, NumberStyles.None, CultureInfo.InvariantCulture, out var n) || n < 0) throw new FormatException("longueur invalide");
-                if (n > MaxBody) throw new FormatException("corps trop long");
+                if (n > maxBody) throw new FormatException("corps trop long");
                 head.ContentLength = n;
             }
             return head;
@@ -83,8 +86,8 @@ namespace FluxTV.Core
             catch (UriFormatException) { return s; }
         }
 
-        /// <summary>Réponse complète : l'app ne garde jamais rien en cache ni n'ouvre de cadre ailleurs.</summary>
-        public static byte[] Response(int status, string contentType, string body)
+        /// <summary>Réponse complète : rien n'est gardé en cache ni ouvert dans un cadre. <paramref name="extra"/> : en-tête en plus.</summary>
+        public static byte[] Response(int status, string contentType, string body, string extra = null)
         {
             var b = Encoding.UTF8.GetBytes(body ?? "");
             var reason = status == 200 ? "OK" : status == 404 ? "Not Found" : status == 405 ? "Method Not Allowed" : "Bad Request";
@@ -97,6 +100,7 @@ namespace FluxTV.Core
                 .Append("X-Frame-Options: DENY\r\n")
                 .Append("Referrer-Policy: no-referrer\r\n")
                 .Append("Content-Security-Policy: default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'self'; form-action 'self'\r\n")
+                .Append(extra == null ? "" : extra + "\r\n")
                 .Append("Connection: close\r\n\r\n");
             var h = Encoding.ASCII.GetBytes(head.ToString());
             var all = new byte[h.Length + b.Length];
@@ -108,8 +112,11 @@ namespace FluxTV.Core
 
     public enum PhoneLinkState { Waiting, Connecting, Connected, Failed }
 
+    /// <summary>Ce que le téléphone vient faire : ajouter la source, ou garder et restaurer une sauvegarde.</summary>
+    public enum PhoneLinkPurpose { Source, Backup }
+
     /// <summary>
-    /// Ajout de la source depuis le téléphone. La console affiche un QR code vers une petite page web
+    /// Ajout de la source, ou sauvegarde, depuis le téléphone. La console affiche un QR code vers une petite page web
     /// qu'elle sert elle-même sur le réseau local ; le téléphone y colle son lien de playlist ou son
     /// compte, et la console s'y connecte. Rien ne passe par Internet ni par un serveur de FluxTV.
     /// Sécurité : un code à usage unique dans l'adresse (6 caractères, environ un milliard de
@@ -125,6 +132,8 @@ namespace FluxTV.Core
         /// <summary>Connexions servies en même temps (les suivantes sont coupées aussitôt).</summary>
         public const int MaxConnections = 8;
         const string Alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";   // sans 0/O ni 1/I
+        /// <summary>Adresse, après le code, où le téléphone envoie une sauvegarde à restaurer.</summary>
+        const string RestorePath = "restaurer";
 
         readonly object gate = new object();
         PhoneLinkState state = PhoneLinkState.Waiting;
@@ -138,10 +147,20 @@ namespace FluxTV.Core
         Dictionary<string, string> lastValues;
 
         public string Code { get; }
+        public PhoneLinkPurpose Purpose { get; }
 
-        public PhoneLink(string code = null)
+        /// <summary>Sauvegarde à télécharger (null : elle n'a pas pu être préparée).</summary>
+        public Func<Task<string>> Export;
+        /// <summary>Restaure le fichier envoyé par le téléphone : nombre d'éléments lus (null : ce n'est pas une sauvegarde).</summary>
+        public Func<byte[], Task<int?>> Restore;
+
+        /// <summary>Nom et port à qui les requêtes doivent s'adresser : ceux du QR code.</summary>
+        string host;
+
+        public PhoneLink(string code = null, PhoneLinkPurpose purpose = PhoneLinkPurpose.Source)
         {
             Code = code ?? NewCode();
+            Purpose = purpose;
         }
 
         public static string NewCode()
@@ -167,8 +186,12 @@ namespace FluxTV.Core
         /// <summary>Le téléphone a ouvert la page (avec le bon code) au moins une fois.</summary>
         public bool Visited { get { lock (gate) return visited; } }
 
-        /// <summary>Adresse à ouvrir sur le téléphone (celle du QR code).</summary>
-        public string Url(string host, int port) => "http://" + host + ":" + port.ToString(CultureInfo.InvariantCulture) + "/" + Code;
+        /// <summary>Adresse à ouvrir sur le téléphone (celle du QR code) ; les requêtes adressées à un autre nom seront refusées.</summary>
+        public string Url(string host, int port)
+        {
+            this.host = host + ":" + port.ToString(CultureInfo.InvariantCulture);
+            return "http://" + this.host + "/" + Code;
+        }
 
         /// <summary>Avancement affiché par le téléphone (connexion en cours, réussie, ou l'erreur à corriger).</summary>
         public void Report(PhoneLinkState newState, string text = null)
@@ -229,7 +252,16 @@ namespace FluxTV.Core
                 {
                     while (true)
                     {
-                        if (head == null) head = MiniHttp.TryParseHead(buffer, count);
+                        if (head == null)
+                        {
+                            head = MiniHttp.TryParseHead(buffer, count, IsBackup ? Backup.MaxBytes : MiniHttp.MaxBody);
+                            if (head != null && head.ContentLength > MiniHttp.MaxBody)
+                            {
+                                // Sauvegarde à restaurer : la place qu'il lui faut, seulement avec le bon code
+                                if (Gate(head, remote, out var part) != null || part != RestorePath) throw new FormatException("corps trop long");
+                                Array.Resize(ref buffer, head.HeadLength + head.ContentLength);
+                            }
+                        }
                         if (head != null && count >= head.HeadLength + head.ContentLength) break;
                         if (count == buffer.Length) throw new FormatException("requête trop longue");
                         var read = input.ReadAsync(buffer, count, buffer.Length - count, cts.Token);
@@ -248,6 +280,12 @@ namespace FluxTV.Core
                 if (head == null)
                 {
                     reply = MiniHttp.Response(400, "text/plain; charset=utf-8", "Bad Request");
+                }
+                else if (IsBackup)
+                {
+                    var file = new byte[head.ContentLength];
+                    Buffer.BlockCopy(buffer, head.HeadLength, file, 0, file.Length);
+                    reply = (await HandleBackupAsync(head, file, remote)).Response;
                 }
                 else
                 {
@@ -273,9 +311,17 @@ namespace FluxTV.Core
             public Source Source;
         }
 
-        /// <summary>Réponse à une requête (sans réseau : testée telle quelle). <paramref name="remote"/> : adresse de l'appareil.</summary>
-        public Result Handle(HttpRequestHead head, string body, string remote = null)
+        bool IsBackup => Purpose == PhoneLinkPurpose.Backup;
+
+        /// <summary>
+        /// Ce qui est répondu sans aller plus loin : accueil, icône, requête adressée à un autre nom, mauvais code, appareil bloqué.
+        /// Null si l'adresse est bonne ; <paramref name="part"/> : ce qui suit le code (null : rien).
+        /// </summary>
+        Result Gate(HttpRequestHead head, string remote, out string part)
         {
+            part = null;
+            if (host != null && !(head.Headers.TryGetValue("Host", out var asked) && string.Equals(asked, host, StringComparison.OrdinalIgnoreCase)))
+                return new Result { Response = MiniHttp.Response(400, "text/plain; charset=utf-8", "Bad Request") };
             var path = head.Path.TrimEnd('/');
             if (path.Length == 0) return Html(200, Pages.Welcome());
             if (path == "/favicon.ico" || path == "/apple-touch-icon.png" || path == "/apple-touch-icon-precomposed.png")
@@ -297,14 +343,22 @@ namespace FluxTV.Core
                 return Html(404, Pages.WrongCode());
             }
             lock (gate) visited = true;
-            if (parts.Length == 2)
+            part = parts.Length == 2 ? parts[1] : null;
+            return null;
+        }
+
+        /// <summary>Réponse à une requête (sans réseau : testée telle quelle). <paramref name="remote"/> : adresse de l'appareil.</summary>
+        public Result Handle(HttpRequestHead head, string body, string remote = null)
+        {
+            var known = Gate(head, remote, out var part);
+            if (known != null) return known;
+            if (part != null)
             {
-                if (parts[1] != "etat") return Html(404, Pages.WrongCode());
+                if (part != "etat") return Html(404, Pages.WrongCode());
                 PhoneLinkState s;
                 string m;
                 lock (gate) { s = state; m = message; }
-                var json = "{\"etat\":\"" + StateName(s) + "\",\"message\":" + JsonString(m) + "}";
-                return new Result { Response = MiniHttp.Response(200, "application/json; charset=utf-8", json) };
+                return JsonResult("{\"etat\":\"" + StateName(s) + "\",\"message\":" + JsonString(m) + "}");
             }
             if (head.Method == "GET")
             {
@@ -367,8 +421,35 @@ namespace FluxTV.Core
             return new Result { Response = MiniHttp.Response(200, "text/html; charset=utf-8", Pages.Sent(Code)), Source = source };
         }
 
+        /// <summary>
+        /// Réponse à une requête de la page de sauvegarde : <see cref="Export"/> prépare le fichier à télécharger,
+        /// <see cref="Restore"/> lit celui qu'envoie le téléphone.
+        /// </summary>
+        public async Task<Result> HandleBackupAsync(HttpRequestHead head, byte[] body, string remote = null)
+        {
+            var known = Gate(head, remote, out var part);
+            if (known != null) return known;
+            if (part == Backup.FileName && head.Method == "GET")
+            {
+                var file = Export == null ? null : await Export();
+                return file == null
+                    ? Html(200, Pages.BackupPage(Code, Tr.T("La sauvegarde n’a pas pu être préparée. Réessaie.", "The backup couldn’t be prepared. Try again.")))
+                    : JsonResult(file, "Content-Disposition: attachment; filename=\"" + Backup.FileName + "\"");
+            }
+            if (part == RestorePath && head.Method == "POST")
+            {
+                var count = Restore == null ? null : await Restore(body);
+                return JsonResult("{\"ok\":" + (count > 0 ? "true" : "false") + ",\"message\":" + JsonString(Backup.Result(count)) + "}");
+            }
+            if (part != null) return Html(404, Pages.WrongCode());
+            return Html(head.Method == "GET" ? 200 : 405, Pages.BackupPage(Code, null));
+        }
+
         static Result Html(int status, string page) =>
             new Result { Response = MiniHttp.Response(status, "text/html; charset=utf-8", page) };
+
+        static Result JsonResult(string json, string header = null) =>
+            new Result { Response = MiniHttp.Response(200, "application/json; charset=utf-8", json, header) };
 
         static string StateName(PhoneLinkState s)
         {
@@ -437,7 +518,7 @@ namespace FluxTV.Core
                 "main{max-width:460px;margin:0 auto;padding:28px 18px 40px}" +
                 ".brand{display:flex;align-items:center;gap:10px;font-size:20px;margin-bottom:22px}" +
                 ".logo{display:inline-grid;place-items:center;width:34px;height:34px;border-radius:10px;font-size:14px;background:linear-gradient(135deg,var(--accent),var(--accent2))}" +
-                "h1{font-size:25px;line-height:1.2;margin:0 0 8px}p{color:var(--dim);margin:0 0 14px}" +
+                "h1{font-size:25px;line-height:1.2;margin:0 0 8px}h2{font-size:18px;margin:0 0 10px}p{color:var(--dim);margin:0 0 14px}" +
                 ".tabs{display:grid;grid-template-columns:1fr 1fr;gap:6px;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:5px;margin:18px 0}" +
                 ".tabs label{text-align:center;padding:10px 6px;border-radius:10px;font-weight:600;color:var(--dim);cursor:pointer}" +
                 "input[type=radio]{position:absolute;opacity:0;pointer-events:none}" +
@@ -447,8 +528,9 @@ namespace FluxTV.Core
                 "input[type=text],input[type=url],input[type=password]{width:100%;font-size:17px;padding:13px 14px;border-radius:12px;border:1px solid var(--line);background:#0f0d29;color:var(--text);outline:none}" +
                 "input:focus{border-color:var(--accent)}.hint{font-size:13px;color:#8f89c2;margin-top:8px}" +
                 "button,.btn{display:block;width:100%;margin-top:22px;padding:15px;border:0;border-radius:14px;font-size:17px;font-weight:700;color:#fff;text-align:center;text-decoration:none;background:linear-gradient(135deg,var(--accent),var(--accent2))}" +
-                ".err{background:rgba(255,107,138,.12);border:1px solid rgba(255,107,138,.45);color:#ffd3dc;border-radius:12px;padding:12px 14px;margin:14px 0}" +
-                ".card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:18px}" +
+                ".err,.ok{border-radius:12px;padding:12px 14px;margin:14px 0}.err{background:rgba(255,107,138,.12);border:1px solid rgba(255,107,138,.45);color:#ffd3dc}" +
+                ".ok{background:rgba(52,211,153,.12);border:1px solid rgba(52,211,153,.45);color:#c9f7e4}" +
+                ".card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:18px}.card+.card{margin-top:16px}" +
                 ".spin{width:34px;height:34px;border-radius:50%;border:4px solid var(--line);border-top-color:var(--accent);animation:r 1s linear infinite;margin:6px 0 14px}" +
                 "@keyframes r{to{transform:rotate(360deg)}}.done{display:grid;place-items:center;width:52px;height:52px;border-radius:50%;background:var(--ok);color:#0b0a1e;font-size:28px;font-weight:800;margin:2px 0 14px}.small{font-size:13px;color:#8f89c2;margin-top:18px}";
 
@@ -504,6 +586,35 @@ namespace FluxTV.Core
                                                                "FluxTV is a player: it doesn’t provide any channels. Your credentials stay encrypted on your console.")))
                   .Append("</p>");
                 return Frame(Tr.T("FluxTV\u00A0: ajoute ta source", "FluxTV: add your source"), sb.ToString());
+            }
+
+            /// <summary>Sauvegarde : à télécharger sur le téléphone, ou à renvoyer à la télé.</summary>
+            public static string BackupPage(string code, string error)
+            {
+                const string file = Backup.FileName;
+                var content = "<h1>" + E(Tr.T("Sauvegarde FluxTV", "FluxTV backup")) + "</h1><p>" +
+                    E(Tr.T("Tes favoris, ton historique, tes reprises et les épisodes vus, sans aucun identifiant de compte. Le fichier reste sur ce téléphone\u00A0: il sert même après avoir supprimé FluxTV, ou sur un autre appareil.",
+                           "Your favorites, history, watch progress and watched episodes, without any login details. The file stays on this phone: it still works after deleting FluxTV, or on another device.")) + "</p>" +
+                    (error == null ? "" : "<div class=\"err\">" + E(error) + "</div>") +
+                    "<div class=\"card\"><h2>" + E(Tr.T("Garder une sauvegarde", "Keep a backup")) + "</h2>" +
+                    "<a class=\"btn\" href=\"/" + E(code) + "/" + file + "\" download=\"" + file + "\">" + E(Tr.T("Télécharger la sauvegarde", "Download the backup")) + "</a>" +
+                    "<p class=\"small\">" + E(Tr.T("Le fichier «\u00A0" + file + "\u00A0» va dans les téléchargements de ton téléphone.", "The “" + file + "” file goes to your phone’s downloads.",
+                                                "O arquivo “" + file + "” vai para os downloads do seu celular.")) + "</p></div>" +
+                    "<div class=\"card\"><h2>" + E(Tr.T("Restaurer une sauvegarde", "Restore a backup")) + "</h2><p>" +
+                    E(Tr.T("Ses favoris et ses reprises s’ajoutent à ceux de la télé.", "Its favorites and watch progress are added to the TV’s.")) + "</p>" +
+                    "<label class=\"btn\" for=\"f\">" + E(Tr.T("Choisir le fichier de sauvegarde", "Choose the backup file")) + "</label>" +
+                    "<input type=\"file\" id=\"f\" accept=\".json,application/json,text/plain\" style=\"display:none\"><div id=\"r\"></div></div>" +
+                    "<noscript><p>" + E(Tr.T("Active JavaScript dans le navigateur pour restaurer.", "Turn on JavaScript in the browser to restore.")) + "</p></noscript>";
+                var sending = JsonString(Tr.T("Envoi à la télé…", "Sending to the TV…"));
+                var lost = JsonString(Tr.T("La télé ne répond plus\u00A0: vérifie qu’elle affiche toujours le QR code.", "The TV stopped answering: check it still shows the QR code."));
+                var script =
+                    "var f=document.getElementById('f'),r=document.getElementById('r');function say(c,t){r.className=c;r.textContent=t}" +
+                    "f.onchange=function(){var x=f.files&&f.files[0];if(!x)return;" +
+                    "if(x.size>" + Backup.MaxBytes.ToString(CultureInfo.InvariantCulture) + "){say('err'," + JsonString(Backup.Result(null)) + ");return}say('small'," + sending + ");" +
+                    "fetch('/" + code + "/" + RestorePath + "',{method:'POST',cache:'no-store',headers:{'Content-Type':'application/json'},body:x})" +
+                    ".then(function(p){return p.json()}).then(function(s){say(s.ok?'ok':'err',s.message||'')})" +
+                    ".catch(function(){say('err'," + lost + ")});f.value=''};";
+                return Frame(Tr.T("FluxTV\u00A0: sauvegarde", "FluxTV: backup"), content, script);
             }
 
             public static string Sent(string code)

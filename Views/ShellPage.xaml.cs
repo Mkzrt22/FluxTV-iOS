@@ -995,6 +995,14 @@ namespace FluxTV.Views
                     await Task.Delay(1500);
                     App.ChangeLanguage(screen == "switch-pt" ? Lang.Pt : Lang.En);
                     break;
+                case "sauvegarde":
+                case "sauvegarde-telephone":
+                    // Carte « Mes données » des réglages, ou QR code de la page du téléphone (adresse type, aucune page ouverte)
+                    Navigate("settings");
+                    await Task.Delay(800);
+                    (ContentFrame.Content as SettingsPage)?.ShowBackupForTest();
+                    if (screen == "sauvegarde-telephone") BackupScreen.Show(test: true);
+                    break;
                 case "credits":
                     Navigate("settings");
                     await Task.Delay(800);

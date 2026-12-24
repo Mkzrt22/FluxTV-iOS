@@ -1,0 +1,69 @@
+<UserControl
+    x:Class="FluxTV.UI.PhoneScreen"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:ui="using:FluxTV.UI"
+    IsTabStop="False">
+
+    <!-- « Depuis mon téléphone » : étapes, adresse, état de la page, QR code (ajout de la source ; sauvegarde) -->
+    <Grid>
+        <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="*" />
+            <ColumnDefinition Width="44" />
+            <ColumnDefinition Width="Auto" />
+        </Grid.ColumnDefinitions>
+        <StackPanel VerticalAlignment="Center">
+            <TextBlock x:Name="Eyebrow" Text="{ui:T Fr='DEPUIS MON TÉLÉPHONE', En='FROM MY PHONE'}" Style="{StaticResource EyebrowText}" />
+            <TextBlock Text="{ui:T Fr='Scanne ce QR code avec&#160;ton&#160;téléphone', En='Scan this QR code with&#160;your&#160;phone'}" Style="{StaticResource DisplayText}"
+                       FontSize="28" LineHeight="34" Margin="0,10,0,0" />
+            <Grid Margin="0,18,0,0" RowSpacing="10" ColumnSpacing="12">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="*" />
+                </Grid.ColumnDefinitions>
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
+                </Grid.RowDefinitions>
+                <Border Width="24" Height="24" CornerRadius="12" Background="{StaticResource AccentGradient}" VerticalAlignment="Top">
+                    <TextBlock Text="1" Style="{StaticResource LabelText}" FontSize="13" Foreground="{StaticResource WhiteBrush}" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                </Border>
+                <TextBlock x:Name="FirstStep" Grid.Column="1" Style="{StaticResource BodyText}" VerticalAlignment="Center"
+                           Text="{ui:T Fr='Connecte ton téléphone au même Wi-Fi que ta console.', En='Connect your phone to the same Wi-Fi as your console.'}" />
+                <Border Grid.Row="1" Width="24" Height="24" CornerRadius="12" Background="{StaticResource AccentGradient}" VerticalAlignment="Top">
+                    <TextBlock Text="2" Style="{StaticResource LabelText}" FontSize="13" Foreground="{StaticResource WhiteBrush}" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                </Border>
+                <TextBlock Grid.Row="1" Grid.Column="1" Style="{StaticResource BodyText}" VerticalAlignment="Center"
+                           Text="{ui:T Fr='Vise le QR code avec l’appareil photo, puis ouvre le lien.', En='Point the camera at the QR code, then open the link.'}" />
+                <Border Grid.Row="2" Width="24" Height="24" CornerRadius="12" Background="{StaticResource AccentGradient}" VerticalAlignment="Top">
+                    <TextBlock Text="3" Style="{StaticResource LabelText}" FontSize="13" Foreground="{StaticResource WhiteBrush}" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                </Border>
+                <TextBlock x:Name="LastStep" Grid.Row="2" Grid.Column="1" Style="{StaticResource BodyText}" VerticalAlignment="Center"
+                           Text="{ui:T Fr='Colle ton compte Xtream ou ton lien de playlist, puis touche «&#160;Envoyer&#160;à&#160;la&#160;télé&#160;».', En='Paste your Xtream account or playlist link, then tap “Send&#160;to&#160;the&#160;TV”.'}" />
+            </Grid>
+            <StackPanel x:Name="Address" Margin="0,18,0,0">
+                <TextBlock Style="{StaticResource FaintText}"
+                           Text="{ui:T Fr='Pas de QR code&#160;? Tape cette adresse dans le navigateur du téléphone&#160;:', En='No QR code? Type this address into your phone’s browser:'}" />
+                <TextBlock x:Name="UrlText" Style="{StaticResource SectionText}" Foreground="{StaticResource AccentBrightBrush}" Margin="0,4,0,0" />
+            </StackPanel>
+            <Grid Margin="0,16,0,0" ColumnSpacing="10">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="*" />
+                </Grid.ColumnDefinitions>
+                <ProgressRing x:Name="Ring" Width="18" Height="18" Foreground="{StaticResource AccentBrightBrush}" VerticalAlignment="Top" Margin="0,1,0,0" />
+                <TextBlock x:Name="Status" Grid.Column="1" Style="{StaticResource DimText}" TextWrapping="WrapWholeWords" MaxLines="3" />
+            </Grid>
+            <!-- Aide si le téléphone n'a toujours pas ouvert la page (4G, autre Wi-Fi, réseau « Public » sur PC) -->
+            <TextBlock x:Name="Help" Style="{StaticResource FaintText}" Margin="28,8,0,0" TextWrapping="WrapWholeWords" MaxLines="4" Visibility="Collapsed" />
+            <StackPanel Orientation="Horizontal" Margin="0,18,0,0">
+                <Button x:Name="RetryButton" Style="{StaticResource PrimaryButton}" Content="{ui:T Fr='Nouveau QR code', En='New QR code'}"
+                        Margin="0,0,12,0" Click="OnRetry" Visibility="Collapsed" />
+                <Button x:Name="BackButton" Style="{StaticResource FluxButton}" Content="{ui:T Fr='Retour', En='Back'}" Click="OnBack" />
+            </StackPanel>
+        </StackPanel>
+        <!-- QR code assez grand pour être lu depuis le canapé -->
+        <ui:QrCard x:Name="Qr" Grid.Column="2" Width="300" Height="300" VerticalAlignment="Center" />
+    </Grid>
+</UserControl>

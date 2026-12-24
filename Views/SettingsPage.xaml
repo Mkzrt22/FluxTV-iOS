@@ -279,7 +279,32 @@
                 <StackPanel>
                     <TextBlock x:Name="DataText" Style="{StaticResource SettingText}" Margin="0"
                                Text="{ui:T Fr='Favoris, reprises et historique restent uniquement sur cette console.', En='Favorites, resume points and history stay on this console only.'}" />
-                    <Button x:Name="ClearHistoryButton" Style="{StaticResource ChipButton}" Margin="0,12,0,0" Click="OnClearHistory">
+                    <!-- Sauvegarde : avec le téléphone (QR code), ou un fichier de l'ordinateur sur PC -->
+                    <TextBlock x:Name="BackupTitle" Text="{ui:T Fr='Sauvegarde et restauration', En='Backup and restore'}" Style="{StaticResource SettingTitle}" Margin="0,16,0,0" />
+                    <TextBlock Style="{StaticResource SettingText}"
+                               Text="{ui:T Fr='Tes favoris, ton historique, tes reprises et les épisodes vus, sans aucun identifiant de compte. Le même fichier se restaure dans FluxTV sur un autre appareil. Il s’ajoute à ce qui est déjà là&#160;: rien n’est perdu.', En='Your favorites, history, watch progress and watched episodes, without any login details. The same file can be restored in FluxTV on another device. It’s added to what’s already there: nothing is lost.'}" />
+                    <Button x:Name="PhoneBackupButton" Style="{StaticResource ChipButton}" Margin="0,12,0,0" Click="OnPhoneBackup">
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock Text="&#xE8EA;" Style="{StaticResource IconText}" FontSize="13" Foreground="{StaticResource AccentBrightBrush}" />
+                            <TextBlock Text="{ui:T Fr='Avec mon téléphone', En='With my phone'}" Margin="8,0,0,0" VerticalAlignment="Center" />
+                        </StackPanel>
+                    </Button>
+                    <StackPanel x:Name="FileBackup" Orientation="Horizontal" Margin="0,10,0,0" Visibility="Collapsed">
+                        <Button Style="{StaticResource ChipButton}" Click="OnSaveBackup">
+                            <StackPanel Orientation="Horizontal">
+                                <TextBlock Text="&#xE74E;" Style="{StaticResource IconText}" FontSize="13" Foreground="{StaticResource AccentBrightBrush}" />
+                                <TextBlock Text="{ui:T Fr='Enregistrer une sauvegarde', En='Save a backup'}" Margin="8,0,0,0" VerticalAlignment="Center" />
+                            </StackPanel>
+                        </Button>
+                        <Button Style="{StaticResource ChipButton}" Margin="10,0,0,0" Click="OnOpenBackup">
+                            <StackPanel Orientation="Horizontal">
+                                <TextBlock Text="&#xE8E5;" Style="{StaticResource IconText}" FontSize="13" Foreground="{StaticResource AccentBrightBrush}" />
+                                <TextBlock Text="{ui:T Fr='Restaurer une sauvegarde', En='Restore a backup'}" Margin="8,0,0,0" VerticalAlignment="Center" />
+                            </StackPanel>
+                        </Button>
+                    </StackPanel>
+                    <TextBlock Text="{ui:T Fr='Effacer', En='Clear'}" Style="{StaticResource SettingTitle}" Margin="0,18,0,0" />
+                    <Button x:Name="ClearHistoryButton" Style="{StaticResource ChipButton}" Margin="0,10,0,0" Click="OnClearHistory">
                         <StackPanel Orientation="Horizontal">
                             <TextBlock Text="&#xE74D;" Style="{StaticResource IconText}" FontSize="13" Foreground="{StaticResource ErrorBrush}" />
                             <TextBlock Text="{ui:T Fr='Effacer l’historique et les reprises', En='Clear history and resume points'}" Margin="8,0,0,0" VerticalAlignment="Center" />

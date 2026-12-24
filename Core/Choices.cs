@@ -61,6 +61,9 @@ namespace FluxTV.Core
 
         public bool HasAnyOrder => order.Count > 0;
 
+        /// <summary>Ordre choisi : identifiants des catégories (null : celui du fournisseur).</summary>
+        public IEnumerable<string> Order(ContentKind kind) => order.TryGetValue(Family(kind), out var ids) ? ids : null;
+
         /// <summary>Catégories dans l'ordre choisi ; celles apparues depuis suivent, dans l'ordre du fournisseur.</summary>
         public List<Category> Sorted(List<Category> categories, ContentKind kind)
         {

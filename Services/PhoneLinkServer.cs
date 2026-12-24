@@ -15,9 +15,9 @@ namespace FluxTV.Services
     public enum PhoneLinkEnd { TooManyAttempts, Expired }
 
     /// <summary>
-    /// Petite page web servie par la console pendant l'ajout de la source : le téléphone l'ouvre en scannant
-    /// le QR code et y colle ses infos (voir Core/PhoneLink.cs). Réseau local uniquement, un code différent à
-    /// chaque ouverture ; la page se ferme une fois la source ajoutée, après 15 minutes, ou après trop
+    /// Petite page web servie par la console pendant l'ajout de la source ou une sauvegarde : le téléphone l'ouvre en scannant
+    /// le QR code et y colle ses infos, ou y garde sa sauvegarde (voir Core/PhoneLink.cs). Réseau local uniquement, un code
+    /// différent à chaque ouverture ; la page se ferme une fois la source ajoutée, après 15 minutes, ou après trop
     /// d'essais avec un mauvais code. Rien ne passe par Internet.
     /// </summary>
     public sealed class PhoneLinkServer
@@ -25,13 +25,15 @@ namespace FluxTV.Services
         public const int PreferredPort = 8765;
         static readonly TimeSpan Lifetime = TimeSpan.FromMinutes(15);
         static readonly TimeSpan RequestTimeout = TimeSpan.FromSeconds(8);
+        /// <summary>Une sauvegarde peut peser quelques mégaoctets.</summary>
+        static readonly TimeSpan BackupTimeout = TimeSpan.FromSeconds(30);
 
         readonly object gate = new object();
         StreamSocketListener listener;
         Timer expiry;
         bool stopped;
 
-        public PhoneLink Link { get; } = new PhoneLink();
+        public PhoneLink Link { get; }
 
         /// <summary>Adresse à ouvrir sur le téléphone (celle du QR code).</summary>
         public string Url { get; private set; }
@@ -42,7 +44,7 @@ namespace FluxTV.Services
         /// <summary>Page fermée d'elle-même (trop d'essais, ou 15 minutes passées). Appelé hors du fil de l'interface.</summary>
         public event Action<PhoneLinkEnd> Ended;
 
-        PhoneLinkServer() { }
+        PhoneLinkServer(PhoneLinkPurpose purpose) => Link = new PhoneLink(null, purpose);
 
         bool IsStopped { get { lock (gate) return stopped; } }
 
@@ -50,11 +52,11 @@ namespace FluxTV.Services
         /// Ouvre la page sur le réseau local. Null si la console n'a pas d'adresse sur un réseau local
         /// (ni Wi-Fi ni câble) ; une erreur si le système refuse d'ouvrir la page.
         /// </summary>
-        public static async Task<PhoneLinkServer> StartAsync()
+        public static async Task<PhoneLinkServer> StartAsync(PhoneLinkPurpose purpose)
         {
             var ip = LocalAddress();
             if (ip == null) return null;
-            var server = new PhoneLinkServer();
+            var server = new PhoneLinkServer(purpose);
             var host = new HostName(ip);
             StreamSocketListener l;
             try { l = await ListenAsync(host, PreferredPort.ToString(CultureInfo.InvariantCulture), server.OnConnection); }
@@ -122,7 +124,7 @@ namespace FluxTV.Services
                     catch (Exception) { }
                     using (var input = socket.InputStream.AsStreamForRead(0))
                     using (var output = socket.OutputStream.AsStreamForWrite(0))
-                        received = await Link.ServeAsync(input, output, RequestTimeout, remote);
+                        received = await Link.ServeAsync(input, output, Link.Purpose == PhoneLinkPurpose.Backup ? BackupTimeout : RequestTimeout, remote);
                 }
             }
             catch (Exception)

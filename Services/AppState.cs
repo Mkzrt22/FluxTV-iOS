@@ -1366,6 +1366,33 @@ namespace FluxTV.Services
             }
         }
 
+        // ───────────────────────────── Sauvegarde ─────────────────────────────
+
+        /// <summary>Fichier de sauvegarde (voir <see cref="Backup"/>).</summary>
+        public string MakeBackup() =>
+            Backup.Make(Library.Data, Live?.Categories, Settings.PreferredAudioLanguage, Settings.PreferredSubtitleLanguage, DateTimeOffset.UtcNow);
+
+        /// <summary>
+        /// Ajoute une sauvegarde à ce qui est déjà là : nombre d'éléments lus, null si le fichier n'en est pas une. Les langues
+        /// choisies ici restent.
+        /// </summary>
+        public async Task<int?> RestoreBackupAsync(byte[] file)
+        {
+            var source = Library.Data.SourceId;
+            var live = Live?.Categories;
+            var found = await Task.Run(() => Backup.Read(file, source, live));
+            // Source changée pendant la lecture : le fichier est relu pour la nouvelle
+            if (Library.Data.SourceId != source) return await RestoreBackupAsync(file);
+            if (found == null) return null;
+            var choices = Library.Data.Choices;
+            Library.Restore(found);
+            if (found.AudioLanguage != null && Settings.PreferredAudioLanguage.Length == 0) Settings.PreferredAudioLanguage = found.AudioLanguage;
+            if (found.SubtitleLanguage != null && Settings.PreferredSubtitleLanguage.Length == 0) Settings.PreferredSubtitleLanguage = found.SubtitleLanguage;
+            if (!ReferenceEquals(choices, Library.Data.Choices)) NotifyFilterChanged();
+            _ = MarkSavedAsync();
+            return found.Count;
+        }
+
         // ───────────────────────────── Rappels ─────────────────────────────
 
         /// <summary>« Me prévenir » ou « Annuler le rappel » d'un programme à venir, avec un message.</summary>

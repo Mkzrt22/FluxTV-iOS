@@ -65,6 +65,8 @@ namespace FluxTV.UI
         public static Brush AccentSoft => Get("AccentSoftBrush");
         public static Brush OnAir => Get("OnAirBrush");
         public static Brush Gold => Get("GoldBrush");
+        public static Brush White => Get("WhiteBrush");
+        public static Brush Error => Get("ErrorBrush");
         public static Brush Glass => Get("GlassBrush");
         public static Brush GlassStrong => Get("GlassStrongBrush");
         // Cases du guide TV : programme passé, en cours, à venir, créneau sans programme (ou en chargement)

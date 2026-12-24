@@ -202,8 +202,10 @@ namespace FluxTV.Core
 
         sealed class Parser
         {
+            /// <summary>Objets et tableaux imbriqués au plus : au-delà, le texte est mal formé (la lecture est récursive).</summary>
+            const int MaxDepth = 64;
             readonly string s;
-            int i;
+            int i, depth;
 
             public Parser(string text)
             {
@@ -227,8 +229,12 @@ namespace FluxTV.Core
                 if (i >= s.Length) throw new FormatException();
                 switch (s[i])
                 {
-                    case '{': return Obj();
-                    case '[': return Arr();
+                    case '{':
+                    case '[':
+                        if (++depth > MaxDepth) throw new FormatException();
+                        object nested = s[i] == '{' ? (object)Obj() : Arr();
+                        depth--;
+                        return nested;
                     case '"': return Str();
                     case 't': Word("true"); return true;
                     case 'f': Word("false"); return false;
