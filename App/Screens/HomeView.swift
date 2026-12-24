@@ -203,9 +203,10 @@ struct HomeView: View {
         guard let repo = app.repo, loadedFor != key else { return }
         // Même source : les rangées restent affichées pendant la mise à jour
         if loadedFor?.source != key.source { latestMovies = []; featuredSeries = []; moviesGroup = nil }
-        let filter = app.filter
+        // Les catégories lues sont déjà permises : reste ce qui y est pour adultes
+        let filter = app.filter.allCountries
         do {
-            let visible = try await repo.vodCategories().filter(filter.shows)
+            let visible = try await app.categories(.movie)
             // Catégorie « nouveautés » si le fournisseur en a une, sinon la première
             let pick = visible.first { c in
                 let f = TextTools.fold(c.name)
@@ -216,7 +217,7 @@ struct HomeView: View {
             moviesGroup = pick?.name
             latestMovies = Array(movies.filter(filter.shows).sorted { ($0.added ?? .distantPast) > ($1.added ?? .distantPast) }.prefix(24))
 
-            let first = try await repo.seriesCategories().first(where: filter.shows)
+            let first = try await app.categories(.series).first
             let series = try await first.map { try await repo.series(category: $0.id) } ?? []
             if Task.isCancelled { return }
             featuredSeries = Array(series.filter(filter.shows).sorted { ($0.lastModified ?? .distantPast) > ($1.lastModified ?? .distantPast) }.prefix(24))

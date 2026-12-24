@@ -36,14 +36,28 @@ enum Format {
     }
 
     /// « 20:05 » ; en anglais selon l'horloge de l'appareil : « 8:05 PM » ou « 20:05 ».
-    static var hour: DateFormatter { Tr.language == .en && !Tr.clock24 ? hour12 : hour24 }
+    static func hour(_ date: Date) -> String { (Tr.language == .en && !Tr.clock24 ? hour12 : hour24).string(from: date) }
+
+    /// « 20:05 – 21:00 ».
+    static func hours(_ p: Programme) -> String { hour(p.start) + " – " + hour(p.stop) }
 
     /// « jeudi 2 octobre » ; en anglais « Thursday, October 2 » ; en portugais « quinta-feira, 2 de outubro ».
-    static var day: DateFormatter {
+    static func day(_ date: Date) -> String {
         switch Tr.language {
-        case .fr: return dayFr
-        case .en: return dayEn
-        case .pt: return dayPt
+        case .fr: return dayFr.string(from: date)
+        case .en: return dayEn.string(from: date)
+        case .pt: return dayPt.string(from: date)
+        }
+    }
+
+    /// « Aujourd’hui », « Demain », « Hier », sinon « Jeudi 2 octobre ».
+    static func dayTitle(_ date: Date, now: Date = Date()) -> String {
+        let cal = Calendar.current
+        switch cal.dateComponents([.day], from: cal.startOfDay(for: now), to: cal.startOfDay(for: date)).day {
+        case 0: return T("Aujourd’hui", "Today")
+        case 1: return T("Demain", "Tomorrow")
+        case -1: return T("Hier", "Yesterday")
+        default: return day(date).prefix(1).uppercased() + day(date).dropFirst()
         }
     }
 

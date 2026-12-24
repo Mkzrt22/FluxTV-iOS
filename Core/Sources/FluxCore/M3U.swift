@@ -9,11 +9,15 @@ struct M3UEntry: Hashable, Sendable {
     var tvgId: String?
     var num: Int
     var userAgent: String?
+    /// Replay annoncé par la playlist, et nombre de jours gardés.
+    var catchup: Catchup.Template?
+    var archiveDays = 0
 }
 
 /// Contenu d'une playlist, réparti comme avec un compte Xtream.
 struct M3UCatalog: Sendable {
-    var epgURL: String?
+    /// Adresses du guide TV (« x-tvg-url »).
+    var guides: [String] = []
     var liveCategories: [Category] = []
     var live: [LiveChannel] = []
     var vodCategories: [Category] = []
@@ -28,9 +32,11 @@ enum M3U {
 
     // ───────────────────────────── Lecture ─────────────────────────────
 
-    static func parse(_ text: String) -> (entries: [M3UEntry], epgURL: String?) {
+    static func parse(_ text: String) -> (entries: [M3UEntry], guides: [String]) {
         var entries: [M3UEntry] = []
-        var epg: String?
+        var guides: [String] = []
+        // Replay : attributs de l'en-tête, valables pour toutes les chaînes, puis ceux de la chaîne
+        var header: [String: String] = [:], replay: [String: String] = [:]
         var name = "", logo: String?, group = T("Autres", "Other"), tvgId: String?, ua: String?, num = 0
         var pending = false
         var first = true
@@ -48,8 +54,8 @@ enum M3U {
                 let upper = line.prefix(12).uppercased()
                 if upper.hasPrefix("#EXTM3U") {
                     let a = attributes(line)
-                    if let u = (a["x-tvg-url"] ?? a["url-tvg"])?.split(separator: ",").first.map({ String($0).trimmingCharacters(in: .whitespaces) }),
-                       u.hasPrefix("http") { epg = u }
+                    for g in guideURLs(a["x-tvg-url"] ?? a["url-tvg"]) where !guides.contains(g) { guides.append(g) }
+                    header = a
                 } else if upper.hasPrefix("#EXTINF") {
                     pending = true
                     let a = attributes(line)
@@ -57,6 +63,7 @@ enum M3U {
                     logo = a["tvg-logo"].flatMap { $0.isEmpty ? nil : $0 }
                     group = a["group-title"].flatMap { $0.isEmpty ? nil : $0 } ?? T("Autres", "Other")
                     num = a["tvg-chno"].flatMap { Int($0.trimmingCharacters(in: .whitespaces)) } ?? 0
+                    replay = a
                     let n = extinfName(line)
                     name = n.isEmpty ? (a["tvg-name"] ?? T("Sans nom", "Untitled")) : n
                 } else if upper.hasPrefix("#EXTGRP") {
@@ -75,13 +82,46 @@ enum M3U {
             if pending {
                 let (address, agent) = splitURLOptions(line)
                 // #EXTVLCOPT garde la priorité sur une option collée à l'adresse
-                entries.append(M3UEntry(name: name.isEmpty ? T("Sans nom", "Untitled") : name, url: address, logo: logo, group: group,
-                                        tvgId: tvgId, num: num, userAgent: ua ?? agent))
+                var entry = M3UEntry(name: name.isEmpty ? T("Sans nom", "Untitled") : name, url: address, logo: logo, group: group,
+                                     tvgId: tvgId, num: num, userAgent: ua ?? agent)
+                (entry.catchup, entry.archiveDays) = catchup(replay, header)
+                entries.append(entry)
             }
-            pending = false; name = ""; logo = nil; tvgId = nil; ua = nil; group = T("Autres", "Other"); num = 0
+            pending = false; name = ""; logo = nil; tvgId = nil; ua = nil; group = T("Autres", "Other"); num = 0; replay = [:]
         }
-        return (entries, epg)
+        return (entries, guides)
     }
+
+    /// Replay d'une chaîne : ses attributs, à défaut ceux de l'en-tête. Sans gabarit utilisable, ou « 0 jour » : pas de replay.
+    private static func catchup(_ own: [String: String], _ header: [String: String]) -> (Catchup.Template?, Int) {
+        func find(_ keys: String...) -> String? {
+            for a in [own, header] {
+                for k in keys { if let v = a[k]?.trimmingCharacters(in: .whitespaces), !v.isEmpty { return v } }
+            }
+            return nil
+        }
+        let days = Catchup.days(find("catchup-days", "tvg-rec", "timeshift"))
+        guard days != 0, let template = Catchup.template(type: find("catchup", "catchup-type"), source: find("catchup-source")) else { return (nil, 0) }
+        return (template, days ?? Catchup.defaultDays)
+    }
+
+    /**
+     Adresses du guide TV d'une playlist (« x-tvg-url ») ou d'une saisie : une ou plusieurs, séparées par une virgule, un
+     point-virgule ou une espace. Une virgule à l'intérieur d'une adresse en fait partie (« ?ids=1,2 »).
+     */
+    static func guideURLs(_ text: String?) -> [String] {
+        guard let text, !text.isEmpty else { return [] }
+        let whole = NSRange(text.startIndex..., in: text)
+        var out: [String] = []
+        for m in guideAddress?.matches(in: text, range: whole) ?? [] {
+            if let r = Range(m.range, in: text), !out.contains(String(text[r])) { out.append(String(text[r])) }
+        }
+        return out
+    }
+
+    /// De « http » à l'espace suivante, ou à un séparateur suivi d'une autre adresse.
+    private static let guideAddress = try? NSRegularExpression(pattern: #"(?<![^\s,;])https?://\S+?(?=[,;]+https?://|[,;]*(?:\s|$))"#,
+                                                               options: [.caseInsensitive])
 
     /**
      Options collées à l'adresse, à la manière de Kodi : « http://…/flux.m3u8|User-Agent=VLC&Referer=… ».
@@ -174,7 +214,7 @@ enum M3U {
     /// Répartit une playlist en chaînes, films et séries (épisodes regroupés par série).
     static func catalog(from text: String) -> M3UCatalog {
         let parsed = parse(text)
-        var cat = M3UCatalog(epgURL: parsed.epgURL)
+        var cat = M3UCatalog(guides: parsed.guides)
         var liveGroups: [String] = [], vodGroups: [String] = [], serGroups: [String] = []
         var liveSeen = Set<String>(), vodSeen = Set<String>(), serSeen = Set<String>()
         var seenIds = Set<String>()
@@ -189,7 +229,8 @@ enum M3U {
                 guard seenIds.insert(id).inserted else { continue }
                 if liveSeen.insert(e.group).inserted { liveGroups.append(e.group) }
                 cat.live.append(LiveChannel(id: id, streamId: nil, rawName: e.name, logo: e.logo, categoryId: e.group,
-                                            tvgId: e.tvgId, num: e.num, url: e.url, userAgent: e.userAgent))
+                                            tvgId: e.tvgId, num: e.num, archiveDays: e.archiveDays, catchup: e.catchup,
+                                            url: e.url, userAgent: e.userAgent))
             case .movie:
                 guard seenIds.insert(id).inserted else { continue }
                 if vodSeen.insert(e.group).inserted { vodGroups.append(e.group) }

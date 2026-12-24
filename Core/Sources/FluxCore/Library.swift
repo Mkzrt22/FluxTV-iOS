@@ -84,11 +84,15 @@ struct LibraryData: Codable, Sendable, Equatable {
     /// Épisode à regarder ensuite, par série : proposé dans « Continuer à regarder » quand l'épisode en cours est fini.
     var upNext: [String: ContentRef] = [:]
     var lastLiveId: String?
+    /// « Mes pays et catégories », catégories masquées.
+    var choices = CatalogChoices()
+    /// Programmes à venir pour lesquels prévenir.
+    var reminders: [Reminder] = []
     private var favoriteIds: Set<String> = []
 
     init() {}
 
-    private enum CodingKeys: String, CodingKey { case favorites, history, positions, watched, upNext, lastLiveId }
+    private enum CodingKeys: String, CodingKey { case favorites, history, positions, watched, upNext, lastLiveId, choices, reminders }
 
     /// Lecture tolérante : une rubrique absente (ancienne version) ou un élément abîmé ne fait perdre que lui-même.
     init(from decoder: Decoder) throws {
@@ -103,6 +107,8 @@ struct LibraryData: Codable, Sendable, Equatable {
         watched = ((try? c.decodeIfPresent(IdList.self, forKey: .watched)) ?? nil) ?? IdList()
         for r in refs(.upNext) { if let sid = r.seriesId, r.kind == .episode { upNext[sid] = r } }
         lastLiveId = (try? c.decodeIfPresent(String.self, forKey: .lastLiveId)) ?? nil
+        choices = ((try? c.decodeIfPresent(CatalogChoices.self, forKey: .choices)) ?? nil) ?? CatalogChoices()
+        reminders = (((try? c.decodeIfPresent([Lossy<Reminder>].self, forKey: .reminders)) ?? nil) ?? []).compactMap(\.value)
     }
 
     func encode(to encoder: Encoder) throws {
@@ -113,9 +119,18 @@ struct LibraryData: Codable, Sendable, Equatable {
         try c.encode(watched, forKey: .watched)
         try c.encode(upNext.values.sorted { $0.id < $1.id }, forKey: .upNext)
         try c.encodeIfPresent(lastLiveId, forKey: .lastLiveId)
+        if !choices.isEmpty { try c.encode(choices, forKey: .choices) }
+        if !reminders.isEmpty { try c.encode(reminders, forKey: .reminders) }
     }
 
-    var isEmpty: Bool { favorites.isEmpty && history.isEmpty && positions.isEmpty && watched.count == 0 && upNext.isEmpty }
+    var isEmpty: Bool { self == LibraryData() }
+
+    /// « Tout effacer » : il ne reste que les choix de catégories (ce qui était masqué le reste).
+    var cleared: LibraryData {
+        var d = LibraryData()
+        d.choices = choices
+        return d
+    }
 
     // ───────────────────────────── Favoris ─────────────────────────────
 
@@ -124,6 +139,7 @@ struct LibraryData: Codable, Sendable, Equatable {
     /// Ajoute ou retire ; renvoie true si le contenu est maintenant en favori.
     @discardableResult
     mutating func toggleFavorite(_ ref: ContentRef) -> Bool {
+        guard !Ids.isReplay(ref.id) else { return false }
         if isFavorite(ref.id) {
             favorites.removeAll { $0.id == ref.id }
             return false
@@ -339,6 +355,8 @@ struct LibraryData: Codable, Sendable, Equatable {
         for id in other.watched.ids where positions[id] == nil { watched.append(id) }
         for (sid, next) in other.upNext where upNext[sid] == nil && !isWatched(next.id) { upNext[sid] = next }
         if lastLiveId == nil { lastLiveId = other.lastLiveId }
+        choices.merge(other.choices)
+        for r in other.reminders { addReminder(r) }
     }
 
     /**
@@ -445,12 +463,15 @@ struct LibraryArchive: Codable, Sendable, Equatable {
         used[new] = now
     }
 
-    /// Oublie la source la moins récemment utilisée, sauf `keep` (place limitée sur Apple TV). False s'il n'y en a plus.
+    /**
+     Oublie la source la moins récemment utilisée, sauf `keep` (place limitée sur Apple TV) ; ses catégories masquées le
+     restent. False s'il n'y a plus rien à oublier.
+     */
     mutating func dropOldest(except keep: String?) -> Bool {
-        guard let oldest = sources.keys.filter({ $0 != keep })
-            .min(by: { (used[$0] ?? .distantPast) < (used[$1] ?? .distantPast) }) else { return false }
-        sources[oldest] = nil
-        used[oldest] = nil
+        guard let oldest = sources.filter({ $0.key != keep && $0.value != $0.value.cleared || $0.value.isEmpty && $0.key != keep }).keys
+            .min(by: { (used[$0] ?? .distantPast) < (used[$1] ?? .distantPast) }), let rest = sources[oldest]?.cleared else { return false }
+        sources[oldest] = rest.isEmpty ? nil : rest
+        if rest.isEmpty { used[oldest] = nil }
         return true
     }
 }

@@ -104,12 +104,19 @@ enum TextTools {
 
     // ───────────────────────────── Nettoyage des noms ─────────────────────────────
 
-    /// Préfixes de pays, de langue, de bouquet ou de rubrique placés devant les noms par les fournisseurs.
-    private static let prefixCodes: Set<String> = [
-        "FR", "FRA", "FRANCE", "BE", "BEL", "CH", "SUI", "CA", "QC", "LU", "MC", "UK", "GB", "US", "USA", "EN", "ENG",
-        "DE", "GER", "ES", "ESP", "IT", "ITA", "PT", "NL", "AR", "ARA", "ARAB", "ARABIC", "TR", "AF", "AFR", "AFRICA", "MA", "DZ",
-        "TN", "PL", "RO", "RU", "IN", "VIP", "VOD", "TV", "LIVE", "FILM", "FILMS", "SERIE", "SERIES", "SÉRIES", "MULTI", "NF",
-        "AMZ", "DSNP", "BR", "BRA", "BRASIL", "BRAZIL", "PT-BR", "PTBR", "CANAIS", "FILMES",
+    /**
+     Préfixes de pays, de langue, de bouquet ou de rubrique placés devant les noms par les fournisseurs, et ce qu'ils disent :
+     un pays (« GB »), une langue (« en »), une région (« AFR ») ou rien (« VIP », « VOD »).
+     */
+    private static let prefixCodes: [String: String] = [
+        "FR": "FR", "FRA": "FR", "FRANCE": "FR", "BE": "BE", "BEL": "BE", "CH": "CH", "SUI": "CH", "CA": "CA", "QC": "CA",
+        "LU": "LU", "MC": "MC", "UK": "GB", "GB": "GB", "US": "US", "USA": "US", "EN": "en", "ENG": "en",
+        "DE": "DE", "GER": "DE", "ES": "ES", "ESP": "ES", "IT": "IT", "ITA": "IT", "PT": "PT", "NL": "NL",
+        "AR": "ar", "ARA": "ar", "ARAB": "ar", "ARABIC": "ar", "TR": "TR", "AF": Country.africa, "AFR": Country.africa,
+        "AFRICA": Country.africa, "MA": "MA", "DZ": "DZ", "TN": "TN", "PL": "PL", "RO": "RO", "RU": "RU", "IN": "IN",
+        "BR": "BR", "BRA": "BR", "BRASIL": "BR", "BRAZIL": "BR", "PT-BR": "BR", "PTBR": "BR",
+        "VIP": "", "VOD": "", "TV": "", "LIVE": "", "FILM": "", "FILMS": "", "SERIE": "", "SERIES": "", "SÉRIES": "", "MULTI": "",
+        "NF": "", "AMZ": "", "DSNP": "", "CANAIS": "", "FILMES": "",
     ]
 
     /// Autres codes de pays : retirés devant une barre (« SE| SVT1 »), et devant « : » pour une chaîne ou une catégorie.
@@ -251,15 +258,15 @@ enum TextTools {
     private static func isPrefix(_ head: String, framed: Bool, separator: Unicode.Scalar?, title: Bool, rest: String) -> Bool {
         let up = head.uppercased()
         let twoLetters = head.count == 2 && head.allSatisfy(\.isLetter)
-        if framed { return prefixCodes.contains(up) || twoLetters }
-        guard twoLetters else { return prefixCodes.contains(up) }
+        if framed { return prefixCodes[up] != nil || twoLetters }
+        guard twoLetters else { return prefixCodes[up] != nil }
         let bar = separator.map(barScalars.contains) ?? false
         if head != up && !bar { return false }
         if title, up == "IT", !bar {
             let next = fold(trimSeparators(rest))
             if itFilm.contains(where: next.hasPrefix) { return false }
         }
-        if prefixCodes.contains(up) { return true }
+        if prefixCodes[up] != nil { return true }
         // « SE| SVT1 », « SE: SVT1 » ; mais « PS: I Love You » (un titre) reste entier
         return countryCodes.contains(up) && (bar || (separator == ":" && !title))
     }
@@ -268,11 +275,26 @@ enum TextTools {
      Retire « FR| », « |FR| », « [FR] », « (FR) », « FR: », « FR - », « FR ▎ » en tête (plusieurs fois), même après une
      décoration (« ⭐ BR: GLOBO »). `title` : titre d'un film ou d'une série (« PS: I Love You » reste entier).
      */
-    static func stripPrefixes(_ input: String, title: Bool = false) -> String {
+    static func stripPrefixes(_ input: String, title: Bool = false) -> String { splitPrefixes(input, title: title).name }
+
+    /// Pays annoncé par le préfixe (« UK| BBC » → « GB »), à défaut la langue (« EN| … » → « en ») ou la région ; nil : aucun.
+    static func country(_ raw: String, title: Bool = false) -> String? {
+        var ignored: [String] = []
+        return splitPrefixes(expandSuperscripts(raw, into: &ignored), title: title).country
+    }
+
+    /// Pays d'un préfixe retiré, nil s'il n'en dit rien (« VIP », ou « [SD] » : une qualité, pas le Soudan).
+    private static func countryOf(prefix head: String) -> String? {
+        let up = head.uppercased()
+        if let known = prefixCodes[up] { return known.isEmpty ? nil : known }
+        return countryCodes.contains(up) && qualityTags[up] == nil ? up : nil
+    }
+
+    private static func splitPrefixes(_ input: String, title: Bool) -> (name: String, country: String?) {
         let whole = input.trimmingCharacters(in: .whitespaces)
         // La plupart des noms n'ont aucun séparateur : rien à chercher
-        guard whole.unicodeScalars.contains(where: { separatorScalars.contains($0) || frameScalars.contains($0) }) else { return whole }
-        var s = whole
+        guard whole.unicodeScalars.contains(where: { separatorScalars.contains($0) || frameScalars.contains($0) }) else { return (whole, nil) }
+        var s = whole, country: String?
         func isSpace(_ u: Unicode.Scalar) -> Bool { u.properties.isWhitespace }
         /// `s` sans ses premiers signes, s'il reste quelque chose.
         func dropLeading(_ drop: (Unicode.Scalar) -> Bool) {
@@ -290,6 +312,7 @@ enum TextTools {
                 if let end = inside.firstIndex(of: closing) {
                     let code = String(inside[inside.startIndex..<end]).trimmingCharacters(in: .whitespaces)
                     if isPrefix(code, framed: true, separator: nil, title: title, rest: "") {
+                        country = country ?? countryOf(prefix: code)
                         s = trimSeparators(String(inside[inside.index(after: end)...]))
                     }
                 }
@@ -307,11 +330,12 @@ enum TextTools {
                 rest = String(s.unicodeScalars[i...])
             }
             if !head.isEmpty, head.count <= 8, isPrefix(head, framed: false, separator: separator, title: title, rest: rest) {
+                country = country ?? countryOf(prefix: head)
                 s = trimSeparators(rest)
             }
             if s == before { break }
         }
-        return s.isEmpty ? whole : s
+        return (s.isEmpty ? whole : s, country)
     }
 
     private static func splitWords(_ s: String) -> [String] {

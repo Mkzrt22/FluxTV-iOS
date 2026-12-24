@@ -191,11 +191,11 @@ struct SearchView: View {
     /// Tous les films et toutes les séries, sans ce qui est masqué. Rien n'est retenu si le fournisseur ne répond pas.
     private func loadPosters() async {
         guard let repo = app.repo else { return }
-        let lists = app.listsKey, filter = app.filter
+        let lists = app.listsKey
         var problem: Error?
         if catalog.movies == nil {
             do {
-                let all = try await repo.allMovies()
+                let filter = try await app.fullFilter(), all = try await repo.allMovies()
                 let index = await Task.detached(priority: .userInitiated) { SearchIndex(all.filter(filter.shows)) { $0.name } }.value
                 if Task.isCancelled || lists != app.listsKey { return }
                 catalog.movies = index
@@ -203,7 +203,7 @@ struct SearchView: View {
         }
         if catalog.series == nil {
             do {
-                let all = try await repo.allSeries()
+                let filter = try await app.fullFilter(), all = try await repo.allSeries()
                 let index = await Task.detached(priority: .userInitiated) { SearchIndex(all.filter(filter.shows)) { $0.name } }.value
                 if Task.isCancelled || lists != app.listsKey { return }
                 catalog.series = index

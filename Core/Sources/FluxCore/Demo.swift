@@ -36,9 +36,9 @@ enum Demo {
         LiveChannel(id: "demo:live1", streamId: nil, rawName: T("Mire en direct", "Live test pattern"), logo: logo(1),
                     categoryId: liveCategory.id, tvgId: "demo.live1", num: 1),
         LiveChannel(id: "demo:live2", streamId: nil, rawName: T("Ciné libre", "Open Cinema"), logo: logo(2),
-                    categoryId: liveCategory.id, tvgId: "demo.live2", num: 2),
+                    categoryId: liveCategory.id, tvgId: "demo.live2", num: 2, archiveDays: 1),
         LiveChannel(id: "demo:live3", streamId: nil, rawName: T("Animation libre", "Open Animation"), logo: logo(3),
-                    categoryId: liveCategory.id, tvgId: "demo.live3", num: 3),
+                    categoryId: liveCategory.id, tvgId: "demo.live3", num: 3, archiveDays: 1),
     ] }
 
     static var movies: [Movie] { [
@@ -91,17 +91,24 @@ enum Demo {
 
     /// Guide des chaînes de démonstration (créneaux d'une heure autour de maintenant).
     static func programmes(for channelId: String, now: Date = Date()) -> [Programme] {
+        let hour = floor(now.timeIntervalSince1970 / 3600) * 3600
+        return programmes(for: channelId, from: Date(timeIntervalSince1970: hour - 3600), to: Date(timeIntervalSince1970: hour + 5 * 3600))
+    }
+
+    /// Les mêmes créneaux sur une période (grille du guide, programme du jour).
+    static func programmes(for channelId: String, from: Date, to: Date) -> [Programme] {
         let titles: [String: [String]] = [
             "demo:live1": [T("Mire de test", "Test pattern"), T("Simulation du direct", "Simulated live TV"), T("Signal de référence", "Reference signal")],
             "demo:live2": ["Tears of Steel", T("Court métrage libre", "Open short film"), T("Science-fiction", "Science fiction")],
             "demo:live3": ["Big Buck Bunny", T("Court métrage libre", "Open short film"), T("Animation", "Animation")],
         ]
         guard let names = titles[channelId] else { return [] }
-        let hour = floor(now.timeIntervalSince1970 / 3600) * 3600
-        return (-1...4).map { i in
-            let start = Date(timeIntervalSince1970: hour + Double(i) * 3600)
+        let first = Int(floor(from.timeIntervalSince1970 / 3600)), last = min(first + 400, Int(ceil(to.timeIntervalSince1970 / 3600)))
+        guard first < last else { return [] }
+        return (first..<last).map { hour in
+            let start = Date(timeIntervalSince1970: Double(hour) * 3600)
             return Programme(start: start, stop: start.addingTimeInterval(3600),
-                             title: names[(i + 3) % names.count], desc: T("Programme de démonstration.", "Demo program."))
+                             title: names[hour % names.count], desc: T("Programme de démonstration.", "Demo program."))
         }
     }
 }

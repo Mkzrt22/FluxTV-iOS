@@ -89,8 +89,8 @@ final class PortuguesTests: XCTestCase {
         XCTAssertEqual(Format.remaining(120), "Faltam 2 min")
         XCTAssertEqual(Format.count(0, "chaîne", "chaînes", "channel", "channels", "canal", "canais"), "0 canais")
         XCTAssertEqual(Format.count(1, "chaîne", "chaînes", "channel", "channels", "canal", "canais"), "1 canal")
-        XCTAssertEqual(Format.hour.string(from: noon), "20:05")
-        XCTAssertEqual(Format.day.string(from: noon), "quinta-feira, 4 de março")
+        XCTAssertEqual(Format.hour(noon), "20:05")
+        XCTAssertEqual(Format.day(noon), "quinta-feira, 4 de março")
         XCTAssertEqual(Tr.date(noon), "4 de março de 2027")
         XCTAssertEqual(Demo.channels[2].logo, "asset:DemoLive3Pt")
         XCTAssertEqual(Demo.movies[1].poster, "asset:DemoPosterBbbPt")
@@ -99,12 +99,12 @@ final class PortuguesTests: XCTestCase {
         XCTAssertEqual(Format.duration(7080), "1h 58")
         XCTAssertEqual(Format.count(1, "chaîne", "chaînes", "channel", "channels", "canal", "canais"), "1 channel")
         Tr.clock24 = false
-        XCTAssertEqual(Format.hour.string(from: noon).replacingOccurrences(of: "\u{202F}", with: " "), "8:05 PM")
+        XCTAssertEqual(Format.hour(noon).replacingOccurrences(of: "\u{202F}", with: " "), "8:05 PM")
         Tr.clock24 = true
         Tr.language = .fr
         XCTAssertEqual(Format.duration(7080), "1 h 58")
         XCTAssertEqual(Format.count(0, "chaîne", "chaînes", "channel", "channels", "canal", "canais"), "0 chaîne")
-        XCTAssertEqual(Format.day.string(from: noon), "jeudi 4 mars")
+        XCTAssertEqual(Format.day(noon), "jeudi 4 mars")
     }
 }
 

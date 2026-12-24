@@ -92,10 +92,10 @@ struct XtreamAccount: Codable, Equatable, Hashable, Sendable {
     }
 
     /// Replay d'un programme passé. L'heure s'exprime dans le fuseau DU SERVEUR.
-    func timeshiftURL(_ streamId: String, start: Date, minutes: Int, serverTimeZone: TimeZone?) -> URL? {
+    func timeshiftURL(_ streamId: String, start: Date, minutes: Int, serverTimeZone: TimeZone) -> URL? {
         let f = DateFormatter()
         f.locale = Locale(identifier: "en_US_POSIX")
-        f.timeZone = serverTimeZone ?? .current
+        f.timeZone = serverTimeZone
         f.dateFormat = "yyyy-MM-dd:HH-mm"
         return URL(string: "\(server)/timeshift/\(enc(username))/\(enc(password))/\(max(1, minutes))/\(f.string(from: start))/\(streamId).ts")
     }
@@ -108,6 +108,45 @@ struct XtreamAccount: Codable, Equatable, Hashable, Sendable {
     }
 }
 
+/**
+ Heure d'un serveur Xtream : ses adresses de replay donnent l'heure de début dans SON fuseau, heure d'été comprise. Le fuseau
+ annoncé sert, sauf si l'heure envoyée par le serveur le contredit : c'est alors elle qui fait foi.
+ */
+struct ServerClock: Codable, Equatable, Sendable {
+    /// « Europe/Paris ».
+    var zone: String?
+    /// Décalage relevé sur l'heure universelle, en secondes, et moment du relevé.
+    var offset: Int?
+    var measured: Date?
+
+    init() {}
+
+    init(_ info: JSONObject) {
+        zone = info.str("timezone")
+        guard let now = info.unixDate("timestamp_now"), let local = info.str("time_now") else { return }
+        let f = DateFormatter()
+        f.locale = Locale(identifier: "en_US_POSIX")
+        f.timeZone = TimeZone(secondsFromGMT: 0)
+        f.dateFormat = "yyyy-MM-dd HH:mm:ss"
+        guard let shown = f.date(from: local.replacingOccurrences(of: "T", with: " ")) else { return }
+        // Arrondi au quart d'heure ; un écart impossible est ignoré
+        let quarters = (shown.timeIntervalSince(now) / 900).rounded()
+        guard abs(quarters) <= 14 * 4 else { return }
+        offset = Int(quarters) * 900
+        measured = now
+    }
+
+    var isKnown: Bool { zone != nil || offset != nil }
+
+    /// Fuseau à utiliser ; rien de connu : celui de l'appareil.
+    var timeZone: TimeZone {
+        if let named = zone.flatMap({ TimeZone(identifier: $0) }) {
+            guard let offset, let measured, named.secondsFromGMT(for: measured) != offset else { return named }
+        }
+        return offset.flatMap { TimeZone(secondsFromGMT: $0) } ?? .current
+    }
+}
+
 /// État du compte renvoyé par le serveur.
 struct AccountInfo: Sendable, Equatable {
     var authenticated: Bool
@@ -117,7 +156,7 @@ struct AccountInfo: Sendable, Equatable {
     var maxConnections: Int?
     var activeConnections: Int?
     var allowedFormats: [String]
-    var serverTimeZone: String?
+    var clock = ServerClock()
 
     var isActive: Bool { authenticated && (status == nil || status?.lowercased() == "active") }
 
@@ -157,7 +196,7 @@ enum XtreamParse {
             maxConnections: ui.int("max_connections"),
             activeConnections: ui.int("active_cons"),
             allowedFormats: formats,
-            serverTimeZone: root.obj("server_info")?.str("timezone")
+            clock: ServerClock(root.obj("server_info") ?? [:])
         )
     }
 
@@ -312,8 +351,11 @@ enum XtreamParse {
     }
 
     /// get_short_epg / get_simple_data_table : titres et descriptions en base64.
-    static func epgListings(_ data: Data) -> [Programme] {
-        guard let root = JSON.object(data), let arr = root.arr("epg_listings") else { return [] }
+    static func epgListings(_ data: Data) -> [Programme] { guide(data) ?? [] }
+
+    /// Nil si la réponse n'est pas un guide (page d'erreur, action inconnue du serveur).
+    static func guide(_ data: Data) -> [Programme]? {
+        guard let root = JSON.object(data), let arr = root.arr("epg_listings") else { return nil }
         var list: [Programme] = []
         for item in arr {
             guard let o = item as? JSONObject,
@@ -326,7 +368,7 @@ enum XtreamParse {
                 stop: Date(timeIntervalSince1970: TimeInterval(en)),
                 title: title,
                 desc: desc.isEmpty ? nil : desc,
-                hasArchive: o.flag("has_archive")
+                hasArchive: o.str("has_archive") == nil ? nil : o.flag("has_archive")
             ))
         }
         list.sort { $0.start < $1.start }
@@ -433,11 +475,14 @@ struct XtreamClient: Sendable {
         XtreamParse.vodInfo(try await get("get_vod_info", [("vod_id", streamId)]))
     }
 
-    func shortEPG(_ streamId: String, limit: Int = 8) async throws -> [Programme] {
-        XtreamParse.epgListings(try await get("get_short_epg", [("stream_id", streamId), ("limit", String(limit))], timeout: 15))
+    /// Programme en cours et suivants ; nil si le serveur répond par autre chose qu'un guide.
+    func shortEPG(_ streamId: String, limit: Int = 8) async throws -> [Programme]? {
+        XtreamParse.guide(try await get("get_short_epg", [("stream_id", streamId), ("limit", String(limit))], timeout: 15))
     }
 
-    func fullEPG(_ streamId: String) async throws -> [Programme] {
-        XtreamParse.epgListings(try await get("get_simple_data_table", [("stream_id", streamId)]))
+    /// Guide de plusieurs jours, programmes passés compris ; à défaut (action inconnue du serveur) les prochains programmes.
+    func fullEPG(_ streamId: String) async throws -> [Programme]? {
+        if let full = XtreamParse.guide(try await get("get_simple_data_table", [("stream_id", streamId)])) { return full }
+        return try await shortEPG(streamId, limit: 40)
     }
 }

@@ -114,6 +114,30 @@ final class HTTPClient: @unchecked Sendable {
         }
     }
 
+    /// Télécharge dans un fichier, sans passer par la mémoire (un guide TV peut peser des centaines de Mo).
+    func download(_ url: URL, to file: URL, timeout: TimeInterval = 60) async throws {
+        try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try? FileManager.default.removeItem(at: file)
+        #if canImport(FoundationNetworking)
+        try await data(url, timeout: timeout).write(to: file)             // tests sur Linux : le faux serveur ne sait pas remplir un fichier
+        #else
+        var req = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: timeout)
+        req.setValue(HTTPClient.userAgent, forHTTPHeaderField: "User-Agent")
+        try await withCheckedThrowingContinuation { (cont: CheckedContinuation<Void, Error>) in
+            let task = session.downloadTask(with: req) { temporary, response, error in
+                do {
+                    if let error { throw HTTPClient.map(error) }
+                    if let http = response as? HTTPURLResponse, !(200...299).contains(http.statusCode) { throw FluxError.http(http.statusCode) }
+                    guard let temporary else { throw FluxError.unexpectedResponse }
+                    try FileManager.default.moveItem(at: temporary, to: file)
+                    cont.resume()
+                } catch { cont.resume(throwing: error) }
+            }
+            task.resume()
+        }
+        #endif
+    }
+
     static func map(_ error: Error) -> FluxError {
         let ns = error as NSError
         guard ns.domain == NSURLErrorDomain else { return .network(error.localizedDescription) }

@@ -46,12 +46,6 @@ struct LiveCatalog: Sendable {
     func channels(in categoryId: String) -> [LiveChannel] { (byCategory[categoryId] ?? []).map { channels[$0] } }
     func channel(_ id: String) -> LiveChannel? { position[id].map { channels[$0] } }
     func categoryName(_ id: String) -> String? { names[id] }
-
-    /// Sans ce qui est masqué (à faire hors de l'interface).
-    func filtered(_ f: ContentFilter) -> LiveCatalog {
-        guard !categories.allSatisfy(f.shows) || !channels.allSatisfy(f.shows) else { return self }
-        return LiveCatalog(categories: categories.filter(f.shows), channels: channels.filter(f.shows))
-    }
 }
 
 /// Ce que le lecteur doit lire.
@@ -66,11 +60,43 @@ struct PlayItem: Identifiable, Sendable {
     let userAgent: String?
     /// Position de départ (reprise), en secondes.
     var startAt: Double?
+    /// Programme passé d'une chaîne : rien n'en est retenu (ni favori, ni historique, ni reprise).
+    var replay: Replay?
 
     /// Le même contenu à une autre adresse (direct dans l'autre format).
     func with(url: URL) -> PlayItem {
         PlayItem(ref: ref, url: url, title: title, subtitle: subtitle, artwork: artwork, isLive: isLive,
-                 userAgent: userAgent, startAt: startAt)
+                 userAgent: userAgent, startAt: startAt, replay: replay)
+    }
+}
+
+/// Programme passé d'une chaîne.
+struct Replay: Hashable, Sendable {
+    let channel: LiveChannel
+    let programme: Programme
+    /// Moment du programme où commence l'adresse lue.
+    let from: Date
+
+    /// Secondes entre le début du programme et le début de l'adresse lue.
+    var offset: Double { max(0, from.timeIntervalSince(programme.start)) }
+    var duration: Double { programme.stop.timeIntervalSince(programme.start) }
+
+    /**
+     Minute à demander pour aller à `target` (secondes depuis le début du programme) en venant de `position`. Une avance ne ramène
+     jamais en arrière, et ne dépasse pas ce que le serveur a déjà enregistré. Nil : pas possible.
+     */
+    func jump(to target: Double, from position: Double, now: Date = Date()) -> Date? {
+        // L'adresse donne son début à la minute près
+        let origin = (programme.start.timeIntervalSince1970 / 60).rounded(.down) * 60
+        let recorded = min(programme.stop.timeIntervalSince1970, now.timeIntervalSince1970 - 60) - origin
+        var minute = (max(0, target) / 60).rounded(.down)
+        if target > position {
+            let next = (target / 60).rounded(.up)
+            if next * 60 <= recorded { minute = next }
+            guard minute * 60 > position else { return nil }
+        }
+        guard minute * 60 < max(60, recorded) else { return nil }
+        return Date(timeIntervalSince1970: origin + minute * 60)
     }
 }
 
@@ -150,6 +176,9 @@ struct DiskCache: Sendable {
 
     func exists(_ name: String) -> Bool { FileManager.default.fileExists(atPath: file(name).path) }
 
+    /// Emplacement d'une entrée, pour un gros fichier écrit ou lu au fur et à mesure.
+    func url(_ name: String) -> URL { file(name) }
+
     /// Change la date d'une entrée (elle sera redemandée plus tôt ou plus tard).
     func touch(_ name: String, _ date: Date) {
         try? FileManager.default.setAttributes([.modificationDate: date], ofItemAtPath: file(name).path)
@@ -175,9 +204,6 @@ actor Repository {
     private let xtream: XtreamClient?
 
     static let catalogMaxAge: TimeInterval = 12 * 3600
-    static let epgMaxAge: TimeInterval = 20 * 60
-    /// Guide XMLTV : relu et retéléchargé au plus toutes les 6 h (sa fenêtre couvre les 36 h à venir).
-    static let guideMaxAge: TimeInterval = 6 * 3600
     /// Nouvel essai après une panne ou une réponse inutilisable : bientôt, mais pas à chaque affichage.
     static let retryDelay: TimeInterval = 30 * 60
 
@@ -208,17 +234,14 @@ actor Repository {
     /// Déconnexion : plus rien n'est écrit dans le cache effacé.
     private var closed = false
 
-    private var epg: [String: (until: Date, list: [Programme])] = [:]
-    private var epgInFlight: [String: Task<[Programme]?, Never>] = [:]
-    private var xmltv: [String: [Programme]]?
-    private var xmltvUntil = Date.distantPast
-    private var xmltvTask: Task<Void, Never>?
+    private let guide: GuideSource
 
     init(source: Source, http: HTTPClient = .shared, cacheBase: URL? = nil) {
         self.source = source
         self.http = http
         self.cache = DiskCache(namespace: source.cacheKey, base: cacheBase)
         xtream = source.xtream.map { XtreamClient(account: $0, http: http) }
+        guide = GuideSource(source: source, http: http, cache: cache)
     }
 
     /// Prévenu quand une mise à jour derrière l'écran a changé au moins une liste : il suffit de la redemander.
@@ -233,7 +256,9 @@ actor Repository {
         for t in updates.values { t.cancel() }
         updates = [:]
         notice = nil
-        slots = [:]; liveMemo = nil; epg = [:]; xmltv = nil
+        slots = [:]; liveMemo = nil
+        let guide = self.guide
+        Task { await guide.close() }
         if erase { cache.clear() }
     }
 
@@ -255,6 +280,7 @@ actor Repository {
         guard let xtream else { return nil }
         let info = try await xtream.authenticate()
         account = info
+        if info.clock.isKnown, let data = try? JSONEncoder().encode(info.clock), !closed { cache.write(Repository.clockName, data) }
         if !info.isActive { throw FluxError.accountInactive(status: info.status, expiry: info.expiry) }
         return info
     }
@@ -431,7 +457,7 @@ actor Repository {
                  .empty where !hadOld || key.mayBecomeEmpty:
                 cache.write(name, data)
                 keep(key, answer.value, staleAt: Date().addingTimeInterval(Repository.catalogMaxAge))
-                if key == .playlist { xmltvUntil = .distantPast }                       // chaînes ajoutées : guide relu
+                if key == .playlist { await guide.refresh() }                           // chaînes ajoutées : guide relu
                 return .new(answer.value)
             case .partial where !hadOld:
                 keep(key, answer.value, staleAt: Date().addingTimeInterval(Repository.retryDelay))
@@ -507,9 +533,8 @@ actor Repository {
         guard source != .demo else { return }
         refreshing = true
         refreshed = []
-        epg = [:]
-        xmltvUntil = .distantPast
-        cache.touch("epg.xml", Date(timeIntervalSince1970: 0))
+        cache.touch("guide.txt", Date(timeIntervalSince1970: 0))
+        await guide.refresh()
         guard source.xtream != nil else {
             if let e = try await loadPlaylist(force: true).failure { throw e }
             return
@@ -527,9 +552,10 @@ actor Repository {
     // ───────────────────────────── Playlist ─────────────────────────────
 
     private func loadPlaylist(force: Bool) async throws -> Loaded<M3UCatalog> {
-        guard case .playlist(_, let guide) = source else { return Loaded(value: Demo.catalog) }
+        guard case .playlist(_, let own) = source else { return Loaded(value: Demo.catalog) }
         var p = try await load(.playlist, force: force, Repository.playlistReader)
-        if let guide, !guide.isEmpty { p.value.epgURL = guide }
+        // Guide indiqué avec la source : il passe avant ceux de la playlist
+        if let own, !own.isEmpty { p.value.guides = M3U.guideURLs(own) }
         return p
     }
 
@@ -673,81 +699,57 @@ actor Repository {
 
     // ───────────────────────────── Guide TV ─────────────────────────────
 
-    /// Programmes d'une chaîne (en cours et à venir). Rechargés au plus toutes les 20 min.
-    func programmes(for channel: LiveChannel) async -> [Programme] {
-        if case .demo = source { return Demo.programmes(for: channel.id) }
-        if let sid = channel.streamId, let xtream {
-            if let e = epg[sid], Date() < e.until { return e.list }
-            if let running = epgInFlight[sid] { return await running.value ?? epg[sid]?.list ?? [] }
-            let task = Task<[Programme]?, Never> { try? await xtream.shortEPG(sid, limit: 10) }
-            epgInFlight[sid] = task
-            let list = await task.value
-            epgInFlight[sid] = nil
-            guard let list else {
-                // Échec : le programme connu reste, nouvel essai dans deux minutes
-                epg[sid] = (Date().addingTimeInterval(120), epg[sid]?.list ?? [])
-                return epg[sid]?.list ?? []
-            }
-            // Redemandé plus tôt si la réponse s'arrête bientôt
-            let until = min(Date().addingTimeInterval(Repository.epgMaxAge), list.last?.stop ?? .distantFuture)
-            epg[sid] = (max(until, Date().addingTimeInterval(120)), list)
-            return list
-        }
-        // Playlist : guide XMLTV
-        guard let tvg = channel.tvgId else { return [] }
-        await loadXMLTVIfNeeded()
-        return xmltv?[XMLTV.key(tvg)] ?? []
+    private var playlistOfGuide: GuideSource.Playlist { { [weak self] in
+        guard let self else { throw CancellationError() }
+        return try await self.loadPlaylist(force: false).value
+    } }
+
+    /// Programmes d'une chaîne, en cours et à venir.
+    func programmes(for channel: LiveChannel) async -> [Programme] { await guide.programmes(for: channel, playlistOfGuide) }
+
+    /// Programmes d'une chaîne sur une période, passés compris (guide, programme du jour, replay).
+    func programmes(for channel: LiveChannel, from: Date, to: Date) async -> [Programme] {
+        await guide.programmes(for: channel, from: from, to: to, playlistOfGuide)
     }
 
-    /// Programme complet (replay inclus) pour le guide.
-    func fullProgrammes(for channel: LiveChannel) async -> [Programme] {
-        if let sid = channel.streamId, let xtream {
-            return (try? await xtream.fullEPG(sid)) ?? []
-        }
-        return await programmes(for: channel)
+    /// Pourquoi la réponse qu'on vient d'avoir est vide.
+    func guideGap(for channel: LiveChannel) async -> GuideGap { await guide.gap(for: channel) }
+
+    // ───────────────────────────── Replay ─────────────────────────────
+
+    private static let clockName = "serveur.json"
+
+    /// Fuseau du serveur, d'après le compte vérifié, sinon d'après la dernière vérification (démarrage hors ligne).
+    private func serverTimeZone() async -> TimeZone {
+        if account == nil, !cache.exists(Repository.clockName) { _ = try? await checkAccount() }
+        if let clock = account?.clock, clock.isKnown { return clock.timeZone }
+        return (cache.readAny(Repository.clockName).flatMap { try? JSONDecoder().decode(ServerClock.self, from: $0) } ?? ServerClock()).timeZone
     }
 
-    private func loadXMLTVIfNeeded() async {
-        if xmltv != nil, Date() < xmltvUntil { return }
-        if let t = xmltvTask { await t.value; return }
-        let task = Task { await self.fetchXMLTV() }
-        xmltvTask = task
-        await task.value
-        xmltvTask = nil
-    }
-
-    private func fetchXMLTV() async {
-        guard let p = try? await loadPlaylist(force: false).value, let s = p.epgURL, let url = URL(string: s) else {
-            xmltv = [:]
-            xmltvUntil = Date().addingTimeInterval(Repository.retryDelay)
-            return
+    /**
+     Programme passé, ou « depuis le début » de celui en cours. `from` : minute demandée après un déplacement (les serveurs
+     envoient souvent le replay sans dire sa taille : on ne peut pas s'y déplacer, on le rouvre plus loin). Nil : impossible.
+     */
+    func replay(_ channel: LiveChannel, _ programme: Programme, from: Date? = nil, now: Date = Date()) async -> PlayItem? {
+        guard programme.stop > programme.start else { return nil }
+        let start = max(programme.start, from ?? programme.start), url: URL?
+        if case .demo = source {
+            url = Demo.mediaURL(for: channel.ref(group: nil), in: .main)
+        } else if let sid = channel.streamId, let account = source.xtream {
+            url = account.timeshiftURL(sid, start: start, minutes: Catchup.minutes(from: start, to: programme.stop), serverTimeZone: await serverTimeZone())
+        } else if let live = channel.url, let template = channel.catchup {
+            url = Catchup.url(live: live, template, start: start, stop: programme.stop, now: now).flatMap { URL(string: $0) }
+        } else {
+            url = nil
         }
-        let wanted = Set(p.live.compactMap(\.tvgId)), cache = self.cache
-        @Sendable func read(_ data: Data) async -> [String: [Programme]] {
-            await Task.detached(priority: .utility) { XMLTV.parse(data, wanted: wanted) }.value
-        }
-        if let fresh = cache.read("epg.xml", maxAge: Repository.guideMaxAge) {
-            xmltv = await read(fresh)
-            let written = cache.date("epg.xml") ?? Date()
-            xmltvUntil = max(written.addingTimeInterval(Repository.guideMaxAge), Date().addingTimeInterval(60))
-            return
-        }
-        if let downloaded = try? await http.data(url, timeout: 180) {
-            let guide = await read(downloaded)
-            // Une page d'erreur reçue à la place du guide ne remplace pas celui qui marche
-            if !guide.isEmpty || !cache.exists("epg.xml") {
-                if !closed { cache.write("epg.xml", downloaded) }
-                xmltv = guide
-                xmltvUntil = Date().addingTimeInterval(guide.isEmpty ? Repository.retryDelay : Repository.guideMaxAge)
-                return
-            }
-            // Rien d'utile dans la réponse : nouvel essai dans une demi-heure
-            cache.touch("epg.xml", Date().addingTimeInterval(-Repository.guideMaxAge + Repository.retryDelay))
-        }
-        // Téléchargement raté ou réponse inutilisable : le guide précédent, même ancien
-        // (avant, un échec laissait le guide vide alors qu'il y en avait un sur l'appareil)
-        if let old = cache.readAny("epg.xml") { xmltv = await read(old) } else if xmltv == nil { xmltv = [:] }
-        xmltvUntil = Date().addingTimeInterval(Repository.retryDelay)
+        guard let url, url.scheme != nil else { return nil }
+        let ref = ContentRef(id: Ids.replay(channel.id, start: programme.start), kind: .live, name: programme.title, image: channel.logo,
+                             group: channel.name, tvgId: channel.tvgId, num: channel.num, category: channel.categoryId,
+                             adult: channel.isAdult ? true : nil)
+        return PlayItem(ref: ref, url: url, title: programme.title,
+                        subtitle: "\(channel.name) · \(Format.hours(programme))",
+                        artwork: channel.logo, isLive: false, userAgent: channel.userAgent, startAt: nil,
+                        replay: Replay(channel: channel, programme: programme, from: start))
     }
 
     // ───────────────────────────── Outils ─────────────────────────────

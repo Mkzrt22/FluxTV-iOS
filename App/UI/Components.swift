@@ -131,12 +131,12 @@ struct ChannelRow: View {
                 }
                 if let now = nn.now {
                     HStack(spacing: Theme.s(6)) {
-                        Text(Format.hour.string(from: now.start)).font(Theme.mono(11)).foregroundStyle(Theme.textDim)
+                        Text(Format.hour(now.start)).font(Theme.mono(11)).foregroundStyle(Theme.textDim)
                         Text(now.title).font(Theme.body(12)).foregroundStyle(Theme.textDim).lineLimit(1)
                     }
                     ProgressLine(value: now.progress(), color: Theme.accent, height: 3)
                 } else if let next = nn.next {
-                    Text(T("À ", "At ") + "\(Format.hour.string(from: next.start)) · \(next.title)").font(Theme.body(12)).foregroundStyle(Theme.textFaint).lineLimit(1)
+                    Text(T("À ", "At ") + "\(Format.hour(next.start)) · \(next.title)").font(Theme.body(12)).foregroundStyle(Theme.textFaint).lineLimit(1)
                 }
             }
             Spacer(minLength: 0)

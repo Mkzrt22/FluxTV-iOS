@@ -14,8 +14,9 @@ concurrency:
 jobs:
   verification:
     name: Tests du cœur et compilation
-    runs-on: macos-latest
-    timeout-minutes: 45
+    # Mac à processeur Intel : la file d'attente des autres dépasse parfois 15 min, et GitHub abandonne
+    runs-on: macos-26-intel
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
       - name: Compilation iPhone

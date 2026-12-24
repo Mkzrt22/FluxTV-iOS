@@ -95,7 +95,7 @@ final class XtreamTests: XCTestCase {
         XCTAssertTrue(api.hasPrefix("http://srv.example:8080/player_api.php?username=kev%20in&password=p%2Bw/d&action=get_vod_streams"), api)
         XCTAssertTrue(api.hasSuffix("&category_id=20"))
         let paris = TimeZone(identifier: "Europe/Paris")
-        let ts = a.timeshiftURL("101", start: Date(timeIntervalSince1970: 1760000000), minutes: 60, serverTimeZone: paris)
+        let ts = a.timeshiftURL("101", start: Date(timeIntervalSince1970: 1760000000), minutes: 60, serverTimeZone: try XCTUnwrap(paris))
         XCTAssertEqual(ts?.absoluteString, "http://srv.example:8080/timeshift/kev%20in/p%2Bw%2Fd/60/2025-10-09:10-53/101.ts")
     }
 
@@ -103,7 +103,7 @@ final class XtreamTests: XCTestCase {
         let info = try XtreamParse.account(try fixture("account.json"))
         XCTAssertTrue(info.isActive)
         XCTAssertEqual(info.maxConnections, 1)
-        XCTAssertEqual(info.serverTimeZone, "Europe/Paris")
+        XCTAssertEqual(info.clock.timeZone.identifier, "Europe/Paris")
         XCTAssertEqual(info.liveExtension, "ts")
         XCTAssertEqual(info.daysLeft(now: Date(timeIntervalSince1970: 1893456000 - 86400 * 10)), 10)
         XCTAssertThrowsError(try XtreamParse.account(Data("[]".utf8)))
@@ -171,7 +171,7 @@ final class XtreamTests: XCTestCase {
         let list = XtreamParse.epgListings(try fixture("short_epg.json"))
         XCTAssertEqual(list.map(\.title), ["Le Journal de 20 h", "Film"])
         XCTAssertEqual(list[0].desc, "L'actualité")
-        XCTAssertTrue(list[0].hasArchive)
+        XCTAssertEqual(list[0].hasArchive, true)
         let nn = Programme.nowNext(list, at: Date(timeIntervalSince1970: 1760001000))
         XCTAssertEqual(nn.now?.title, "Le Journal de 20 h")
         XCTAssertEqual(nn.next?.title, "Film")
@@ -194,8 +194,8 @@ final class XtreamTests: XCTestCase {
 final class M3UTests: XCTestCase {
     func testParse() throws {
         let text = String(decoding: try fixture("playlist.m3u"), as: UTF8.self)
-        let (entries, epg) = M3U.parse(text)
-        XCTAssertEqual(epg, "http://epg.example/guide.xml.gz")
+        let (entries, guides) = M3U.parse(text)
+        XCTAssertEqual(guides, ["http://epg.example/guide.xml.gz", "http://other.example/e.xml"])
         XCTAssertEqual(entries.count, 8)
         XCTAssertEqual(entries[1].name, "Canal+ Sport, HD")
         XCTAssertEqual(entries[1].userAgent, "MonLecteur/1.0")
@@ -481,7 +481,7 @@ final class RobustnessTests: XCTestCase {
             "#EXTINF:-1 tvg-id=\"A\",Une\r\nhttp://cdn.example/1.m3u8|User-Agent=Kodi+Lecteur\r\n" +
             "#EXTINF:-1,Deux\n#EXTVLCOPT:http-user-agent=VLC\nhttp://cdn.example/2.m3u8|User-Agent=Autre\n"
         let parsed = M3U.parse(text)
-        XCTAssertEqual(parsed.epgURL, "http://epg.example/g.xml", "guide annoncé malgré le BOM")
+        XCTAssertEqual(parsed.guides, ["http://epg.example/g.xml"], "guide annoncé malgré le BOM")
         XCTAssertEqual(parsed.entries.map(\.url), ["http://cdn.example/1.m3u8", "http://cdn.example/2.m3u8"])
         // #EXTVLCOPT garde la priorité sur l'option collée à l'adresse
         XCTAssertEqual(parsed.entries.map(\.userAgent), ["Kodi Lecteur", "VLC"])
@@ -632,14 +632,19 @@ final class RobustnessTests: XCTestCase {
 
         // Le guide a plus de 6 h et le serveur répond n'importe quoi : celui qui marche reste
         let files = FileManager.default.enumerator(at: base, includingPropertiesForKeys: nil)?.compactMap { $0 as? URL } ?? []
-        let guideFile = try XCTUnwrap(files.first { $0.lastPathComponent == "epg.xml" })
+        let guideFile = try XCTUnwrap(files.first { $0.lastPathComponent == "guide.txt" })
         try FileManager.default.setAttributes([.modificationDate: Date().addingTimeInterval(-7 * 3600)], ofItemAtPath: guideFile.path)
         answers.guide = "<html><body>Maintenance</body></html>"
         let stale = Repository(source: source, http: http, cacheBase: base)
         let staleLive = try await stale.live()
         let kept = await stale.programmes(for: try XCTUnwrap(staleLive.channels.first))
         XCTAssertEqual(kept.map(\.title), ["En cours"])
-        let touched = try XCTUnwrap(FileManager.default.attributesOfItem(atPath: guideFile.path)[.modificationDate] as? Date)
+        // L'essai se fait derrière : sa date est notée quand il est fini
+        var touched = Date.distantPast
+        for _ in 0..<100 where Date().timeIntervalSince(touched) > 6 * 3600 {
+            try await Task.sleep(nanoseconds: 50_000_000)
+            touched = try XCTUnwrap(FileManager.default.attributesOfItem(atPath: guideFile.path)[.modificationDate] as? Date)
+        }
         XCTAssertGreaterThan(Date().timeIntervalSince(touched), 5 * 3600, "nouvel essai du guide bientôt, pas à chaque lancement")
         XCTAssertLessThan(Date().timeIntervalSince(touched), 6 * 3600)
 

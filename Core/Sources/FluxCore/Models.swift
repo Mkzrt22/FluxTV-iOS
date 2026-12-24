@@ -99,6 +99,8 @@ struct LiveChannel: Identifiable, Hashable, Sendable {
     let num: Int
     /// Jours de replay disponibles (0 = pas de replay).
     let archiveDays: Int
+    /// Playlist M3U : façon de fabriquer l'adresse d'un replay.
+    let catchup: Catchup.Template?
     /// Playlist M3U : adresse complète.
     let url: String?
     let userAgent: String?
@@ -106,7 +108,8 @@ struct LiveChannel: Identifiable, Hashable, Sendable {
     var isAdult: Bool
 
     init(id: String, streamId: String?, rawName: String, logo: String?, categoryId: String,
-         tvgId: String?, num: Int, archiveDays: Int = 0, url: String? = nil, userAgent: String? = nil, isAdult: Bool = false) {
+         tvgId: String?, num: Int, archiveDays: Int = 0, catchup: Catchup.Template? = nil, url: String? = nil, userAgent: String? = nil,
+         isAdult: Bool = false) {
         self.id = id
         self.streamId = streamId
         self.rawName = rawName
@@ -118,10 +121,14 @@ struct LiveChannel: Identifiable, Hashable, Sendable {
         self.tvgId = tvgId
         self.num = num
         self.archiveDays = archiveDays
+        self.catchup = catchup
         self.url = url
         self.userAgent = userAgent
         self.isAdult = isAdult
     }
+
+    /// Programmes passés visibles : compte Xtream, playlist qui dit comment, ou démonstration.
+    var hasReplay: Bool { archiveDays > 0 && (streamId != nil || catchup != nil || id.hasPrefix("demo:")) }
 
     func ref(group: String?) -> ContentRef {
         ContentRef(id: id, kind: .live, name: name, image: logo, group: group, url: url,
@@ -309,10 +316,33 @@ struct Programme: Hashable, Sendable {
     let stop: Date
     let title: String
     let desc: String?
-    let hasArchive: Bool
+    /// Gardé en replay par le serveur ; nil : il n'en dit rien.
+    let hasArchive: Bool?
 
-    init(start: Date, stop: Date, title: String, desc: String? = nil, hasArchive: Bool = false) {
+    init(start: Date, stop: Date, title: String, desc: String? = nil, hasArchive: Bool? = nil) {
         self.start = start; self.stop = stop; self.title = title; self.desc = desc; self.hasArchive = hasArchive
+    }
+
+    /**
+     Programmes qui chevauchent la période, triés, prêts pour une grille : un seul par heure de début, un même titre en double
+     n'en fait qu'un, et un programme qui déborde sur le suivant s'arrête à son début.
+     */
+    static func window(_ list: [Programme], from: Date, to: Date) -> [Programme] {
+        var clean: [Programme] = []
+        clean.reserveCapacity(list.count)
+        for (_, p) in list.enumerated().sorted(by: { ($0.element.start, $0.offset) < ($1.element.start, $1.offset) }) where p.stop > p.start {
+            if let last = clean.last {
+                if p.start == last.start { continue }
+                if p.start < last.stop {
+                    let same = p.title.caseInsensitiveCompare(last.title) == .orderedSame
+                    let stop = same ? max(p.stop, last.stop) : p.start
+                    clean[clean.count - 1] = Programme(start: last.start, stop: stop, title: last.title, desc: last.desc, hasArchive: last.hasArchive)
+                    if same { continue }
+                }
+            }
+            clean.append(p)
+        }
+        return clean.filter { $0.stop > from && $0.start < to }
     }
 
     func isNow(_ now: Date = Date()) -> Bool { start <= now && now < stop }
@@ -339,13 +369,14 @@ struct Programme: Hashable, Sendable {
 
 /// Contenu rangé dans une catégorie du fournisseur.
 protocol Categorized {
+    static var kind: ContentKind { get }
     var categoryId: String { get }
     var isAdult: Bool { get set }
 }
 
-extension LiveChannel: Categorized {}
-extension Movie: Categorized {}
-extension Series: Categorized {}
+extension LiveChannel: Categorized { static var kind: ContentKind { .live } }
+extension Movie: Categorized { static var kind: ContentKind { .movie } }
+extension Series: Categorized { static var kind: ContentKind { .series } }
 
 extension Array where Element: Categorized {
     /// Marque « adulte » le contenu des catégories pour adultes, que le fournisseur l'ait signalé ou non.
@@ -361,15 +392,6 @@ extension Array where Element: Categorized {
 
 extension Array where Element == Category {
     var adultIds: Set<String> { Set(filter(\.isAdult).map(\.id)) }
-}
-
-/// Ce qui ne doit apparaître nulle part (listes, recherche, favoris, reprises…) : contenus pour adultes, si demandé.
-struct ContentFilter: Equatable, Sendable {
-    var hideAdult = false
-
-    func shows(_ c: Category) -> Bool { !(hideAdult && c.isAdult) }
-    func shows(_ item: some Categorized) -> Bool { !(hideAdult && item.isAdult) }
-    func shows(_ ref: ContentRef) -> Bool { !(hideAdult && ref.adult == true) }
 }
 
 // ───────────────────────────── Identifiants ─────────────────────────────

@@ -303,14 +303,14 @@ struct PlayerView: View {
                     .font(Theme.title(19)).foregroundStyle(.white).lineLimit(1)
                 if let now = nn.now {
                     HStack(spacing: Theme.s(10)) {
-                        Text(Format.hour.string(from: now.start)).font(Theme.mono(12)).foregroundStyle(.white.opacity(0.8))
+                        Text(Format.hour(now.start)).font(Theme.mono(12)).foregroundStyle(.white.opacity(0.8))
                         ProgressLine(value: now.progress(), color: Theme.onAir, height: 3)
-                        Text(Format.hour.string(from: now.stop)).font(Theme.mono(12)).foregroundStyle(.white.opacity(0.8))
+                        Text(Format.hour(now.stop)).font(Theme.mono(12)).foregroundStyle(.white.opacity(0.8))
                     }
                     .frame(maxWidth: Theme.s(520))
                 }
                 if let next = nn.next {
-                    Text(T("Ensuite  ", "Next  ") + "\(Format.hour.string(from: next.start))  \(next.title)")
+                    Text(T("Ensuite  ", "Next  ") + "\(Format.hour(next.start))  \(next.title)")
                         .font(Theme.body(13)).foregroundStyle(.white.opacity(0.7)).lineLimit(1)
                 }
                 #if os(tvOS)
@@ -508,7 +508,7 @@ private struct VodBar: View {
 struct ClockLabel: View {
     var body: some View {
         TimelineView(.periodic(from: .now, by: 20)) { context in
-            Text(Format.hour.string(from: context.date))
+            Text(Format.hour(context.date))
                 .font(Theme.display(20))
                 .foregroundStyle(.white)
                 .monospacedDigit()

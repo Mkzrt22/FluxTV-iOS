@@ -188,8 +188,21 @@ final class LibraryStore: ObservableObject {
     /// Catégorie ajoutée aux contenus enregistrés avant la 1.3 (voir `LibraryData.complete`).
     func complete(_ find: (ContentRef) -> (category: String, adult: Bool)?) { update { $0.complete(find) } }
 
-    /// Efface tout pour la source en place.
-    func clearAll() { update { $0 = LibraryData() } }
+    /// Déplace un favori parmi ceux qui sont affichés.
+    func moveFavorite(_ id: String, by delta: Int, among shown: @escaping (ContentRef) -> Bool) {
+        update { $0.moveFavorite(id, by: delta, among: shown) }
+    }
+
+    /// Pays gardés, ordre des catégories, catégories masquées.
+    func setChoices(_ change: (inout CatalogChoices) -> Void) { update { change(&$0.choices) } }
+
+    /// Catégories du fournisseur relues : celles qui sont masquées le restent, même renumérotées.
+    func follow(_ categories: [Category], _ kind: ContentKind) {
+        if !data.choices.hidden.isEmpty { update { $0.choices.follow(categories, kind) } }
+    }
+
+    /// « Tout effacer » : ce qui était masqué le reste.
+    func clearAll() { update { $0 = $0.cleared } }
 }
 
 /// Réglages de l'utilisateur.

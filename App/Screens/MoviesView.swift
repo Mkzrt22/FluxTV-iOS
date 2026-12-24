@@ -158,12 +158,11 @@ struct CatalogView: View {
 
     /// Catégories, puis contenu de celle qui est choisie. Refait en silence quand les listes ont été mises à jour.
     private func loadCategories(force: Bool = false) async {
-        guard let repo = app.repo else { return }
         loading = true
         do {
-            let all = try await isMovies ? repo.vodCategories(force: force) : repo.seriesCategories(force: force)
+            let shown = try await app.categories(kind, force: force)
             if Task.isCancelled { return }
-            categories = all.filter(app.filter.shows)
+            categories = shown
             error = nil
         } catch {
             loading = false
@@ -183,12 +182,14 @@ struct CatalogView: View {
     private func load(force: Bool = false) async {
         guard let repo = app.repo, let cat = selection, cat != Self.favoritesId else { loading = false; return }
         loading = true
+        // La catégorie est déjà permise : reste ce qui y est pour adultes
+        let filter = app.filter.allCountries
         do {
             let list: [Poster]
             if isMovies {
-                list = try await repo.movies(category: cat, force: force).filter(app.filter.shows).map(Poster.movie)
+                list = try await repo.movies(category: cat, force: force).filter(filter.shows).map(Poster.movie)
             } else {
-                list = try await repo.series(category: cat, force: force).filter(app.filter.shows).map(Poster.series)
+                list = try await repo.series(category: cat, force: force).filter(filter.shows).map(Poster.series)
             }
             guard selection == cat, repo === app.repo else { return }
             items = list

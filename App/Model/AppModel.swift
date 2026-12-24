@@ -61,7 +61,7 @@ final class AppModel: ObservableObject {
     struct ListsKey: Hashable {
         let source: Source?
         let version: Int
-        let hideAdult: Bool
+        let filter: ContentFilter
     }
 
     @Published private(set) var phase: Phase = .launching
@@ -102,15 +102,17 @@ final class AppModel: ObservableObject {
         forwards = [
             library.objectWillChange.sink { [weak self] _ in self?.objectWillChange.send() },
             settings.objectWillChange.sink { [weak self] _ in self?.objectWillChange.send() },
-            settings.$hideAdult.dropFirst().removeDuplicates().sink { [weak self] _ in
-                Task { @MainActor [weak self] in
-                    if let self, let all = self.allLive { await self.show(all) }
-                }
-            },
+            settings.$hideAdult.dropFirst().removeDuplicates().sink { [weak self] _ in self?.filterChanged() },
+            library.$data.map(\.choices).removeDuplicates().dropFirst().sink { [weak self] _ in self?.filterChanged() },
         ]
     }
 
-    var listsKey: ListsKey { ListsKey(source: source, version: listsVersion, hideAdult: settings.hideAdult) }
+    var listsKey: ListsKey { ListsKey(source: source, version: listsVersion, filter: filter) }
+
+    /// Contenus masqués, pays gardés ou ordre des catégories changés : le direct est refait.
+    private func filterChanged() {
+        Task { if let all = allLive { await show(all) } }
+    }
 
     // ───────────────────────────── Démarrage, compte ─────────────────────────────
 
@@ -371,6 +373,7 @@ final class AppModel: ObservableObject {
     /// Montre le direct, sans ce qui est masqué (tri fait hors de l'interface : des dizaines de milliers de chaînes).
     private func show(_ all: LiveCatalog) async {
         allLive = all
+        library.follow(all.categories, .live)
         liveTurn += 1
         let turn = liveTurn, filter = self.filter
         let shown = await Task.detached(priority: .userInitiated) { all.filtered(filter) }.value
@@ -403,8 +406,27 @@ final class AppModel: ObservableObject {
         }
     }
 
-    /// Ce qui ne doit apparaître nulle part.
-    var filter: ContentFilter { ContentFilter(hideAdult: settings.hideAdult) }
+    /// Ce qui ne doit apparaître nulle part, et les pays gardés.
+    var filter: ContentFilter { ContentFilter(hideAdult: settings.hideAdult, choices: library.data.choices) }
+
+    /// Catégories de films ou de séries à montrer, dans l'ordre choisi.
+    func categories(_ kind: ContentKind, force: Bool = false) async throws -> [Category] {
+        guard let repo else { return [] }
+        let all = try await kind == .movie ? repo.vodCategories(force: force) : repo.seriesCategories(force: force)
+        guard repo === self.repo else { return [] }
+        library.follow(all, kind)
+        return filter.shown(all, kind)
+    }
+
+    /// Filtre pour les films et les séries de toutes les catégories à la fois (recherche).
+    func fullFilter() async throws -> ContentFilter {
+        guard let repo, !filter.choices.isEmpty else { return filter }
+        let movies = try await repo.vodCategories(), series = try await repo.seriesCategories()
+        guard repo === self.repo else { throw CancellationError() }
+        library.follow(movies, .movie)
+        library.follow(series, .series)
+        return filter.knowing(movies: movies, series: series)
+    }
 
     /// Chaînes affichables : toutes, ou celles d'une catégorie.
     func channels(in categoryId: String? = nil) -> [LiveChannel] {

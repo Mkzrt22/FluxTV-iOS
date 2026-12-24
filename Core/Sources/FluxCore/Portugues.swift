@@ -253,5 +253,22 @@ enum Portugues {
         "Signal de référence": "Sinal de referência",
         "Court métrage libre": "Curta-metragem livre",
         "Programme de démonstration.": "Programa de demonstração.",
+
+        // ── Guide TV, pays, langues ──
+        "Aujourd’hui": "Hoje",
+        "Demain": "Amanhã",
+        "Hier": "Ontem",
+        "Programme non communiqué": "Programação não informada",
+        "Programme indisponible pour l’instant": "Programação indisponível no momento",
+        "Pas de guide TV": "Sem guia de TV",
+        "Ton fournisseur ne donne pas de programme pour cette chaîne.": "Seu provedor não informa a programação deste canal.",
+        "Le serveur n’a pas répondu. Nouvel essai dans quelques minutes.": "O servidor não respondeu. Nova tentativa em alguns minutos.",
+        "Ta playlist n’a pas de guide TV. Pour en ajouter un\u{A0}: Réglages, «\u{A0}Changer de source\u{A0}», «\u{A0}Playlist M3U\u{A0}».":
+            "Sua playlist não tem guia de TV. Para adicionar um: Configurações, “Trocar de fonte”, “Playlist M3U”.",
+        "Sans pays précisé": "País não informado",
+        "Afrique": "África",
+        "simplifié": "simplificado",
+        "traditionnel": "tradicional",
+        "Amérique latine": "América Latina",
     ]
 }
