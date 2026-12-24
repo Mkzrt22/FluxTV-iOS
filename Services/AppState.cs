@@ -1207,12 +1207,12 @@ namespace FluxTV.Services
             if (r.Kind == ContentKind.Live)
             {
                 var ch = Channel(r.Id);
-                if (ch == null) { Toast(Tr.T("Cette chaîne n'est plus disponible", "This channel is no longer available")); return; }
+                if (ch == null) { Toast(Tr.T("Cette chaîne n’est plus disponible", "This channel is no longer available")); return; }
                 Play(ch, VisibleChannels(ch.CategoryId));
                 return;
             }
             var url = UrlOf(r);
-            if (url == null) { Toast(Tr.T("Ce contenu n'est plus disponible", "This content is no longer available")); return; }
+            if (url == null) { Toast(Tr.T("Ce contenu n’est plus disponible", "This content is no longer available")); return; }
             var request = new PlayerRequest
             {
                 Item = new PlayItem

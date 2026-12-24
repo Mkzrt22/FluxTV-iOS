@@ -1770,7 +1770,7 @@ namespace FluxTV.Views
                 {
                     userPaused = false;
                     UpdateState();
-                    ShowFlash(Tr.T("Ce flux ne peut pas être mis en pause", "This stream can't be paused"), true);
+                    ShowFlash(Tr.T("Ce flux ne peut pas être mis en pause", "This stream can’t be paused"), true);
                 }
                 return;
             }

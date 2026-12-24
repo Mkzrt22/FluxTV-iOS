@@ -317,7 +317,7 @@ namespace FluxTV.Core
                     case PhoneLinkState.Connected: return Html(200, Pages.AlreadyDone());
                     case PhoneLinkState.Connecting: return Html(200, Pages.Sent(Code));
                     // Après une erreur : le formulaire déjà rempli (sauf le mot de passe), l'erreur en haut
-                    case PhoneLinkState.Failed: return Html(200, Pages.Form(Code, string.IsNullOrEmpty(why) ? Tr.T("La connexion n'a pas marché.", "The connection didn't work.") : why, last));
+                    case PhoneLinkState.Failed: return Html(200, Pages.Form(Code, string.IsNullOrEmpty(why) ? Tr.T("La connexion n’a pas marché.", "The connection didn’t work.") : why, last));
                     default: return Html(200, Pages.Form(Code, null, null));
                 }
             }
@@ -334,7 +334,7 @@ namespace FluxTV.Core
                 var url = Field("url");
                 if (url.Length == 0)
                 {
-                    error = Tr.T("Indique l'adresse de la playlist.", "Enter the playlist URL.");
+                    error = Tr.T("Indique l’adresse de la playlist.", "Enter the playlist URL.");
                     source = null;
                 }
                 else
@@ -351,7 +351,7 @@ namespace FluxTV.Core
                 // Lien complet de playlist Xtream collé dans « Serveur » : identifiants repris du lien
                 var account = XtreamAccount.FromPlaylistUrl(Field("server")) ?? new XtreamAccount(Field("server"), Field("user"), Raw("pass"));
                 source = account.IsComplete ? Source.Xtream(account) : null;
-                if (source == null) error = Tr.T("Remplis le serveur, l'identifiant et le mot de passe.", "Fill in the server, username and password.");
+                if (source == null) error = Tr.T("Remplis le serveur, l’identifiant et le mot de passe.", "Fill in the server, username and password.");
             }
             if (error != null) return Html(200, Pages.Form(Code, error, form));
             lock (gate)
@@ -453,15 +453,15 @@ namespace FluxTV.Core
                 "@keyframes r{to{transform:rotate(360deg)}}.done{display:grid;place-items:center;width:52px;height:52px;border-radius:50%;background:var(--ok);color:#0b0a1e;font-size:28px;font-weight:800;margin:2px 0 14px}.small{font-size:13px;color:#8f89c2;margin-top:18px}";
 
             public static string Welcome() => Frame("FluxTV", "<h1>" + E(Tr.T("Scanne le QR code de ta télé", "Scan the QR code on your TV")) + "</h1><p>" +
-                E(Tr.T("Sur ta console, choisis «\u00A0Depuis mon téléphone\u00A0»\u00A0: un QR code s'affiche. Scanne-le avec l'appareil photo de ce téléphone.",
-                       "On your console, choose “From my phone”: a QR code appears. Scan it with this phone's camera.")) + "</p>");
+                E(Tr.T("Sur ta console, choisis «\u00A0Depuis mon téléphone\u00A0»\u00A0: un QR code s’affiche. Scanne-le avec l’appareil photo de ce téléphone.",
+                       "On your console, choose “From my phone”: a QR code appears. Scan it with this phone’s camera.")) + "</p>");
 
-            public static string WrongCode() => Frame("FluxTV", "<h1>" + E(Tr.T("Ce lien n'est plus valable", "This link is no longer valid")) + "</h1><p>" +
+            public static string WrongCode() => Frame("FluxTV", "<h1>" + E(Tr.T("Ce lien n’est plus valable", "This link is no longer valid")) + "</h1><p>" +
                 E(Tr.T("Scanne à nouveau le QR code affiché sur ta télé\u00A0: il change à chaque fois.",
                        "Scan the QR code shown on your TV again: it changes every time.")) + "</p>");
 
             public static string AlreadyDone() => Frame("FluxTV", "<div class=\"card\"><div class=\"done\">✓</div><h1>" +
-                E(Tr.T("C'est fait\u00A0!", "All done!")) + "</h1><p>" + E(Tr.T("Ta télé affiche tes chaînes. Tu peux fermer cette page.",
+                E(Tr.T("C’est fait\u00A0!", "All done!")) + "</h1><p>" + E(Tr.T("Ta télé affiche tes chaînes. Tu peux fermer cette page.",
                 "Your TV is showing your channels. You can close this page.")) + "</p></div>");
 
             public static string Form(string code, string error, Dictionary<string, string> values)
@@ -501,7 +501,7 @@ namespace FluxTV.Core
                   .Append(V("epg")).Append("\"></div>")
                   .Append("<button type=\"submit\">").Append(E(Tr.T("Envoyer à la télé", "Send to the TV"))).Append("</button></form>")
                   .Append("<p class=\"small\">").Append(E(Tr.T("FluxTV est un lecteur\u00A0: il ne fournit aucune chaîne. Tes identifiants restent chiffrés sur ta console.",
-                                                               "FluxTV is a player: it doesn't provide any channels. Your credentials stay encrypted on your console.")))
+                                                               "FluxTV is a player: it doesn’t provide any channels. Your credentials stay encrypted on your console.")))
                   .Append("</p>");
                 return Frame(Tr.T("FluxTV\u00A0: ajoute ta source", "FluxTV: add your source"), sb.ToString());
             }
@@ -513,9 +513,9 @@ namespace FluxTV.Core
                               E(Tr.T("Connexion à ton abonnement…", "Connecting to your subscription…")) + "</p>" +
                               "<a class=\"btn\" id=\"fix\" href=\"/" + E(code) + "\" style=\"display:none\">" + E(Tr.T("Corriger", "Fix it")) + "</a></div>" +
                               "<noscript><p>" + E(Tr.T("Regarde ta télé pour la suite.", "Check your TV for what happens next.")) + "</p></noscript>";
-                var okTitle = JsonString(Tr.T("C'est fait\u00A0!", "All done!"));
+                var okTitle = JsonString(Tr.T("C’est fait\u00A0!", "All done!"));
                 var okText = JsonString(Tr.T("Ta télé affiche maintenant tes chaînes. Tu peux fermer cette page.", "Your TV now shows your channels. You can close this page."));
-                var errTitle = JsonString(Tr.T("La connexion n'a pas marché", "The connection didn't work"));
+                var errTitle = JsonString(Tr.T("La connexion n’a pas marché", "The connection didn’t work"));
                 var lost = JsonString(Tr.T("La télé ne répond plus\u00A0: regarde-la, la connexion a peut-être réussi.", "The TV stopped answering: check it, the connection may have worked."));
                 var script =
                     "var u='/" + code + "/etat',n=0;" +

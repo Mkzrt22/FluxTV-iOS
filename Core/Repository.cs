@@ -2138,9 +2138,9 @@ namespace FluxTV.Core
                 catch (FluxException e)
                 {
                     result.Error = e.Kind == FluxError.BadAddress
-                        ? Tr.T("L’adresse du guide TV n’est pas valide (exemple : http://mon-fournisseur.com/guide.xml).",
-                               "The TV guide address isn't valid (example: http://my-provider.com/guide.xml).")
-                        : Tr.T("Le guide TV n’a pas pu être téléchargé. ", "The TV guide couldn't be downloaded. ") + FluxException.MessageOf(e);
+                        ? Tr.T("L’adresse du guide TV n’est pas valide (exemple\u00A0: http://mon-fournisseur.com/guide.xml).",
+                               "The TV guide address isn’t valid (example: http://my-provider.com/guide.xml).")
+                        : Tr.T("Le guide TV n’a pas pu être téléchargé. ", "The TV guide couldn’t be downloaded. ") + FluxException.MessageOf(e);
                     result.Failed = true;
                     result.Offline = e.Kind == FluxError.Offline || e.Kind == FluxError.Network;
                 }
@@ -2155,7 +2155,7 @@ namespace FluxTV.Core
 
         static string NoProgrammesMessage() =>
             Tr.T("Le guide TV ne contient aucun programme pour les chaînes de ta playlist (vérifie son adresse).",
-                 "The TV guide has no programmes for your playlist's channels (check its address).");
+                 "The TV guide has no programmes for your playlist’s channels (check its address).");
 
         // ───────────────────────────── Outils ─────────────────────────────
 

@@ -41,7 +41,7 @@ namespace FluxTV.Core
         {
             switch (kind)
             {
-                case FluxError.BadAddress: return Tr.T("Adresse invalide. Vérifie le serveur (exemple : http://mon-serveur.com:8080).",
+                case FluxError.BadAddress: return Tr.T("Adresse invalide. Vérifie le serveur (exemple\u00A0: http://mon-serveur.com:8080).",
                     "Invalid address. Check the server (example: http://my-server.com:8080).");
                 case FluxError.Http:
                     if (code == 401 || code == 403) return Tr.T($"Accès refusé par le serveur (code {code}). Vérifie tes identifiants.",
@@ -49,15 +49,15 @@ namespace FluxTV.Core
                         $"Acesso recusado pelo servidor (código {code}). Verifique seus dados de acesso.");
                     if (code == 404) return Tr.T("Adresse introuvable sur le serveur (code 404).", "Address not found on the server (code 404).");
                     if (code >= 500 && code <= 599) return Tr.T($"Le serveur du fournisseur ne répond pas correctement (code {code}). Réessaie plus tard.",
-                        $"The provider's server isn't responding properly (code {code}). Try again later.",
+                        $"The provider’s server isn’t responding properly (code {code}). Try again later.",
                         $"O servidor do provedor não está respondendo corretamente (código {code}). Tente de novo mais tarde.");
                     return Tr.T($"Le serveur a répondu avec le code {code}.", $"The server responded with code {code}.", $"O servidor respondeu com o código {code}.");
                 case FluxError.Offline: return Tr.T("Pas de connexion internet.", "No internet connection.");
                 case FluxError.Timeout: return Tr.T("Le serveur met trop de temps à répondre.", "The server is taking too long to respond.");
-                case FluxError.Network: return Tr.T("Connexion impossible : ", "Couldn't connect: ") + (detail ?? Tr.T("erreur réseau", "network error")) + ".";
+                case FluxError.Network: return Tr.T("Connexion impossible\u00A0: ", "Couldn’t connect: ") + (detail ?? Tr.T("erreur réseau", "network error")) + ".";
                 case FluxError.AuthRefused: return Tr.T("Identifiants refusés par le serveur.", "The server rejected the login details.");
                 case FluxError.AccountInactive: return AccountMessage(account, detail);
-                case FluxError.UnexpectedResponse: return Tr.T("Réponse inattendue du serveur. Vérifie l'adresse du serveur.", "Unexpected response from the server. Check the server address.");
+                case FluxError.UnexpectedResponse: return Tr.T("Réponse inattendue du serveur. Vérifie l’adresse du serveur.", "Unexpected response from the server. Check the server address.");
                 case FluxError.EmptyPlaylist: return Tr.T("Cette playlist ne contient aucune chaîne ni aucun film.", "This playlist contains no channels and no movies.");
                 default: return detail ?? Tr.T("Erreur", "Error");
             }
@@ -83,10 +83,10 @@ namespace FluxTV.Core
                 case "":
                 case "inactif":
                 case "inactive":
-                    return Tr.T("Ton compte n’est pas actif chez le fournisseur.", "Your account isn't active with the provider.");
+                    return Tr.T("Ton compte n’est pas actif chez le fournisseur.", "Your account isn’t active with the provider.");
                 default:
                     return Tr.T("Ton compte n’est pas actif chez le fournisseur (état : « " + raw + " »).",
-                        "Your account isn't active with the provider (status: “" + raw + "”).",
+                        "Your account isn’t active with the provider (status: “" + raw + "”).",
                         "Sua conta não está ativa no provedor (status: “" + raw + "”).");
             }
         }

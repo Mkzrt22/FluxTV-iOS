@@ -241,6 +241,77 @@ namespace FluxTV.Tests
                 throw new Exception(problems.Count + " problème(s) de traduction :\n  " + string.Join("\n  ", problems.Take(40)));
         }
 
+        /// <summary>
+        /// Typographie des textes de l'app. Français : apostrophe « ’ », espace insécable avant « : ; ! ? » et à l'intérieur des
+        /// guillemets, « … » en un seul caractère. Anglais : apostrophe « ’ », « … ». Les textes français entiers sont les clés
+        /// de <see cref="Portugues"/> (le test précédent garantit qu'elles y sont toutes) ; ceux construits avec un nom ou un
+        /// nombre, et les textes anglais, sont relus morceau par morceau.
+        /// </summary>
+        public static void TestFrenchTypography()
+        {
+            var problems = new List<string>();
+            void Check(string where, string text, bool french)
+            {
+                // Titre d'un film, écrit comme sur son affiche
+                text = text.Replace("Wing It!", "");
+                var wrong = Regex.IsMatch(text, @"\w'\w") ? "apostrophe droite"
+                    : text.Contains("...") ? "« … » en un seul caractère"
+                    : !french ? null
+                    : Regex.IsMatch(text, "«([^\u00A0\u202F]|$)|(^|[^\u00A0\u202F])»") ? "espace insécable dans les guillemets"
+                    : Regex.IsMatch(text, "[ \\w][:;!?](?!//|[\\w=/])") ? "espace insécable avant « : ; ! ? »" : null;
+                if (wrong != null) problems.Add(where + " : " + wrong + " dans « " + text + " »");
+            }
+            var whole = 0;
+            foreach (var fr in Portugues.French)
+            {
+                whole++;
+                Check("Core/Portugues.cs", fr, true);
+            }
+            var root = RepoRoot();
+            int pieces = 0, english = 0;
+            // Morceaux de texte d'un argument (« "« " + nom + " »" » : deux morceaux)
+            void CheckPieces(string where, string arg, bool french)
+            {
+                for (int i = 0; i < arg.Length; i++)
+                {
+                    if (arg[i] != '"') continue;
+                    var end = SkipString(arg, i);
+                    if (Literal(arg.Substring(i, end - i)) is string piece)
+                    {
+                        if (french) pieces++;
+                        else english++;
+                        Check(where, piece, french);
+                    }
+                    i = end - 1;
+                }
+            }
+            foreach (var file in AppFiles(root, "*.cs"))
+            {
+                var rel = Path.GetRelativePath(root, file).Replace('\\', '/');
+                if (rel == "UI/T.cs") continue; // extension XAML : aucun texte à elle
+                var src = File.ReadAllText(file);
+                foreach (Match m in Regex.Matches(src, @"\bTr\.T\("))
+                {
+                    var lineStart = src.LastIndexOf('\n', m.Index) + 1;
+                    var before = src.Substring(lineStart, m.Index - lineStart);
+                    if (before.Contains("//") && !before.Contains("\"")) continue; // commentaire
+                    var args = CallArguments(src, m.Index + m.Length);
+                    var where = rel + ":" + (src.Take(m.Index).Count(c => c == '\n') + 1);
+                    if (args.Count == 3) CheckPieces(where, args[0], true);
+                    CheckPieces(where, args[1], false);
+                }
+            }
+            foreach (var file in AppFiles(root, "*.xaml"))
+                foreach (Match m in Regex.Matches(WebUtility.HtmlDecode(File.ReadAllText(file)), @"\{ui:T\s+Fr\s*=\s*'(?:[^'\\]|\\.)*'\s*,\s*En\s*=\s*'((?:[^'\\]|\\.)*)'"))
+                {
+                    english++;
+                    Check(Path.GetFileName(file), Regex.Replace(m.Groups[1].Value, @"\\(.)", "$1"), false);
+                }
+            Assert.True(whole > 450 && pieces > 50 && english > 600, "textes relus : " + whole + " français entiers, " + pieces + " morceaux, " + english + " anglais");
+            if (problems.Count > 0)
+                throw new Exception(problems.Count + " texte(s) à corriger :\n  " + string.Join("\n  ", problems.Take(60)));
+        }
+
         // ───────────────────────────── Relevé des textes ─────────────────────────────
 
         /// <summary>Dossier racine du dépôt (celui de Package.appxmanifest), en remontant depuis les tests.</summary>

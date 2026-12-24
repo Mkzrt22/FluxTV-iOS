@@ -1737,9 +1737,9 @@ namespace FluxTV.Tests
             Assert.Equal("a b", Source.FromJson(Source.Xtream(new XtreamAccount("h", "u", "a b")).ToJson()).Account.Password, "relu tel quel");
 
             var dns = new System.Net.Http.HttpRequestException("Erreur", new Exception("Le nom du serveur n’a pas pu être résolu") { HResult = unchecked((int)0x80072EE7) });
-            Assert.Equal("Connexion impossible : serveur introuvable.", HttpLoader.Map(dns, true).Message, "nom introuvable, reconnu par son code");
+            Assert.Equal("Connexion impossible\u00A0: serveur introuvable.", HttpLoader.Map(dns, true).Message, "nom introuvable, reconnu par son code");
             var refused = new System.Net.Http.HttpRequestException("Erreur", new System.Net.Sockets.SocketException((int)System.Net.Sockets.SocketError.ConnectionRefused));
-            Assert.Equal("Connexion impossible : le serveur refuse la connexion.", HttpLoader.Map(refused, true).Message, "connexion refusée");
+            Assert.Equal("Connexion impossible\u00A0: le serveur refuse la connexion.", HttpLoader.Map(refused, true).Message, "connexion refusée");
             Assert.Equal(FluxError.Timeout, HttpLoader.Map(new Exception("x") { HResult = unchecked((int)0x80072EE2) }, true).Kind, "délai dépassé");
             Assert.True(HttpLoader.Map(new Exception("x", new System.Security.Authentication.AuthenticationException("y")), true).Message.Contains("http://"), "TLS");
             Assert.Equal(FluxError.Offline, HttpLoader.Map(dns, false).Kind, "hors ligne");

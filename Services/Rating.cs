@@ -105,17 +105,17 @@ namespace FluxTV.Services
             switch (result)
             {
                 case RateResult.Done:
-                    return Tr.T("Merci beaucoup pour ta note !", "Thanks a lot for your rating!");
+                    return Tr.T("Merci beaucoup pour ta note\u00A0!", "Thanks a lot for your rating!");
                 case RateResult.Network:
                     return fromSettings
-                        ? Tr.T("Pas de connexion au Microsoft Store. Réessaie dans un instant.", "Can't reach the Microsoft Store. Try again in a moment.")
+                        ? Tr.T("Pas de connexion au Microsoft Store. Réessaie dans un instant.", "Can’t reach the Microsoft Store. Try again in a moment.")
                         : Tr.T("Pas de connexion au Microsoft Store. Tu pourras noter FluxTV plus tard dans les réglages.",
-                            "Can't reach the Microsoft Store. You can rate FluxTV later in Settings.");
+                            "Can’t reach the Microsoft Store. You can rate FluxTV later in Settings.");
                 case RateResult.Unavailable:
                     return fromSettings
-                        ? Tr.T("Le Microsoft Store ne s'est pas ouvert. Réessaie plus tard.", "The Microsoft Store didn't open. Try again later.")
-                        : Tr.T("Le Microsoft Store ne s'est pas ouvert. Tu pourras noter FluxTV plus tard dans les réglages.",
-                            "The Microsoft Store didn't open. You can rate FluxTV later in Settings.");
+                        ? Tr.T("Le Microsoft Store ne s’est pas ouvert. Réessaie plus tard.", "The Microsoft Store didn’t open. Try again later.")
+                        : Tr.T("Le Microsoft Store ne s’est pas ouvert. Tu pourras noter FluxTV plus tard dans les réglages.",
+                            "The Microsoft Store didn’t open. You can rate FluxTV later in Settings.");
                 default:
                     return null;
             }
