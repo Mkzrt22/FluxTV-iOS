@@ -51,7 +51,7 @@ namespace FluxTV.UI
         /// <summary>Chaîne montrée (null : fermé).</summary>
         public LiveChannel Channel { get; private set; }
 
-        bool Loading => cancel != null;
+        bool Busy => cancel != null;
 
         ProgrammeItem Focused => Tv.FocusedItem(Rows) as ProgrammeItem;
 
@@ -142,7 +142,7 @@ namespace FluxTV.UI
             programmes = list;
             today = GuideDays.Day(now);
             days = GuideDays.Of(list, app.Repo?.HasReplay(Channel) == true, now);
-            if (!days.Contains(day) && !Loading) day = today;
+            if (!days.Contains(day) && !Busy) day = today;
             ShowDay();
         }
 
@@ -196,12 +196,12 @@ namespace FluxTV.UI
         void ShowState()
         {
             var empty = items.Count == 0;
-            MoreRing.IsActive = Loading && !empty;
+            MoreRing.IsActive = Busy && !empty;
             State.Visibility = empty ? Visibility.Visible : Visibility.Collapsed;
-            StateRing.IsActive = empty && Loading;
-            StateRing.Visibility = Loading ? Visibility.Visible : Visibility.Collapsed;
+            StateRing.IsActive = empty && Busy;
+            StateRing.Visibility = Busy ? Visibility.Visible : Visibility.Collapsed;
             if (!empty) return;
-            StateText.Text = Loading ? Tr.T("Chargement du programme…", "Loading schedule…")
+            StateText.Text = Busy ? Tr.T("Chargement du programme…", "Loading schedule…")
                 : programmes.Count > 0 ? Tr.T("Pas de programme ce jour-là.", "No schedule for this day.")
                 : GuideText.MissingDetail(app.Repo?.GuideGapOf(Channel) ?? GuideGap.Unavailable, app.Repo?.LastGuideError, true);
         }

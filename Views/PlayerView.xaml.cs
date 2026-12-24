@@ -681,7 +681,7 @@ namespace FluxTV.Views
             MediaPlaybackItem playback;
             try
             {
-                source = await FFmpegMediaSource.CreateFromUriAsync(url, FFmpegConfig(current.UserAgent ?? HttpLoader.UserAgent, IsChannel));
+                source = await FFmpegMediaSource.CreateFromUriAsync(url, FFmpegConfig(url, current.UserAgent ?? HttpLoader.UserAgent, IsChannel));
                 if (gen != generation || closed)
                 {
                     // Élément changé (ou lecteur fermé) pendant l'ouverture : rien ne reste ouvert
@@ -721,7 +721,7 @@ namespace FluxTV.Views
         /// mémoire. Film ou épisode : reconnexion automatique quand le serveur coupe. Chaîne ou replay
         /// (<paramref name="channel"/>) : analyse plus courte, et une coupure est reprise par le lecteur (OnFailed).
         /// </summary>
-        MediaSourceConfig FFmpegConfig(string userAgent, bool channel)
+        MediaSourceConfig FFmpegConfig(string url, string userAgent, bool channel)
         {
             var config = new MediaSourceConfig();
             var options = new PropertySet
@@ -743,6 +743,12 @@ namespace FluxTV.Views
                 options.Add("reconnect_streamed", "1");
                 options.Add("reconnect_on_network_error", "1");
                 options.Add("reconnect_delay_max", "4");
+            }
+            if (IsHls(url))
+            {
+                // Depuis sa version 8, FFmpeg refuse toute une liste HLS si un seul de ses morceaux porte un nom inhabituel
+                // (« .php », « .jpg », des sous-titres en « .mp4 »…), et la chaîne ne s'ouvrait pas : ces noms sont acceptés
+                options.Add("extension_picky", "0");
             }
             config.FFmpegOptions = options;
             config.Video.VideoDecoderMode = SystemDecoderForTest ? VideoDecoderMode.ForceSystemDecoder : VideoDecoderMode.AutomaticSystemDecoder;
@@ -1568,6 +1574,8 @@ namespace FluxTV.Views
         /// <summary>Essais automatiques : commandes, liste des chaînes ou options affichées et gardées à l'écran.</summary>
         public void ShowForTest(string what)
         {
+            // Lecture impossible : la capture montre le message, sans les commandes par-dessus (comme avec la manette)
+            if (failedShown) return;
             holdOverlay = true;
             if (what == "channels" || what == "categories")
             {
