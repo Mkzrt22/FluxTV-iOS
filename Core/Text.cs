@@ -26,6 +26,19 @@ namespace FluxTV.Core
         /// </summary>
         public static string Fold(string s) => FoldCore(s, true);
 
+        /// <summary>Mots des catégories de nouveautés en français, en anglais et en portugais (sans accents ni majuscules).</summary>
+        static readonly string[] NewReleaseWords = { "nouveau", "dernier", "recent", "new", "latest", "lancamento", "novidade", "ultimo" };
+
+        /// <summary>
+        /// Catégorie de nouveautés (« Nouveautés », « Derniers ajouts », « New releases », « Lançamentos »…) : les films et
+        /// les séries s'ouvrent sur elle, et l'accueil montre ses films.
+        /// </summary>
+        public static bool IsNewReleases(string category)
+        {
+            var f = Fold(category);
+            return NewReleaseWords.Any(w => f.Contains(w));
+        }
+
         /// <summary>Comme <see cref="Fold"/>, sans développer œ, æ, ß (clés déjà enregistrées : séries de playlist).</summary>
         internal static string FoldKeepingLigatures(string s) => FoldCore(s, false);
 

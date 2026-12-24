@@ -41,7 +41,12 @@ namespace FluxTV.Views
         string sortKey = SortKeys[0];
         int loadToken;
         bool shown;
+        /// <summary>
+        /// Focus promis aux affiches, encore en chargement, et l'élément qui l'a d'ici là : s'il l'a perdu entre-temps (on
+        /// est allé dans le menu, sur une autre catégorie), les affiches ne le prennent plus.
+        /// </summary>
         bool wantFocus;
+        object focusFrom;
         /// <summary>Dernière affiche choisie : le focus y revient en revenant sur l'onglet.</summary>
         string lastCardId;
         /// <summary>Catégorie voisine d'une catégorie masquée à l'instant : affichée et focalisée après le rechargement.</summary>
@@ -133,8 +138,24 @@ namespace FluxTV.Views
             }
             else
             {
-                wantFocus = true;
+                FocusWhenReady();
             }
+        }
+
+        /// <summary>Le focus passera aux affiches à leur arrivée, s'il n'a pas bougé d'ici là.</summary>
+        void FocusWhenReady()
+        {
+            wantFocus = true;
+            focusFrom = FocusManager.GetFocusedElement();
+        }
+
+        /// <summary>Chargement fini : true si le focus était promis (<see cref="FocusWhenReady"/>) et n'a pas bougé depuis.</summary>
+        bool TakeFocus()
+        {
+            var promised = wantFocus;
+            wantFocus = false;
+            var focused = FocusManager.GetFocusedElement();
+            return promised && (focused == null || focusFrom == null || ReferenceEquals(focused, focusFrom));
         }
 
         /// <summary>Affiche choisie en dernier si elle est encore dans la grille, sinon la première.</summary>
@@ -157,10 +178,6 @@ namespace FluxTV.Views
             if (repo == null) return;
             var key = app.Source.CacheKey;
             var reload = shownFor == key && categories.Count > 0;
-            var keepCategory = reload ? current?.Id : null;
-            var focusedCard = Tv.FocusedItem(PosterGrid) as CardItem;
-            var keepCard = focusedCard?.Id ?? lastCardId;
-            var categoryFocused = Tv.FocusedItem(Categories) is CategoryItem;
             // Catégorie masquée à l'instant (☰) : sa voisine prend sa place, à l'écran et sous le focus
             var follow = reload ? afterHideId : null;
             afterHideId = null;
@@ -182,26 +199,17 @@ namespace FluxTV.Views
                 hiddenCategories = new HashSet<string>(all.Where(c => app.Settings.HideAdult && c.IsAdult).Select(c => c.Id));
                 // Genre donné : une catégorie de séries masquée ne cache pas celle des films du même nom (playlist M3U)
                 categories = MakeCategories(app.Visible(all, Kind));
+                // Ce qui est affiché et sous le focus maintenant, pas au début d'un chargement lent
+                var keepCategory = reload ? current?.Id : null;
+                var categoryFocused = Tv.FocusedItem(Categories) is CategoryItem;
                 Categories.ItemsSource = categories;
                 shownFor = key;
                 var after = follow != null ? categories.FirstOrDefault(c => c.Id == follow) : null;
                 var start = (keepCategory != null ? categories.FirstOrDefault(c => c.Id == keepCategory) : null) ?? after ?? StartCategory();
-                if (start == null)
-                {
-                    current = null;
-                    cards = new List<CardItem>();
-                    loadedCards = cards;
-                    PosterGrid.ItemsSource = null;
-                    CountText.Text = "";
-                    ShowMessage(Tr.T("Aucun contenu", "No content"), IsSeries
-                        ? Tr.T("Ta source ne propose pas de séries.", "Your source has no series.")
-                        : Tr.T("Ta source ne propose pas de films.", "Your source has no movies."), false);
-                    return;
-                }
                 if (after != null) _ = Tv.FocusItemAsync(Categories, after);
                 else if (categoryFocused) _ = Tv.FocusItemAsync(Categories, start);
                 // Même catégorie : l'ancienne grille reste affichée jusqu'à l'arrivée de la nouvelle
-                await ShowCategoryAsync(start, keepCard, quiet: start.Id == keepCategory);
+                await ShowCategoryAsync(start, lastCardId, quiet: start.Id == keepCategory);
             }
             catch (OperationCanceledException)
             {
@@ -215,17 +223,13 @@ namespace FluxTV.Views
                 if (reload && categories.Count > 0) return;
                 ShowMessage(IsSeries ? Tr.T("Impossible de charger les séries", "Couldn’t load series") : Tr.T("Impossible de charger les films", "Couldn’t load movies"),
                     FluxException.MessageOf(e), true);
+                if (TakeFocus()) RetryButton.Focus(FocusState.Keyboard);
             }
         }
 
-        /// <summary>Catégorie « nouveautés » si le fournisseur en a une, sinon la première.</summary>
+        /// <summary>Catégorie de nouveautés si le fournisseur en a une, sinon la première (à défaut, les favoris ou « Tous les films »).</summary>
         CategoryItem StartCategory() =>
-            categories.FirstOrDefault(c =>
-            {
-                if (c.Id == FavoritesId || c.Id == AllId) return false;
-                var f = TextTools.Fold(c.Name);
-                return f.Contains("nouveau") || f.Contains("new") || f.Contains("recent") || f.Contains("dernier");
-            }) ?? categories.FirstOrDefault(c => c.Id != FavoritesId && c.Id != AllId) ?? categories.FirstOrDefault();
+            categories.FirstOrDefault(c => CanHide(c) && TextTools.IsNewReleases(c.Name)) ?? categories.FirstOrDefault(CanHide) ?? categories[0];
 
         ContentKind Kind => IsSeries ? ContentKind.Series : ContentKind.Movie;
 
@@ -245,6 +249,7 @@ namespace FluxTV.Views
         /// <summary>
         /// Affiches d'une catégorie. <paramref name="focusCardId"/> : affiche à reprendre si le focus était dans la grille ;
         /// <paramref name="quiet"/> : la grille en place reste affichée pendant le chargement (même catégorie rechargée).
+        /// Le focus ne passe aux affiches que s'il les attendait : parti ailleurs pendant un chargement lent, il y reste.
         /// </summary>
         async Task ShowCategoryAsync(CategoryItem c, string focusCardId = null, bool quiet = false)
         {
@@ -254,15 +259,26 @@ namespace FluxTV.Views
             UpdateSortButton();
             var token = ++loadToken;
             var repo = app.Repo;
-            var keepFocus = Tv.IsInside(FocusManager.GetFocusedElement() as DependencyObject, PosterGrid);
+            var keepCard = false;
             if (!quiet)
             {
+                if (Tv.IsInside(FocusManager.GetFocusedElement() as DependencyObject, PosterGrid))
+                {
+                    // Grille vidée sous le focus : la catégorie le garde pendant le chargement (il ne tombe pas dans le menu)
+                    Tv.FocusIndex(Categories, categories.IndexOf(c));
+                    FocusWhenReady();
+                    keepCard = true;
+                }
                 ShowLoading(Tr.T("Chargement…", "Loading…"));
                 PosterGrid.ItemsSource = null;
+                cards = new List<CardItem>();
+                loadedCards = cards;
             }
             try
             {
                 List<CardItem> list;
+                // « Tous les films » : la source n'en propose aucun (sinon, une liste vide veut dire que tout est masqué)
+                var none = false;
                 // Contenus pour adultes masqués aussi un par un (marqués par le fournisseur dans une catégorie ordinaire)
                 if (IsSeries)
                 {
@@ -270,7 +286,11 @@ namespace FluxTV.Views
                     if (c.Id == FavoritesId)
                         series = app.Favorites(ContentKind.Series).Select(Series.FromRef).ToList();
                     else if (c.Id == AllId)
-                        series = (await repo.AllSeriesAsync()).Where(s => !hiddenCategories.Contains(s.CategoryId) && !app.IsHidden(s)).ToList();
+                    {
+                        var all = await repo.AllSeriesAsync();
+                        none = all.Count == 0;
+                        series = all.Where(s => !hiddenCategories.Contains(s.CategoryId) && !app.IsHidden(s)).ToList();
+                    }
                     else
                         series = (await repo.SeriesAsync(c.Id)).Where(s => !app.IsHidden(s)).ToList();
                     list = series.Select(s => SeriesCard(s, c)).ToList();
@@ -281,25 +301,33 @@ namespace FluxTV.Views
                     if (c.Id == FavoritesId)
                         movies = app.Favorites(ContentKind.Movie).Select(Movie.FromRef).ToList();
                     else if (c.Id == AllId)
-                        movies = (await repo.AllMoviesAsync()).Where(m => !hiddenCategories.Contains(m.CategoryId) && !app.IsHidden(m)).ToList();
+                    {
+                        var all = await repo.AllMoviesAsync();
+                        none = all.Count == 0;
+                        movies = all.Where(m => !hiddenCategories.Contains(m.CategoryId) && !app.IsHidden(m)).ToList();
+                    }
                     else
                         movies = (await repo.MoviesAsync(c.Id)).Where(m => !app.IsHidden(m)).ToList();
                     list = movies.Select(m => MovieCard(m, c)).ToList();
                 }
                 if (token != loadToken || !ReferenceEquals(repo, app.Repo)) return;
-                // Grille rechargée sous le focus : sa place est reprise après le remplacement
-                keepFocus = keepFocus || Tv.IsInside(FocusManager.GetFocusedElement() as DependencyObject, PosterGrid);
+                // Focus promis aux affiches, dans la grille rechargée (sa place est reprise après le remplacement), ou resté sur
+                // « Réessayer » (il quitte le bouton avant qu'il disparaisse)
+                var inGrid = Tv.IsInside(FocusManager.GetFocusedElement() as DependencyObject, PosterGrid);
+                var onRetry = RetryButton.FocusState != FocusState.Unfocused;
+                var focusCards = TakeFocus() || inGrid || onRetry;
+                keepCard = keepCard || inGrid;
+                if (onRetry) Tv.FocusIndex(Categories, categories.IndexOf(c));
                 loadedCards = list;
                 cards = c.Id == FavoritesId ? list : Sorted(list);
                 PosterGrid.ItemsSource = cards;
                 if (c.Count == null) c.Count = cards.Count.ToString();
                 CountText.Text = c.Name + " · " + Count(cards.Count);
-                if (cards.Count == 0) ShowEmpty(c);
+                if (cards.Count == 0) ShowEmpty(c, none);
                 else HideState();
-                if (wantFocus || keepFocus)
+                if (focusCards)
                 {
-                    wantFocus = false;
-                    var id = keepFocus ? focusCardId : null;
+                    var id = keepCard ? focusCardId : null;
                     Tv.Later(() =>
                     {
                         if (!FocusCard(id) && cards.Count == 0 && current != null) _ = Tv.FocusItemAsync(Categories, current);
@@ -314,6 +342,7 @@ namespace FluxTV.Views
             {
                 if (token != loadToken) return;
                 ShowMessage(Tr.T("Impossible de charger cette catégorie", "Couldn’t load this category"), FluxException.MessageOf(e), true);
+                if (TakeFocus()) RetryButton.Focus(FocusState.Keyboard);
             }
         }
 
@@ -456,13 +485,19 @@ namespace FluxTV.Views
             StateRing.IsActive = true;
             StateTitle.Text = text;
             StateText.Text = "";
-            RetryButton.Visibility = Visibility.Collapsed;
+            // « Réessayer » : le bouton reste pendant le nouvel essai, et le focus avec lui (comme sur l'accueil)
+            if (RetryButton.FocusState == FocusState.Unfocused) RetryButton.Visibility = Visibility.Collapsed;
         }
 
-        void ShowEmpty(CategoryItem c)
+        /// <summary>Catégorie sans affiche ; <paramref name="none"/> : la source ne propose aucun film (ou aucune série).</summary>
+        void ShowEmpty(CategoryItem c, bool none = false)
         {
             if (c.Id == FavoritesId)
                 ShowMessage(Tr.T("Aucun favori", "No favorites"), Tr.T("Appuie sur Ⓨ sur une affiche pour l’ajouter ici.", "Press Ⓨ on a poster to add it here."), false);
+            else if (none)
+                ShowMessage(Tr.T("Aucun contenu", "No content"), IsSeries
+                    ? Tr.T("Ta source ne propose pas de séries.", "Your source has no series.")
+                    : Tr.T("Ta source ne propose pas de films.", "Your source has no movies."), false);
             else
                 ShowMessage(Tr.T("Rien ici", "Nothing here"), Tr.T("Cette catégorie est vide.", "This category is empty."), false);
         }
@@ -485,6 +520,8 @@ namespace FluxTV.Views
 
         void OnRetry(object sender, RoutedEventArgs e)
         {
+            // Nouvel essai déjà en cours (le bouton garde le focus en attendant)
+            if (StateRing.IsActive) return;
             if (current != null && categories.Count > 0) _ = ShowCategoryAsync(current);
             else _ = LoadAsync();
         }
@@ -496,7 +533,10 @@ namespace FluxTV.Views
             if (!(Tv.ItemOf(Categories, e.OriginalSource) is CategoryItem c)) return;
             pending = c;
             categoryTimer.Stop();
-            if (c != current) categoryTimer.Start();
+            if (c == current) return;
+            // Autre catégorie : les affiches attendues ne prennent plus le focus
+            wantFocus = false;
+            categoryTimer.Start();
         }
 
         /// <summary>☰ sur une catégorie du fournisseur : la masquer.</summary>
@@ -548,12 +588,18 @@ namespace FluxTV.Views
             app.Toast(Tr.T("«\u00A0" + c.Name + "\u00A0» masquée · réaffiche-la dans les réglages", "“" + c.Name + "” hidden · unhide it in Settings", "“" + c.Name + "” oculta · reexiba nas Configurações"));
         }
 
-        async void OnCategoryClick(object sender, ItemClickEventArgs e)
+        /// <summary>Ⓐ sur une catégorie : le focus passe à sa première affiche, tout de suite ou dès qu'elle arrive.</summary>
+        void OnCategoryClick(object sender, ItemClickEventArgs e)
         {
             if (!(e.ClickedItem is CategoryItem c)) return;
             categoryTimer.Stop();
-            if (c != current) await ShowCategoryAsync(c);
-            if (cards.Count > 0) Tv.FocusIndex(PosterGrid, 0);
+            if (c == current && cards.Count > 0)
+            {
+                Tv.FocusIndex(PosterGrid, 0);
+                return;
+            }
+            if (c != current || StateRing.IsActive) FocusWhenReady();
+            if (c != current) _ = ShowCategoryAsync(c);
         }
 
         void OnCardClick(object sender, ItemClickEventArgs e)

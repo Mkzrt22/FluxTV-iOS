@@ -62,6 +62,14 @@ namespace FluxTV.Views
                 };
             }
             app.SourceChanged += OnSourceChanged;
+            // Recherche faite avant l'arrivée des chaînes : elles s'y ajoutent dès qu'elles sont là
+            app.LiveChanged += () =>
+            {
+                var query = Clean(Query.Text);
+                if (app.Live == null || ReferenceEquals(channelsFor, app.Live) || query.Length < 2 || TextTools.QueryWords(query).Count == 0) return;
+                if (shown) Rerun();
+                else stale = true;
+            };
             GotFocus += OnPageFocus;
             Loaded += (s, e) =>
             {
@@ -301,41 +309,19 @@ namespace FluxTV.Views
                 if (mine != token) return;
                 SetRow(ChannelsRow, foundChannels.Items.Select(ChannelCard).ToList(), foundChannels.Total);
 
-                // Films et séries : listes complètes chargées une fois (contenus pour adultes masqués si demandé :
-                // catégorie pour adultes, ou contenu marqué comme tel par le fournisseur)
-                var hide = app.Settings.HideAdult;
-                if (movies == null)
-                {
-                    SetState(true, Tr.T("Recherche dans les films…", "Searching movies…"));
-                    var cats = await repo.VodCategoriesAsync();
-                    var hidden = HiddenIds(cats, ContentKind.Movie);
-                    var all = await repo.AllMoviesAsync();
-                    if (mine != token) return;
-                    movieGroups = GroupNames(cats);
-                    movies = await Task.Run(() => all.Where(m => !hidden.Contains(m.CategoryId) && !(hide && m.IsAdult)).Select(m => (TextTools.Fold(m.Name), m)).ToList());
-                }
-                var movieIndex = movies;
-                var foundMovies = await Task.Run(() => Rank(movieIndex, words, query));
+                // Un groupe à la fois : des films qui ne se chargent pas n'empêchent pas de trouver les séries
+                var foundMovies = await SearchInAsync(() => MovieIndexAsync(repo, mine), words, query);
                 if (mine != token) return;
                 SetRow(MoviesRow, foundMovies.Items.Select(MovieCard).ToList(), foundMovies.Total);
 
-                if (series == null)
-                {
-                    SetState(true, Tr.T("Recherche dans les séries…", "Searching series…"));
-                    var cats = await repo.SeriesCategoriesAsync();
-                    var hidden = HiddenIds(cats, ContentKind.Series);
-                    var all = await repo.AllSeriesAsync();
-                    if (mine != token) return;
-                    seriesGroups = GroupNames(cats);
-                    series = await Task.Run(() => all.Where(s => !hidden.Contains(s.CategoryId) && !(hide && s.IsAdult)).Select(s => (TextTools.Fold(s.Name), s)).ToList());
-                }
-                var seriesIndex = series;
-                var foundSeries = await Task.Run(() => Rank(seriesIndex, words, query));
+                var foundSeries = await SearchInAsync(() => SeriesIndexAsync(repo, mine), words, query);
                 if (mine != token) return;
                 SetRow(SeriesRow, foundSeries.Items.Select(SeriesCard).ToList(), foundSeries.Total);
 
                 var total = foundChannels.Items.Count + foundMovies.Items.Count + foundSeries.Items.Count;
-                SetState(false, total == 0 ? Tr.T("Aucun résultat pour « " + query + " ».", "No results for “" + query + "”.", "Nenhum resultado para “" + query + "”.") : "");
+                var missing = MissingText(app.Live == null ? app.LiveError : null, foundMovies.Error, foundSeries.Error);
+                SetState(false, missing ?? (total > 0 ? ""
+                    : Tr.T("Aucun résultat pour «\u00A0" + query + "\u00A0».", "No results for “" + query + "”.", "Nenhum resultado para “" + query + "”.")));
                 // Recherche choisie ou validée : le focus passe du champ au premier résultat (s'il n'est pas allé ailleurs)
                 if (focusResults)
                 {
@@ -351,6 +337,72 @@ namespace FluxTV.Views
             {
                 if (mine == token) SetState(false, FluxException.MessageOf(e));
             }
+        }
+
+        /// <summary>
+        /// Films à chercher : liste complète chargée une fois, sans les catégories masquées ni les contenus pour adultes si
+        /// demandé (catégorie pour adultes, ou contenu marqué comme tel par le fournisseur).
+        /// </summary>
+        async Task<List<(string Key, Movie Item)>> MovieIndexAsync(Repository repo, int mine)
+        {
+            if (movies != null) return movies;
+            SetState(true, Tr.T("Recherche dans les films…", "Searching movies…"));
+            var hide = app.Settings.HideAdult;
+            var cats = await repo.VodCategoriesAsync();
+            var hidden = HiddenIds(cats, ContentKind.Movie);
+            var all = await repo.AllMoviesAsync();
+            var made = await Task.Run(() => all.Where(m => !hidden.Contains(m.CategoryId) && !(hide && m.IsAdult)).Select(m => (TextTools.Fold(m.Name), m)).ToList());
+            // Autre recherche, ou listes remplacées entre-temps : cette liste ne sert plus
+            if (mine != token) throw new OperationCanceledException();
+            movieGroups = GroupNames(cats);
+            return movies = made;
+        }
+
+        /// <summary>Séries à chercher, comme les films.</summary>
+        async Task<List<(string Key, Series Item)>> SeriesIndexAsync(Repository repo, int mine)
+        {
+            if (series != null) return series;
+            SetState(true, Tr.T("Recherche dans les séries…", "Searching series…"));
+            var hide = app.Settings.HideAdult;
+            var cats = await repo.SeriesCategoriesAsync();
+            var hidden = HiddenIds(cats, ContentKind.Series);
+            var all = await repo.AllSeriesAsync();
+            var made = await Task.Run(() => all.Where(s => !hidden.Contains(s.CategoryId) && !(hide && s.IsAdult)).Select(s => (TextTools.Fold(s.Name), s)).ToList());
+            if (mine != token) throw new OperationCanceledException();
+            seriesGroups = GroupNames(cats);
+            return series = made;
+        }
+
+        /// <summary>Recherche dans un groupe ; s'il ne se charge pas : aucun résultat, et la cause (il sera redemandé à la recherche suivante).</summary>
+        static async Task<(List<T> Items, int Total, string Error)> SearchInAsync<T>(Func<Task<List<(string Key, T Item)>>> index, List<string> words, string query)
+        {
+            try
+            {
+                var list = await index();
+                var found = await Task.Run(() => Rank(list, words, query));
+                return (found.Items, found.Total, null);
+            }
+            catch (Exception e) when (!(e is OperationCanceledException))
+            {
+                return (new List<T>(), 0, FluxException.MessageOf(e));
+            }
+        }
+
+        /// <summary>
+        /// Groupes qui n'ont pas pu être cherchés et pourquoi (« Recherche incomplète : il manque les films et les séries. »
+        /// puis la cause) ; null si tout a été cherché. Chaque paramètre : la cause de l'échec, ou null.
+        /// </summary>
+        static string MissingText(string channels, string movies, string series)
+        {
+            var groups = new List<string>();
+            if (channels != null) groups.Add(Tr.T("les chaînes", "channels", "os canais"));
+            if (movies != null) groups.Add(Tr.T("les films", "movies", "os filmes"));
+            if (series != null) groups.Add(Tr.T("les séries", "series", "as séries"));
+            if (groups.Count == 0) return null;
+            var last = groups[groups.Count - 1];
+            var names = groups.Count == 1 ? last : string.Join(", ", groups.Take(groups.Count - 1)) + Tr.T(" et ", " and ", " e ") + last;
+            return Tr.T("Recherche incomplète\u00A0: il manque " + names + ".", "Incomplete search: " + names + " are missing.", "Busca incompleta: faltam " + names + ".")
+                + " " + (channels ?? movies ?? series);
         }
 
         /// <summary>

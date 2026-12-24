@@ -109,5 +109,18 @@ namespace FluxTV.Tests
             Assert.Equal(2.0, Minutes(new List<Programme> { P(-90, -30) }), "tous finis (horloge du serveur décalée) : pas de rafale");
             Assert.Equal(2.0, Minutes(new List<Programme> { P(-30, 90) }, true), "panne : bientôt, même avec une ancienne réponse");
         }
+
+        /// <summary>Catégories de nouveautés reconnues en français, en anglais et en portugais (accents et majuscules ignorés).</summary>
+        public static void TestNewReleases()
+        {
+            foreach (var name in new[]
+            {
+                "Nouveautés", "FR | NOUVEAUX FILMS", "Derniers ajouts", "Ajouts récents", "New Releases", "Latest Movies", "Recently added",
+                "Lançamentos", "FILMES | LANÇAMENTOS 2026", "Novidades", "Últimos adicionados",
+            })
+                Assert.True(TextTools.IsNewReleases(name), name);
+            foreach (var name in new[] { "Action", "Ação", "Comédies", "Ultimate Fighting", "Documentários", "", null })
+                Assert.False(TextTools.IsNewReleases(name), name ?? "(rien)");
+        }
     }
 }

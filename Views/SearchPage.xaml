@@ -20,11 +20,15 @@
                                HorizontalAlignment="Left" Margin="14,0,0,0" IsHitTestVisible="False" />
                 </Grid>
 
-                <StackPanel x:Name="StatePanel" Orientation="Horizontal" Margin="0,18,0,0">
+                <Grid x:Name="StatePanel" Margin="0,18,0,0">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="*" />
+                    </Grid.ColumnDefinitions>
                     <ProgressRing x:Name="StateRing" Width="20" Height="20" Foreground="{StaticResource AccentBrightBrush}" Margin="0,0,12,0" />
-                    <TextBlock x:Name="StateText" Style="{StaticResource DimText}" VerticalAlignment="Center"
+                    <TextBlock x:Name="StateText" Grid.Column="1" Style="{StaticResource DimText}" TextWrapping="Wrap" VerticalAlignment="Center"
                                Text="{ui:T Fr='Appuie sur Ⓐ pour écrire avec le clavier de la console.', En='Press Ⓐ to type with the console keyboard.'}" />
-                </StackPanel>
+                </Grid>
 
                 <!-- Champ vide : dernières recherches (la plus récente d'abord), relancées d'un appui sur Ⓐ, retirées avec ☰ -->
                 <StackPanel x:Name="RecentPanel" Visibility="Collapsed">

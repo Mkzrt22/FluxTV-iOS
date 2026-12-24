@@ -41,7 +41,9 @@ namespace FluxTV.Views
             seasonTimer.Tick += (s, e) =>
             {
                 seasonTimer.Stop();
-                if (pendingSeason != null && pendingSeason != currentSeason) ShowSeason(pendingSeason, false);
+                // Focus déjà descendu dans les épisodes : il y reste, sur un épisode de la nouvelle saison
+                if (pendingSeason != null && pendingSeason != currentSeason)
+                    ShowSeason(pendingSeason, Tv.IsInside(FocusManager.GetFocusedElement() as DependencyObject, Episodes));
             };
             Loaded += (s, e) =>
             {
@@ -161,9 +163,21 @@ namespace FluxTV.Views
             ShowSeason(seasons.FirstOrDefault(s => s.Season == startSeason) ?? seasons[0], false);
             PlayButton.IsEnabled = true;
             Refresh();
-            // Focus sur « Lecture » s'il n'était encore nulle part sur la page
-            if (FocusManager.GetFocusedElement() is DependencyObject f && !Tv.IsInside(f, this) || ReferenceEquals(FocusManager.GetFocusedElement(), FavoriteButton))
-                PlayButton.Focus(FocusState.Keyboard);
+            if (FocusWaits) PlayButton.Focus(FocusState.Keyboard);
+        }
+
+        /// <summary>
+        /// Focus resté sur l'étoile, où la page l'a mis en attendant les épisodes : il peut passer à « Lecture » (ou à
+        /// « Réessayer »). Parti ailleurs pendant un chargement lent (menu), il y reste ; pas encore arrivé sur la page, il
+        /// ira au bon endroit tout seul (<see cref="FocusDefault"/>).
+        /// </summary>
+        bool FocusWaits
+        {
+            get
+            {
+                var focused = FocusManager.GetFocusedElement();
+                return focused == null || ReferenceEquals(focused, FavoriteButton);
+            }
         }
 
         /// <summary>Fiche introuvable : le message, et « Réessayer » qui prend le focus.</summary>
@@ -173,8 +187,7 @@ namespace FluxTV.Views
             StateRing.Visibility = Visibility.Collapsed;
             StateText.Text = text;
             RetryButton.Visibility = Visibility.Visible;
-            var f = FocusManager.GetFocusedElement() as DependencyObject;
-            if (f == null || !Tv.IsInside(f, this) || ReferenceEquals(f, FavoriteButton)) RetryButton.Focus(FocusState.Keyboard);
+            if (FocusWaits) RetryButton.Focus(FocusState.Keyboard);
         }
 
         void OnRetry(object sender, RoutedEventArgs e)

@@ -730,12 +730,8 @@ namespace FluxTV.Views
             try
             {
                 var cats = app.Visible(await repo.VodCategoriesAsync(), ContentKind.Movie);
-                // Catégorie « nouveautés » si le fournisseur en a une, sinon la première
-                var pick = cats.FirstOrDefault(c =>
-                {
-                    var f = TextTools.Fold(c.Name);
-                    return f.Contains("nouveau") || f.Contains("new") || f.Contains("recent") || f.Contains("dernier");
-                }) ?? cats.FirstOrDefault();
+                // Catégorie de nouveautés si le fournisseur en a une, sinon la première
+                var pick = cats.FirstOrDefault(c => TextTools.IsNewReleases(c.Name)) ?? cats.FirstOrDefault();
                 if (pick != null)
                 {
                     var movies = await repo.MoviesAsync(pick.Id);
