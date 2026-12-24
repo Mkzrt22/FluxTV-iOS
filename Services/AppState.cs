@@ -126,6 +126,9 @@ namespace FluxTV.Services
         /// </summary>
         HashSet<Category> vodCategories, seriesCategories;
         HashSet<string> vodIds, seriesIds;
+        /// <summary>Direct montré, et ce qui l'a donné (voir <see cref="Shown"/>).</summary>
+        ShownLive shown;
+        (LiveCatalog Live, bool HideAdult, HiddenSet Hidden, CatalogChoices Choices) shownFor;
 
         static string CacheBase => ApplicationData.Current.LocalCacheFolder.Path;
 
@@ -367,7 +370,10 @@ namespace FluxTV.Services
             return Tr.T("Anciennes listes gardées\u00A0: ", "Old lists kept: ") + FluxException.MessageOf(kept);
         }
 
-        /// <summary>Réglage « contenus pour adultes » changé : les écrans refont leurs listes (rien n'est retéléchargé).</summary>
+        /// <summary>
+        /// Contenus pour adultes, « Mes pays et catégories » ou catégories masquées changés : les écrans refont leurs listes
+        /// (rien n'est retéléchargé).
+        /// </summary>
         public void NotifyFilterChanged() => SourceChanged?.Invoke();
 
         // ───────────────────────────── Mises à jour en arrière-plan, mémoire ─────────────────────────────
@@ -512,10 +518,94 @@ namespace FluxTV.Services
             LiveChanged?.Invoke();
         }
 
+        /// <summary>« Mes pays et catégories » de la source en place.</summary>
+        public CatalogChoices Choices => Library.Data.Choices;
+
         /// <summary>
-        /// Catégories visibles : sans celles pour adultes (si demandé) ni celles masquées par le contrôle parental. Leur
-        /// genre est reconnu d'après les listes déjà vues (direct, films, séries) ; des catégories de films ou de séries
-        /// inconnues perdent celles masquées dans l'un ou l'autre de ces genres.
+        /// Direct montré, commun à toutes les listes (voir <see cref="ShownLive"/>) ; refait seulement si les chaînes, un filtre
+        /// ou un choix ont changé. Null tant que les chaînes ne sont pas là.
+        /// </summary>
+        ShownLive Shown
+        {
+            get
+            {
+                var live = Live;
+                if (live == null) return shown = null;
+                var set = Hidden;
+                var now = (Live: live, Settings.HideAdult, Hidden: set, Choices);
+                if (shown == null || !ReferenceEquals(shownFor.Live, live) || shownFor.HideAdult != now.HideAdult
+                    || !ReferenceEquals(shownFor.Hidden, set) || !ReferenceEquals(shownFor.Choices, now.Choices))
+                {
+                    NoteAdult(live.Categories, ContentKind.Live);
+                    shown = new ShownLive(live, now.HideAdult, id => IsCategoryHidden(set, ContentKind.Live, id), now.Choices);
+                    shownFor = now;
+                }
+                return shown;
+            }
+        }
+
+        /// <summary>
+        /// Pays trouvés dans tout ce qui n'est pas masqué, du plus fourni au moins fourni (« Mes pays et catégories »). Une liste
+        /// qui ne se charge pas n'empêche pas de choisir parmi les autres.
+        /// </summary>
+        public async Task<List<Countries.Count>> CountriesAsync()
+        {
+            var repo = Repo;
+            if (Live == null) await LoadLiveAsync();
+            var movies = await CategoriesOrNone(() => repo.VodCategoriesAsync());
+            var series = await CategoriesOrNone(() => repo.SeriesCategoriesAsync());
+            var live = Live ?? new LiveCatalog();
+            var set = Hidden;
+            var hide = Settings.HideAdult;
+            IEnumerable<Category> NotHidden(List<Category> list, ContentKind kind) =>
+                list.Where(c => !(hide && c.IsAdult) && !IsCategoryHidden(set, kind, c.Id));
+            return await Task.Run(() => Countries.Detect(
+                new ShownLive(live, hide, id => IsCategoryHidden(set, ContentKind.Live, id), CatalogChoices.Default),
+                NotHidden(movies, ContentKind.Movie), NotHidden(series, ContentKind.Series)));
+        }
+
+        static async Task<List<Category>> CategoriesOrNone(Func<Task<List<Category>>> load)
+        {
+            try { return await load(); }
+            catch (Exception e)
+            {
+                Journal.Write("Pays : catégories non chargées, " + FluxException.MessageOf(e));
+                return new List<Category>();
+            }
+        }
+
+        /// <summary>
+        /// Catégories montrées d'un genre, dans l'ordre choisi ; celles du direct ont au moins une chaîne. Une panne remonte
+        /// (<see cref="FluxException"/>).
+        /// </summary>
+        public async Task<List<Category>> ShownCategoriesAsync(ContentKind kind)
+        {
+            var repo = Repo;
+            if (kind == ContentKind.Movie) return Visible(await repo.VodCategoriesAsync(), kind);
+            if (kind == ContentKind.Series) return Visible(await repo.SeriesCategoriesAsync(), kind);
+            if (Live == null) await LoadLiveAsync();
+            return Shown is ShownLive live ? live.Categories.Where(c => live.Of(c.Id).Count > 0).ToList() : new List<Category>();
+        }
+
+        /// <summary>Direct sans aucune chaîne à montrer : pourquoi.</summary>
+        public string NoChannelsText() =>
+            NothingForCountries() ?? Tr.T("Ta source ne propose pas de chaînes en direct, ou elles sont masquées dans les réglages.",
+                                          "Your source has no live channels, or they’re hidden in Settings.");
+
+        /// <summary>Liste vide à cause des pays gardés : ce qu'il en est, et où en changer ; null si tous les pays sont gardés.</summary>
+        public string NothingForCountries()
+        {
+            if (Choices.Countries.Count == 0) return null;
+            var kept = Countries.Summary(Choices.Countries);
+            return Tr.T("Rien pour les pays que tu as gardés\u00A0: " + kept + ". Tu peux en changer dans les réglages, «\u00A0Mes pays et catégories\u00A0».",
+                        "Nothing for the countries you kept: " + kept + ". You can change them in Settings, “My countries and categories”.",
+                        "Nada para os países que você manteve: " + kept + ". Você pode mudar isso nas Configurações, em “Meus países e categorias”.");
+        }
+
+        /// <summary>
+        /// Catégories visibles : sans celles pour adultes (si demandé) ni celles masquées par le contrôle parental, dans les pays
+        /// gardés et dans l'ordre choisi. Leur genre est reconnu d'après les listes déjà vues (direct, films, séries) ; des
+        /// catégories de films ou de séries inconnues perdent celles masquées dans l'un ou l'autre de ces genres.
         /// </summary>
         public List<Category> Visible(IEnumerable<Category> categories) => VisibleOf(categories, null);
 
@@ -524,14 +614,28 @@ namespace FluxTV.Services
 
         List<Category> VisibleOf(IEnumerable<Category> categories, ContentKind? kind)
         {
+            if (kind == ContentKind.Live && ReferenceEquals(categories, Live?.Categories)) return Shown?.Categories ?? new List<Category>();
             var list = (categories ?? Enumerable.Empty<Category>()).Where(c => c != null).ToList();
             NoteAdult(list, kind ?? KindOf(list));
             if (kind is ContentKind given) NoteKind(list, given);
             var hideAdult = Settings.HideAdult;
             var set = Hidden;
-            if (!hideAdult && set.Keys.Count == 0) return list;
+            var choices = Choices;
+            if (!hideAdult && set.Keys.Count == 0 && choices.IsEmpty) return list;
             var known = kind ?? KindOf(list);
-            return list.Where(c => !(hideAdult && c.IsAdult) && !IsCategoryHidden(set, known, c.Id)).ToList();
+            // Films et séries : le pays est celui de leur catégorie
+            list = list.Where(c => !(hideAdult && c.IsAdult) && !IsCategoryHidden(set, known, c.Id) && choices.Keeps(Countries.Of(c))).ToList();
+            return known is ContentKind of ? choices.Sorted(list, of) : list;
+        }
+
+        /// <summary>Catégorie (identifiant) montrée ou non, pour trier une liste qui les mélange : « Tous les films », recherche.</summary>
+        public Func<string, bool> ShownIn(List<Category> all, ContentKind kind)
+        {
+            var visible = new HashSet<string>(Visible(all, kind).Select(c => c.Id ?? ""), StringComparer.Ordinal);
+            var known = new HashSet<string>(all.Select(c => c.Id ?? ""), StringComparer.Ordinal);
+            // Catégorie absente de la liste : son pays n'est pas connu
+            var others = Choices.Keeps(Countries.None);
+            return id => visible.Contains(id ?? "") || (others && !known.Contains(id ?? ""));
         }
 
         void NoteAdult(IEnumerable<Category> categories, ContentKind? kind)
@@ -543,18 +647,19 @@ namespace FluxTV.Services
             }
         }
 
-        public List<LiveChannel> VisibleChannels(string categoryId = null)
+        /// <summary>Chaînes montrées, toutes ou d'une catégorie (liste partagée par les écrans : à ne pas modifier).</summary>
+        public List<LiveChannel> VisibleChannels(string categoryId = null) =>
+            !(Shown is ShownLive live) ? new List<LiveChannel>() : categoryId == null ? live.Channels : live.Of(categoryId);
+
+        /// <summary>
+        /// Chaînes entre lesquelles zapper depuis celle-ci : sa catégorie. Chaîne d'un pays qui n'est pas gardé (favori, chaîne
+        /// récente, rappel) : sa catégorie entière, sans ce qui est masqué.
+        /// </summary>
+        public List<LiveChannel> ZapList(LiveChannel ch)
         {
-            var live = Live;
-            if (live == null) return new List<LiveChannel>();
-            var hide = Settings.HideAdult;
-            var set = Hidden;
-            var hidden = new HashSet<string>(live.Categories.Where(c => (hide && c.IsAdult) || IsCategoryHidden(set, ContentKind.Live, c.Id))
-                                                            .Select(c => c.Id));
-            // « Autres » masquée : aussi les chaînes d'une catégorie inconnue, qui y sont rangées
-            var known = hidden.Contains("") ? new HashSet<string>(live.Categories.Select(c => c.Id)) : null;
-            return live.Channels.Where(c => (categoryId == null || c.CategoryId == categoryId) && !hidden.Contains(c.CategoryId)
-                                            && !(known != null && !known.Contains(c.CategoryId)) && !(hide && c.IsAdult)).ToList();
+            var list = VisibleChannels(ch.CategoryId);
+            if (Live == null || list.Any(c => c.Id == ch.Id)) return list;
+            return Live.Channels.Where(c => c.CategoryId == ch.CategoryId && !IsHidden(c)).ToList();
         }
 
         // Contenus masqués : pour adultes (réglage ; catégorie pour adultes, ou contenu marqué « adulte » par le
@@ -838,6 +943,8 @@ namespace FluxTV.Services
         /// <summary>Enregistre les catégories masquées (rien en essai automatique) ; false si le réglage a été refusé.</summary>
         bool SaveHidden(HiddenSet set)
         {
+            // Le direct montré est à refaire
+            shown = null;
             if (set.Source == null) return false;
             if (TestMode) return true;
             var names = set.Keys.Select(k => k + NameSeparator + CleanName(set.Names.TryGetValue(k, out var n) ? n : ""));
@@ -1045,6 +1152,8 @@ namespace FluxTV.Services
             adultCategoryNames.Clear();
             vodCategories = seriesCategories = null;
             vodIds = seriesIds = null;
+            shown = null;
+            shownFor = default;
         }
 
         // ───────────────────────────── Guide TV ─────────────────────────────
@@ -1208,7 +1317,7 @@ namespace FluxTV.Services
             {
                 var ch = Channel(r.Id);
                 if (ch == null) { Toast(Tr.T("Cette chaîne n’est plus disponible", "This channel is no longer available")); return; }
-                Play(ch, VisibleChannels(ch.CategoryId));
+                Play(ch, ZapList(ch));
                 return;
             }
             var url = UrlOf(r);

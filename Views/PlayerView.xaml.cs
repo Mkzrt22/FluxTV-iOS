@@ -134,6 +134,9 @@ namespace FluxTV.Views
         int upNextLeft;
         /// <summary>Lignes de la liste des chaînes du lecteur (vide quand elle est fermée).</summary>
         List<ChannelItem> panelChannels = new List<ChannelItem>();
+        /// <summary>Catégories proposées dans la liste des chaînes, chacune avec les siennes, et celle qui est affichée.</summary>
+        List<(CategoryItem Item, List<LiveChannel> Channels)> panelCategories = new List<(CategoryItem Item, List<LiveChannel> Channels)>();
+        int panelCategory;
         /// <summary>Dernière remise à jour des programmes de la liste des chaînes ouverte.</summary>
         DateTime panelRefreshedAt;
         bool holdOverlay;
@@ -1405,7 +1408,12 @@ namespace FluxTV.Views
                     Close();
                 }
             }
-            else if (SidePanel.Visibility == Visibility.Visible) ClosePanel();
+            else if (SidePanel.Visibility == Visibility.Visible)
+            {
+                // Catégories : retour à la liste des chaînes
+                if (PanelCategories.Visibility == Visibility.Visible) ShowPanelCategory(panelCategory);
+                else ClosePanel();
+            }
             // Message d'erreur compris
             else if (current != null && current.IsReplay && liveRequest != null) EndReplay();
             else if (ErrorPanel.Visibility == Visibility.Visible) Close();
@@ -1417,7 +1425,11 @@ namespace FluxTV.Views
         public void ShowForTest(string what)
         {
             holdOverlay = true;
-            if (what == "channels") OpenChannels();
+            if (what == "channels" || what == "categories")
+            {
+                OpenChannels();
+                if (what == "categories") OpenPanelCategories();
+            }
             else if (what == "options") OpenOptions();
             else ShowOverlay(Overlay.Full);
         }
@@ -2071,7 +2083,7 @@ namespace FluxTV.Views
         void UpdateChannelButtons()
         {
             var live = request?.Item != null && request.Item.IsLive;
-            ChannelsButton.Visibility = live && request.Channels.Count > 1 ? Visibility.Visible : Visibility.Collapsed;
+            ChannelsButton.Visibility = live && HasOtherChannels ? Visibility.Visible : Visibility.Collapsed;
             ErrorChannels.Visibility = ChannelsButton.Visibility;
         }
 
@@ -2085,7 +2097,7 @@ namespace FluxTV.Views
             var index = request.Channels.FindIndex(c => c.Id == ch.Id);
             if (index < 0)
             {
-                var list = app.VisibleChannels(ch.CategoryId);
+                var list = app.ZapList(ch);
                 index = list.FindIndex(c => c.Id == ch.Id);
                 if (index < 0) return;
                 request.Channels = list;
@@ -2440,35 +2452,103 @@ namespace FluxTV.Views
 
         void OnTracks(object sender, RoutedEventArgs e) => OpenOptions();
 
+        /// <summary>D'autres chaînes à proposer : dans la liste en cours, sinon dans les catégories.</summary>
+        bool HasOtherChannels => request.Channels.Count > 1 || app.VisibleChannels().Count > 1;
+
+        /// <summary>
+        /// Liste des chaînes, sur celle où ⬆⬇ zappent ; LB/RB et ☰ mènent aux autres catégories. Une chaîne choisie dans une
+        /// autre catégorie y emmène aussi le zapping.
+        /// </summary>
         void OpenChannels()
         {
-            if (request == null || !current.IsLive || request.Channels.Count < 2) return;
+            if (request == null || !current.IsLive || !HasOtherChannels) return;
             HideOverlay();
             HideError();
-            PanelTitle.Text = Tr.T("Chaînes", "Channels");
+            ListPanelCategories();
+            PanelOptions.Visibility = Visibility.Collapsed;
+            SidePanel.Visibility = Visibility.Visible;
+            ShowPanelCategory(panelCategory);
+        }
+
+        /// <summary>
+        /// Catégories du Direct (favoris, récentes, toutes, puis celles du fournisseur). La liste en cours est celle qui a les
+        /// mêmes chaînes ; si aucune ne les a (recherche, ancien ordre des favoris…), elle est proposée en premier.
+        /// </summary>
+        void ListPanelCategories()
+        {
+            panelCategories.Clear();
+            panelCategory = -1;
+            void Add(string name, List<LiveChannel> channels)
+            {
+                if (channels.Count == 0) return;
+                if (panelCategory < 0 && channels.Count == request.Channels.Count && channels.SequenceEqual(request.Channels))
+                {
+                    panelCategory = panelCategories.Count;
+                    channels = request.Channels;
+                }
+                panelCategories.Add((new CategoryItem { Name = name, Count = channels.Count.ToString() }, channels));
+            }
+            Add(Tr.T("Favoris", "Favorites"), app.FavoriteChannels);
+            Add(Tr.T("Récentes", "Recent"), app.RecentChannels);
+            Add(Tr.T("Toutes les chaînes", "All channels"), app.VisibleChannels());
+            if (app.Live != null)
+                foreach (var c in app.Visible(app.Live.Categories, ContentKind.Live)) Add(c.Name, app.VisibleChannels(c.Id));
+            if (panelCategory >= 0) return;
+            panelCategory = 0;
+            panelCategories.Insert(0, (new CategoryItem { Name = Tr.T("Liste en cours", "Current list"), Count = request.Channels.Count.ToString() }, request.Channels));
+        }
+
+        /// <summary>Chaînes d'une catégorie ; le focus va sur la chaîne en cours si elle y est, sinon sur la première.</summary>
+        void ShowPanelCategory(int index)
+        {
+            panelCategory = index;
+            var (category, channels) = panelCategories[index];
+            foreach (var c in panelCategories) c.Item.IsCurrent = ReferenceEquals(c.Item, category);
+            PanelTitle.Text = category.Name;
+            var several = panelCategories.Count > 1 ? Visibility.Visible : Visibility.Collapsed;
+            PanelPagesHint.Visibility = PanelCategoriesHint.Visibility = several;
             PanelAcceptHint.Text = Tr.T("Regarder", "Watch");
             PanelFavoriteHint.Visibility = Visibility.Visible;
-            var numberWidth = ChannelItem.NumberWidthOf(request.Channels);
-            panelChannels = request.Channels.Select(ch =>
+            // Pas la place pour les quatre aides
+            PanelBackHint.Visibility = panelCategories.Count > 1 ? Visibility.Collapsed : Visibility.Visible;
+            var numberWidth = ChannelItem.NumberWidthOf(channels);
+            // Programmes : posés sur chaque ligne à son affichage (OnPanelChannelRealized)
+            panelChannels = channels.Select(ch => new ChannelItem(ch)
             {
-                var c = new ChannelItem(ch)
-                {
-                    NumberWidth = numberWidth,
-                    IsFavorite = app.Library.IsFavorite(ch.Id),
-                    IsPlaying = IsCurrentChannel(ch),
-                };
-                ApplyProgramme(c);
-                return c;
+                NumberWidth = numberWidth,
+                IsFavorite = app.Library.IsFavorite(ch.Id),
+                IsPlaying = IsCurrentChannel(ch),
             }).ToList();
             panelRefreshedAt = DateTime.UtcNow;
             PanelChannels.ItemsSource = panelChannels;
             PanelChannels.Visibility = Visibility.Visible;
-            PanelOptions.Visibility = Visibility.Collapsed;
-            SidePanel.Visibility = Visibility.Visible;
-            var target = request.ChannelIndex >= 0 && request.ChannelIndex < panelChannels.Count
+            var target = ReferenceEquals(channels, request.Channels) && request.ChannelIndex >= 0 && request.ChannelIndex < panelChannels.Count
                 ? panelChannels[request.ChannelIndex]
                 : panelChannels.FirstOrDefault(c => c.IsPlaying) ?? panelChannels.FirstOrDefault();
             _ = Tv.FocusItemAsync(PanelChannels, target);
+            // Une fois le focus parti d'elle
+            PanelCategories.Visibility = Visibility.Collapsed;
+            PanelCategories.ItemsSource = null;
+        }
+
+        /// <summary>☰ dans la liste des chaînes : toutes les catégories, celle affichée sous le focus.</summary>
+        void OpenPanelCategories()
+        {
+            if (panelCategories.Count < 2) return;
+            PanelTitle.Text = Tr.T("Catégories", "Categories");
+            PanelPagesHint.Visibility = PanelCategoriesHint.Visibility = PanelFavoriteHint.Visibility = Visibility.Collapsed;
+            PanelAcceptHint.Text = Tr.T("Choisir", "Select");
+            PanelBackHint.Visibility = Visibility.Visible;
+            PanelCategories.ItemsSource = panelCategories.Select(c => c.Item).ToList();
+            PanelCategories.Visibility = Visibility.Visible;
+            _ = Tv.FocusItemAsync(PanelCategories, panelCategories[panelCategory].Item);
+            PanelChannels.Visibility = Visibility.Collapsed;
+        }
+
+        void OnPanelCategory(object sender, ItemClickEventArgs e)
+        {
+            var index = panelCategories.FindIndex(c => ReferenceEquals(c.Item, e.ClickedItem));
+            if (index >= 0) ShowPanelCategory(index);
         }
 
         /// <summary>Chaîne en cours de lecture (signalée dans la liste des chaînes, distincte du focus).</summary>
@@ -2505,14 +2585,22 @@ namespace FluxTV.Views
         void OnPanelChannel(object sender, ItemClickEventArgs e)
         {
             if (!(e.ClickedItem is ChannelItem c)) return;
-            var index = request.Channels.IndexOf(c.Channel);
+            var list = panelCategories[panelCategory].Channels;
+            var index = list.IndexOf(c.Channel);
             ClosePanel();
+            // Autre catégorie : ⬆⬇ y zappent désormais, même si la chaîne en cours a été choisie
+            if (index >= 0 && !ReferenceEquals(list, request.Channels))
+            {
+                request.Channels = list;
+                request.ChannelIndex = c.IsPlaying ? index : -1;
+                UpdateChannelButtons();
+            }
             // La chaîne en cours (signalée dans la liste) n'est pas relancée, sauf pour un nouvel essai après une erreur
             if (index >= 0 && index != request.ChannelIndex && !c.IsPlaying) ZapTo(index, true);
             else if (failedShown) Start(current);
         }
 
-        /// <summary>Ⓨ (ou ☰) sur une ligne de la liste des chaînes : favori ajouté ou retiré, comme dans le Direct.</summary>
+        /// <summary>Ⓨ sur une ligne de la liste des chaînes : favori ajouté ou retiré, comme dans le Direct.</summary>
         void TogglePanelFavorite(ChannelItem c)
         {
             var ch = c.Channel;
@@ -2527,7 +2615,8 @@ namespace FluxTV.Views
             HideOverlay();
             PanelTitle.Text = Tr.T("Options de lecture", "Playback options");
             PanelAcceptHint.Text = Tr.T("Choisir", "Select");
-            PanelFavoriteHint.Visibility = Visibility.Collapsed;
+            PanelFavoriteHint.Visibility = PanelPagesHint.Visibility = PanelCategoriesHint.Visibility = Visibility.Collapsed;
+            PanelBackHint.Visibility = Visibility.Visible;
             // Pistes inhabituelles d'un fichier : le panneau s'ouvre quand même (liste de secours), l'erreur va au journal
             AudioList.ItemsSource = SafeOptions("son", AudioOptions, Tr.T("Piste par défaut", "Default track"), -1);
             SubtitleList.ItemsSource = SafeOptions("sous-titres", SubtitleOptions, Tr.T("Désactivés", "Off"), -1);
@@ -2546,6 +2635,9 @@ namespace FluxTV.Views
             SidePanel.Visibility = Visibility.Collapsed;
             PanelChannels.ItemsSource = null;
             panelChannels = new List<ChannelItem>();
+            PanelCategories.Visibility = Visibility.Collapsed;
+            PanelCategories.ItemsSource = null;
+            panelCategories.Clear();
             if (failedShown)
             {
                 // Le message d'erreur, masqué par le panneau (« Autre chaîne »), revient avec le focus sur Réessayer
@@ -3029,12 +3121,30 @@ namespace FluxTV.Views
             if (k == Windows.System.VirtualKey.GamepadB || k == Windows.System.VirtualKey.Escape) return false;
             if (SidePanel.Visibility == Visibility.Visible)
             {
-                // Liste des chaînes : Ⓨ (ou ☰) met la chaîne choisie en favori ou l'en retire, comme dans le Direct
-                if (PanelChannels.Visibility == Visibility.Visible && (Keys.IsFavorite(k) || Keys.IsMenu(k))
-                    && Tv.FocusedItem(PanelChannels) is ChannelItem row)
+                // Touche maintenue : une seule action, pas une rafale
+                if (PanelChannels.Visibility == Visibility.Visible)
                 {
-                    // Touche maintenue : une seule action, pas une rafale
-                    if (!repeat) TogglePanelFavorite(row);
+                    // Ⓨ : la chaîne choisie en favori, ou retirée, comme dans le Direct
+                    if (Keys.IsFavorite(k) && Tv.FocusedItem(PanelChannels) is ChannelItem row)
+                    {
+                        if (!repeat) TogglePanelFavorite(row);
+                        return true;
+                    }
+                    if (Keys.IsMenu(k))
+                    {
+                        if (!repeat) OpenPanelCategories();
+                        return true;
+                    }
+                    if (Keys.IsPreviousPage(k) || Keys.IsNextPage(k))
+                    {
+                        var next = panelCategory + (Keys.IsNextPage(k) ? 1 : -1);
+                        if (!repeat && next >= 0 && next < panelCategories.Count) ShowPanelCategory(next);
+                        return true;
+                    }
+                }
+                else if (PanelCategories.Visibility == Visibility.Visible && Keys.IsMenu(k))
+                {
+                    if (!repeat) ShowPanelCategory(panelCategory);
                     return true;
                 }
                 return false;
@@ -3178,6 +3288,11 @@ namespace FluxTV.Views
                     if (PanelChannels.Visibility == Visibility.Visible && panelChannels.Count > 0)
                     {
                         _ = Tv.FocusItemAsync(PanelChannels, panelChannels.FirstOrDefault(c => c.IsPlaying) ?? panelChannels[0]);
+                        return;
+                    }
+                    if (PanelCategories.Visibility == Visibility.Visible && panelCategory < panelCategories.Count)
+                    {
+                        _ = Tv.FocusItemAsync(PanelCategories, panelCategories[panelCategory].Item);
                         return;
                     }
                     if (PanelOptions.Visibility == Visibility.Visible && AudioList.ItemsSource is List<OptionItem> audio && audio.Count > 0)

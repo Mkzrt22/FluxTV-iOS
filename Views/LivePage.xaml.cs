@@ -332,6 +332,15 @@ namespace FluxTV.Views
             Channels.ItemsSource = channels;
             CountText.Text = c.Name + " · " + Format.Count(channels.Count, "chaîne", "chaînes", "channel", "channels", "canal", "canais");
             var target = focusChannelId != null && channelById.TryGetValue(focusChannelId, out var f) ? f : channels.FirstOrDefault();
+            // « Toutes les chaînes » vide (pays gardés, tout masqué, source sans direct) : dit pourquoi
+            StatePanel.Visibility = channels.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+            if (channels.Count == 0)
+            {
+                StateRing.IsActive = false;
+                StateRing.Visibility = StateActions.Visibility = Visibility.Collapsed;
+                StateTitle.Text = Tr.T("Aucune chaîne à afficher", "No channels to show");
+                StateText.Text = app.NoChannelsText();
+            }
             ShowDetails(target);
             if (target != null) Channels.ScrollIntoView(target);
         }

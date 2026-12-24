@@ -57,6 +57,8 @@ namespace FluxTV.Core
         /// </summary>
         public Dictionary<string, ContentRef> UpNext = new Dictionary<string, ContentRef>(StringComparer.Ordinal);
         public string LastLiveId;
+        /// <summary>« Mes pays et catégories » : ce que montrent les listes de cette source, et dans quel ordre.</summary>
+        public CatalogChoices Choices = CatalogChoices.Default;
 
         /// <summary>
         /// Source à qui sont ces données (<see cref="Source.Fingerprint"/>) ; null : enregistrées avant la 1.6.1, pas encore
@@ -219,7 +221,7 @@ namespace FluxTV.Core
         }
 
         bool IsEmpty => Favorites.Count == 0 && History.Count == 0 && Positions.Count == 0 && Watched.Count == 0 && UpNext.Count == 0 && LastLiveId == null
-                        && Reminders.Count == 0;
+                        && Reminders.Count == 0 && Choices.IsEmpty;
 
         /// <summary>Sort les données en place dans une autre bibliothèque ; celle-ci est vide ensuite.</summary>
         LibraryData Detach()
@@ -227,7 +229,7 @@ namespace FluxTV.Core
             var d = new LibraryData
             {
                 Favorites = Favorites, History = History, Positions = Positions, Watched = Watched, UpNext = UpNext, LastLiveId = LastLiveId,
-                Reminders = Reminders, AdultMarked = AdultMarked,
+                Reminders = Reminders, Choices = Choices, AdultMarked = AdultMarked,
             };
             var empty = new LibraryData();
             Favorites = empty.Favorites;
@@ -236,6 +238,7 @@ namespace FluxTV.Core
             Watched = empty.Watched;
             UpNext = empty.UpNext;
             Reminders = empty.Reminders;
+            Choices = empty.Choices;
             LastLiveId = null;
             AdultMarked = true;
             return d;
@@ -261,6 +264,7 @@ namespace FluxTV.Core
                 if (!UpNext.ContainsKey(kv.Key)) UpNext[kv.Key] = kv.Value;
             LastLiveId = LastLiveId ?? more.LastLiveId;
             foreach (var r in more.Reminders) AddReminder(r, DateTimeOffset.UtcNow);
+            Choices = Choices.MergedWith(more.Choices);
             AdultMarked &= more.AdultMarked;
         }
 
@@ -597,6 +601,7 @@ namespace FluxTV.Core
             sb.Append("\"watched\":[").Append(string.Join(",", Watched.Select(Json.Quote))).Append("],");
             sb.Append("\"upNext\":[").Append(string.Join(",", UpNext.Values.Select(RefJson))).Append("],");
             sb.Append("\"lastLiveId\":").Append(Json.Quote(LastLiveId));
+            if (!Choices.IsEmpty) sb.Append(",\"choices\":").Append(Choices.ToJson());
             if (Reminders.Count > 0) sb.Append(",\"reminders\":[").Append(string.Join(",", Reminders.Select(r => r.ToJson(RefJson)))).Append(']');
         }
 
@@ -643,6 +648,7 @@ namespace FluxTV.Core
                 if (r?.SeriesId != null && r.Kind == ContentKind.Episode) lib.UpNext[r.SeriesId] = r;
             lib.LastLiveId = o.Str("lastLiveId");
             lib.Reminders = (o.Arr("reminders") ?? new List<object>()).OfType<Dictionary<string, object>>().Select(r => Reminder.From(r, RefFrom)).Where(r => r != null).ToList();
+            lib.Choices = CatalogChoices.From(o.Obj("choices"));
             lib.MigrateUrlIds();
             return lib;
         }

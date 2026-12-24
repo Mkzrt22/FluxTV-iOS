@@ -359,6 +359,14 @@ namespace FluxTV.Services
             Commit(true);
         }
 
+        /// <summary>« Mes pays et catégories » (silencieux : les listes sont refaites en quittant l'écran, voir <see cref="AppState.NotifyFilterChanged"/>).</summary>
+        public void SetChoices(CatalogChoices choices)
+        {
+            if (ReferenceEquals(Data.Choices, choices)) return;
+            Data.Choices = choices;
+            Commit(false);
+        }
+
         /// <summary>Rappel d'un programme (silencieux : seul le guide les montre) ; faux : voir <see cref="LibraryData.AddReminder"/>.</summary>
         public bool AddReminder(Reminder r)
         {

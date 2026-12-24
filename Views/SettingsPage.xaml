@@ -112,6 +112,22 @@
                 </StackPanel>
             </Border>
 
+            <!-- Mes pays et catégories : ce que montrent les listes de cette source, et dans quel ordre -->
+            <TextBlock x:Name="ChoicesTitle" Text="{ui:T Fr='MES PAYS ET CATÉGORIES', En='MY COUNTRIES AND CATEGORIES'}" Style="{StaticResource EyebrowText}" Margin="0,24,0,0" />
+            <Border x:Name="ChoicesCard" Style="{StaticResource Card}">
+                <StackPanel>
+                    <TextBlock x:Name="ChoicesSummary" Style="{StaticResource SettingTitle}" />
+                    <TextBlock Style="{StaticResource SettingText}"
+                               Text="{ui:T Fr='Garde les pays qui t’intéressent et range tes catégories&#160;: listes, guide et zapping suivent.', En='Keep the countries you care about and arrange your categories: lists, guide and channel surfing follow.'}" />
+                    <Button Style="{StaticResource ChipButton}" Margin="0,12,0,0" Click="OnChoices">
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock Text="&#xE8CB;" Style="{StaticResource IconText}" FontSize="13" Foreground="{StaticResource AccentBrightBrush}" />
+                            <TextBlock Text="{ui:T Fr='Choisir', En='Select'}" Margin="8,0,0,0" VerticalAlignment="Center" />
+                        </StackPanel>
+                    </Button>
+                </StackPanel>
+            </Border>
+
             <!-- Langue : titre dans les trois langues, pour s'y retrouver même dans une autre -->
             <TextBlock Text="LANGUE · LANGUAGE · IDIOMA" Style="{StaticResource EyebrowText}" Margin="0,24,0,0" />
             <Border Style="{StaticResource Card}">

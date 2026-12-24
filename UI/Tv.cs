@@ -116,11 +116,14 @@ namespace FluxTV.UI
             return list.ContainerFromIndex(index) is Control c && c.Focus(FocusState.Keyboard);
         }
 
+        /// <summary>Élément à l'écran : dans la page, ou dans un panneau ouvert par-dessus (<see cref="Overlay"/>, hors de la page).</summary>
         public static bool IsInTree(DependencyObject e)
         {
-            var root = Window.Current?.Content;
-            for (var p = e; p != null; p = VisualTreeHelper.GetParent(p))
-                if (ReferenceEquals(p, root)) return true;
+            var window = Window.Current;
+            if (window?.Content == null) return false;
+            if (IsInside(e, window.Content)) return true;
+            foreach (var popup in VisualTreeHelper.GetOpenPopups(window))
+                if (popup.Child != null && IsInside(e, popup.Child)) return true;
             return false;
         }
 

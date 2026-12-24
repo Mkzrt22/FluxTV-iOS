@@ -340,8 +340,8 @@ namespace FluxTV.Views
         }
 
         /// <summary>
-        /// Films à chercher : liste complète chargée une fois, sans les catégories masquées ni les contenus pour adultes si
-        /// demandé (catégorie pour adultes, ou contenu marqué comme tel par le fournisseur).
+        /// Films à chercher : liste complète chargée une fois, dans les pays gardés, sans les catégories masquées ni les contenus
+        /// pour adultes si demandé (catégorie pour adultes, ou contenu marqué comme tel par le fournisseur).
         /// </summary>
         async Task<List<(string Key, Movie Item)>> MovieIndexAsync(Repository repo, int mine)
         {
@@ -349,9 +349,9 @@ namespace FluxTV.Views
             SetState(true, Tr.T("Recherche dans les films…", "Searching movies…"));
             var hide = app.Settings.HideAdult;
             var cats = await repo.VodCategoriesAsync();
-            var hidden = HiddenIds(cats, ContentKind.Movie);
+            var shownCategory = app.ShownIn(cats, ContentKind.Movie);
             var all = await repo.AllMoviesAsync();
-            var made = await Task.Run(() => all.Where(m => !hidden.Contains(m.CategoryId) && !(hide && m.IsAdult)).Select(m => (TextTools.Fold(m.Name), m)).ToList());
+            var made = await Task.Run(() => all.Where(m => shownCategory(m.CategoryId) && !(hide && m.IsAdult)).Select(m => (TextTools.Fold(m.Name), m)).ToList());
             // Autre recherche, ou listes remplacées entre-temps : cette liste ne sert plus
             if (mine != token) throw new OperationCanceledException();
             movieGroups = GroupNames(cats);
@@ -365,9 +365,9 @@ namespace FluxTV.Views
             SetState(true, Tr.T("Recherche dans les séries…", "Searching series…"));
             var hide = app.Settings.HideAdult;
             var cats = await repo.SeriesCategoriesAsync();
-            var hidden = HiddenIds(cats, ContentKind.Series);
+            var shownCategory = app.ShownIn(cats, ContentKind.Series);
             var all = await repo.AllSeriesAsync();
-            var made = await Task.Run(() => all.Where(s => !hidden.Contains(s.CategoryId) && !(hide && s.IsAdult)).Select(s => (TextTools.Fold(s.Name), s)).ToList());
+            var made = await Task.Run(() => all.Where(s => shownCategory(s.CategoryId) && !(hide && s.IsAdult)).Select(s => (TextTools.Fold(s.Name), s)).ToList());
             if (mine != token) throw new OperationCanceledException();
             seriesGroups = GroupNames(cats);
             return series = made;
@@ -433,13 +433,6 @@ namespace FluxTV.Views
             {
                 if (i < 0 || !Tv.FocusIndex(row.ListView, i)) Query.Focus(FocusState.Keyboard);
             });
-        }
-
-        /// <summary>Catégories masquées (contrôle parental ; pour adultes, si demandé).</summary>
-        HashSet<string> HiddenIds(List<Category> cats, ContentKind kind)
-        {
-            var visible = new HashSet<string>(app.Visible(cats, kind).Select(c => c.Id));
-            return new HashSet<string>(cats.Where(c => !visible.Contains(c.Id)).Select(c => c.Id));
         }
 
         static Dictionary<string, string> GroupNames(List<Category> cats)

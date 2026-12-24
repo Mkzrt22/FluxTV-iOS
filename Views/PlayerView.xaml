@@ -234,7 +234,22 @@
                     <RowDefinition Height="*" />
                     <RowDefinition Height="Auto" />
                 </Grid.RowDefinitions>
-                <TextBlock x:Name="PanelTitle" Style="{StaticResource TitleText}" FontSize="20" Margin="12,0,0,10" />
+                <!-- Liste des chaînes : nom de la catégorie, et LB/RB pour passer à la voisine -->
+                <Grid Margin="12,0,0,10">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <TextBlock x:Name="PanelTitle" Style="{StaticResource TitleText}" FontSize="20" />
+                    <StackPanel x:Name="PanelPagesHint" Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center" Margin="12,0,0,0"
+                                Visibility="Collapsed" IsHitTestVisible="False">
+                        <ui:Hint Key="LB" />
+                        <ui:Hint Key="RB" />
+                    </StackPanel>
+                </Grid>
+                <ListView x:Name="PanelCategories" Grid.Row="1" Style="{StaticResource ColumnListStyle}"
+                          ItemContainerStyle="{StaticResource RowItemStyle}" ItemTemplate="{StaticResource CategoryTemplate}"
+                          ItemClick="OnPanelCategory" Padding="4,2,4,2" ui:TvScroll.Margins="0,60,0,60" Visibility="Collapsed" />
                 <ListView x:Name="PanelChannels" Grid.Row="1" Style="{StaticResource ColumnListStyle}"
                           ItemContainerStyle="{StaticResource RowItemStyle}" ItemTemplate="{StaticResource ChannelRowTemplate}"
                           ItemClick="OnPanelChannel" ContainerContentChanging="OnPanelChannelRealized"
@@ -260,12 +275,13 @@
                                   ScrollViewer.VerticalScrollMode="Disabled" />
                     </StackPanel>
                 </ScrollViewer>
-                <!-- Aides en bas à gauche, comme sur les autres écrans. Chaînes : « Ⓐ Regarder · Ⓨ Favori · Ⓑ Fermer »
-                     (comme le Direct) ; options : « Ⓐ Choisir · Ⓑ Fermer » (textes posés à l'ouverture du panneau) -->
+                <!-- Aides en bas à gauche, comme sur les autres écrans. Chaînes : « Ⓐ Regarder · Ⓨ Favori · ☰ Catégories » ;
+                     catégories et options : « Ⓐ Choisir · Ⓑ Fermer » (textes posés à l'ouverture du panneau) -->
                 <StackPanel Grid.Row="2" Orientation="Horizontal" Margin="12,12,0,0">
                     <ui:Hint x:Name="PanelAcceptHint" Key="A" Text="{ui:T Fr='Choisir', En='Select'}" />
                     <ui:Hint x:Name="PanelFavoriteHint" Key="Y" Text="{ui:T Fr='Favori', En='Favorite'}" Visibility="Collapsed" />
-                    <ui:Hint Key="B" Text="{ui:T Fr='Fermer', En='Close'}" />
+                    <ui:Hint x:Name="PanelCategoriesHint" Key="Menu" Text="{ui:T Fr='Catégories', En='Categories'}" Visibility="Collapsed" />
+                    <ui:Hint x:Name="PanelBackHint" Key="B" Text="{ui:T Fr='Fermer', En='Close'}" />
                 </StackPanel>
             </Grid>
         </Grid>

@@ -198,6 +198,7 @@ namespace FluxTV.Core
             ["Mise en veille désactivée"] = "Timer para desligar desativado",
             ["Arrêt du lecteur à "] = "O player desliga às ",
             ["Arrêt du lecteur dans 1 min"] = "O player desliga em 1 min",
+            ["Liste en cours"] = "Lista atual",
             // ── Views/SearchPage.xaml ──
             ["Rechercher"] = "Buscar",
             ["Chaîne, film, série…"] = "Canal, filme, série…",
@@ -282,6 +283,7 @@ namespace FluxTV.Core
             ["Polices Sora et Manrope\u00A0: SIL Open Font License 1.1. Animation de lancement dessinée avec Win2D\u00A0(licence\u00A0MIT)."] = "Fontes Sora e Manrope: SIL Open Font License 1.1. Animação de abertura feita com Win2D\u00A0(licença\u00A0MIT).",
             ["Films et épisodes lus avec FFmpeg (ffmpeg.org, licence LGPL\u00A02.1 ou ultérieure, en bibliothèques séparées) et FFmpegInteropX (licence Apache\u00A02.0), avec zlib, bzip2, liblzma, libxml2, libiconv, dav1d et OpenSSL sous leurs licences."] = "Filmes e episódios reproduzidos com FFmpeg (ffmpeg.org, licença LGPL\u00A02.1 ou posterior, em bibliotecas separadas) e FFmpegInteropX (licença Apache\u00A02.0), com zlib, bzip2, liblzma, libxml2, libiconv, dav1d e OpenSSL sob suas próprias licenças.",
             ["SOURCE"] = "FONTE",
+            ["MES PAYS ET CATÉGORIES"] = "MEUS PAÍSES E CATEGORIAS",
             // ── Views/SettingsPage.xaml.cs ──
             ["FluxTV Player pour Xbox · version "] = "FluxTV Player para Xbox · versão ",
             ["FluxTV Player · version "] = "FluxTV Player · versão ",
@@ -356,6 +358,7 @@ namespace FluxTV.Core
             ["Ton compte est utilisé"] = "Agora o app está usando sua conta",
             ["Pour supprimer la source."] = "Para remover a fonte.",
             ["Guide TV\u00A0: aucun. Ajoute son adresse avec «\u00A0Changer de source\u00A0»."] = "Guia de TV: nenhum. Adicione o endereço dele em “Trocar de fonte”.",
+            [" · catégories dans ton ordre"] = " · categorias na sua ordem",
             // ── Views/SetupPage.xaml ──
             ["Bienvenue sur FluxTV\u00A0Player"] = "Boas-vindas ao FluxTV\u00A0Player",
             ["La TV en direct, le guide des programmes, les films et les séries de ton abonnement IPTV, sur ta Xbox."] = "TV ao vivo, guia de programação, filmes e séries da sua assinatura IPTV, no seu Xbox.",
@@ -505,6 +508,19 @@ namespace FluxTV.Core
             // ── UI/ProgrammeSheet.xaml.cs ──
             ["Annuler le rappel"] = "Cancelar o lembrete",
             ["Me prévenir"] = "Avise-me",
+            // ── UI/ChoicesPanel.xaml ──
+            ["Mes pays et catégories"] = "Meus países e categorias",
+            ["Pays"] = "Países",
+            ["Onglet"] = "Aba",
+            ["Mettre en premier"] = "Colocar em primeiro",
+            // ── UI/ChoicesPanel.xaml.cs ──
+            ["coché"] = "marcado",
+            ["en déplacement"] = "em movimento",
+            ["Garde les pays qui t’intéressent et range tes catégories\u00A0: listes, guide et zapping suivent."] = "Mantenha os países que interessam a você e organize suas categorias: listas, guia e troca de canais acompanham.",
+            ["Monte ou descends une catégorie\u00A0: elle garde cette place partout dans l’app."] = "Suba ou desça uma categoria: ela mantém esse lugar em todo o app.",
+            ["Aucun pays reconnu dans les noms de tes chaînes\u00A0: tout reste affiché."] = "Nenhum país reconhecido nos nomes dos seus canais: tudo continua visível.",
+            ["Pas encore de catégories ici."] = "Ainda não há categorias aqui.",
+            ["Remettre l’ordre du fournisseur"] = "Restaurar a ordem do provedor",
             // ── Services/AppState.cs ──
             ["Compte non vérifié\u00A0: "] = "Conta não verificada: ",
             ["Actualisation des listes…"] = "Atualizando listas…",
@@ -602,6 +618,10 @@ namespace FluxTV.Core
             ["dddd d MMMM yyyy"] = "dddd, d 'de' MMMM 'de' yyyy",
             ["d MMMM yyyy"] = "d 'de' MMMM 'de' yyyy",
             ["dddd d MMMM"] = "dddd, d 'de' MMMM",
+            // ── Core/Countries.cs ──
+            ["Sans pays précisé"] = "País não informado",
+            ["Afrique"] = "África",
+            ["Tous les pays"] = "Todos os países",
         };
     }
 }

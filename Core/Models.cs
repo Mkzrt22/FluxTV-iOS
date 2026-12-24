@@ -51,13 +51,16 @@ namespace FluxTV.Core
         /// <summary>Nom nettoyé, prêt à afficher (« FR | SPORTS » → « Sports »).</summary>
         public string Name { get; }
         public string RawName { get; }
+        /// <summary>Pays annoncé par le préfixe de son nom (<see cref="Countries"/>), ou null.</summary>
+        public string Country { get; }
         public bool IsAdult { get; }
 
         public Category(string id, string rawName)
         {
             Id = id;
             RawName = rawName ?? "";
-            Name = TextTools.CleanCategory(RawName);
+            Name = TextTools.CleanCategory(RawName, out var country);
+            Country = country;
             IsAdult = TextTools.IsAdult(RawName);
         }
     }
@@ -71,6 +74,8 @@ namespace FluxTV.Core
         /// <summary>Nom nettoyé (« FR| TF1 FHD » → « TF1 »), badges à part.</summary>
         public string Name { get; }
         public string RawName { get; }
+        /// <summary>Pays annoncé par le préfixe de son nom (<see cref="Countries"/>), ou null.</summary>
+        public string Country { get; }
         public List<string> Badges { get; }
         public string Logo { get; }
         public string CategoryId { get; }
@@ -96,8 +101,9 @@ namespace FluxTV.Core
             Id = id;
             StreamId = streamId;
             RawName = rawName ?? "";
-            var cleaned = TextTools.CleanChannel(RawName);
+            var cleaned = TextTools.CleanChannel(RawName, out var country);
             Name = cleaned.Name;
+            Country = country;
             Badges = cleaned.Badges;
             Logo = logo;
             CategoryId = categoryId ?? "";

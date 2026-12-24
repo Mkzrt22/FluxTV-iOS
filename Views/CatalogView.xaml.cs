@@ -32,7 +32,8 @@ namespace FluxTV.Views
         List<CardItem> cards = new List<CardItem>();
         /// <summary>Affiches de la catégorie dans l'ordre du fournisseur (base de chaque tri).</summary>
         List<CardItem> loadedCards = new List<CardItem>();
-        HashSet<string> hiddenCategories = new HashSet<string>();
+        /// <summary>Catégorie montrée ou non (« Tous les films », « Toutes les séries »), voir <see cref="AppState.ShownIn"/>.</summary>
+        Func<string, bool> shownCategory = id => true;
         CategoryItem current;
         CategoryItem pending;
         string loadedFor;
@@ -196,7 +197,7 @@ namespace FluxTV.Views
             {
                 var all = IsSeries ? await repo.SeriesCategoriesAsync() : await repo.VodCategoriesAsync();
                 if (!ReferenceEquals(repo, app.Repo)) return;
-                hiddenCategories = new HashSet<string>(all.Where(c => app.Settings.HideAdult && c.IsAdult).Select(c => c.Id));
+                shownCategory = app.ShownIn(all, Kind);
                 // Genre donné : une catégorie de séries masquée ne cache pas celle des films du même nom (playlist M3U)
                 categories = MakeCategories(app.Visible(all, Kind));
                 // Ce qui est affiché et sous le focus maintenant, pas au début d'un chargement lent
@@ -289,7 +290,7 @@ namespace FluxTV.Views
                     {
                         var all = await repo.AllSeriesAsync();
                         none = all.Count == 0;
-                        series = all.Where(s => !hiddenCategories.Contains(s.CategoryId) && !app.IsHidden(s)).ToList();
+                        series = all.Where(s => shownCategory(s.CategoryId) && !app.IsHidden(s)).ToList();
                     }
                     else
                         series = (await repo.SeriesAsync(c.Id)).Where(s => !app.IsHidden(s)).ToList();
@@ -304,7 +305,7 @@ namespace FluxTV.Views
                     {
                         var all = await repo.AllMoviesAsync();
                         none = all.Count == 0;
-                        movies = all.Where(m => !hiddenCategories.Contains(m.CategoryId) && !app.IsHidden(m)).ToList();
+                        movies = all.Where(m => shownCategory(m.CategoryId) && !app.IsHidden(m)).ToList();
                     }
                     else
                         movies = (await repo.MoviesAsync(c.Id)).Where(m => !app.IsHidden(m)).ToList();
@@ -498,6 +499,8 @@ namespace FluxTV.Views
                 ShowMessage(Tr.T("Aucun contenu", "No content"), IsSeries
                     ? Tr.T("Ta source ne propose pas de séries.", "Your source has no series.")
                     : Tr.T("Ta source ne propose pas de films.", "Your source has no movies."), false);
+            else if (c.Id == AllId && app.NothingForCountries() is string countries)
+                ShowMessage(Tr.T("Rien ici", "Nothing here"), countries, false);
             else
                 ShowMessage(Tr.T("Rien ici", "Nothing here"), Tr.T("Cette catégorie est vide.", "This category is empty."), false);
         }

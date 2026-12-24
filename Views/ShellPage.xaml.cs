@@ -157,7 +157,7 @@ namespace FluxTV.Views
             if (Current != this || !ReferenceEquals(repo, app.Repo) || setupMode || player != null || rateOpen || moves != navigations) return;
             var ch = app.Channel(id);
             if (ch == null || app.IsHidden(ch)) return;
-            app.Play(ch, app.VisibleChannels(ch.CategoryId));
+            app.Play(ch, app.ZapList(ch));
         }
 
         /// <summary>Interface refaite (changement de langue) : l'app tourne déjà, pas d'animation de lancement.</summary>
@@ -796,7 +796,7 @@ namespace FluxTV.Views
             }
             if (rateOpen) CloseRate();
             Modal.CloseAll();
-            app.Play(ch, app.VisibleChannels(ch.CategoryId));
+            app.Play(ch, app.ZapList(ch));
         }
 
         // ───────────────────────────── Note de l'app ─────────────────────────────
@@ -962,6 +962,13 @@ namespace FluxTV.Views
                     await Task.Delay(800);
                     PinPad.ShowForTest();
                     break;
+                case "pays":
+                case "pays-ordre":
+                    // « Mes pays et catégories » par-dessus les réglages : pays d'un gros abonnement, ou une catégorie en déplacement
+                    Navigate("settings");
+                    await Task.Delay(800);
+                    ChoicesPanel.ShowForTest(screen == "pays-ordre");
+                    break;
                 case "search":
                     Navigate("search", "in");
                     break;
@@ -1010,10 +1017,11 @@ namespace FluxTV.Views
                     break;
                 case "play-live":
                 case "play-channels":
+                case "play-categories":
                     var channels = Demo.Channels;
                     app.Play(channels[screen == "play-live" ? 0 : 1], channels);
                     await Task.Delay(6000);
-                    player?.ShowForTest(screen == "play-channels" ? "channels" : "controls");
+                    player?.ShowForTest(screen == "play-channels" ? "channels" : screen == "play-categories" ? "categories" : "controls");
                     break;
                 case "rappel":
                     // Rappel d'un programme qui commence (« Me prévenir »), par-dessus l'accueil

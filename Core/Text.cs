@@ -269,11 +269,14 @@ namespace FluxTV.Core
         static readonly string[] QualityOrder = { "4K", "FHD", "HD", "SD" };
 
         /// <summary>Nom de chaîne nettoyé + badges (qualité, codec).</summary>
-        public static (string Name, List<string> Badges) CleanChannel(string raw)
+        public static (string Name, List<string> Badges) CleanChannel(string raw) => CleanChannel(raw, out _);
+
+        /// <param name="country">Pays annoncé par le préfixe (voir <see cref="Country"/>), ou null.</param>
+        public static (string Name, List<string> Badges) CleanChannel(string raw, out string country)
         {
             raw ??= "";
             var badges = new List<string>();
-            var s = StripPrefixes(ExpandSuperscripts(raw, badges));
+            var s = StripPrefixes(ExpandSuperscripts(raw, badges), false, out country);
             var words = SplitWords(s);
             // Étiquettes de qualité et de version en fin de nom (« TF1 FHD », « M6 HD 50FPS », « TNT FHD [LEG] »)
             while (words.Count > 0)
@@ -345,10 +348,13 @@ namespace FluxTV.Core
         }
 
         /// <summary>Nom de catégorie : « FR | SPORTS » → « Sports », « |FR| CINÉMA 4K » → « Cinéma 4K », « FILMES | AÇÃO » → « Ação ».</summary>
-        public static string CleanCategory(string raw)
+        public static string CleanCategory(string raw) => CleanCategory(raw, out _);
+
+        /// <param name="country">Pays annoncé par le préfixe (voir <see cref="Country"/>), ou null.</param>
+        public static string CleanCategory(string raw, out string country)
         {
             raw ??= "";
-            var s = TrimSeparators(StripPrefixes(ExpandSuperscripts(raw, new List<string>())));
+            var s = TrimSeparators(StripPrefixes(ExpandSuperscripts(raw, new List<string>()), false, out country));
             if (s.Length == 0) return raw.Trim();
             return TitleCaseIfShouting(s);
         }
@@ -486,7 +492,8 @@ namespace FluxTV.Core
         /// <summary>Pays d'un code de préfixe (en capitales), ou null (« VIP », « [SD] » : une qualité, pas le Soudan).</summary>
         static string CountryOf(string code) =>
             Prefixes.TryGetValue(code, out var country) ? (country.Length > 0 ? country : null)
-            : Countries.Contains(code) && !QualityTags.ContainsKey(code) ? code : null;
+            // Un seul exemplaire du code pour toutes les chaînes du pays
+            : Countries.Contains(code) && !QualityTags.ContainsKey(code) ? string.Intern(code) : null;
 
         static List<string> SplitWords(string s) =>
             s.Split(new[] { ' ', '\t', ' ' }, StringSplitOptions.RemoveEmptyEntries).ToList();

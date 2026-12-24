@@ -389,8 +389,7 @@ namespace FluxTV.Views
             StateRing.Visibility = Visibility.Collapsed;
             StateActions.Visibility = Visibility.Collapsed;
             StateTitle.Text = Tr.T("Aucune chaîne à afficher", "No channels to show");
-            StateText.Text = Tr.T("Ta source ne propose pas de chaînes en direct, ou elles sont masquées dans les réglages.",
-                                  "Your source has no live channels, or they’re hidden in Settings.");
+            StateText.Text = app.NoChannelsText();
         }
 
         void OnRetry(object sender, RoutedEventArgs e) => _ = app.LoadLiveAsync(true);

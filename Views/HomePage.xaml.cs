@@ -522,7 +522,7 @@ namespace FluxTV.Views
                     app.Play(r);
                     break;
                 case LiveChannel ch:
-                    app.Play(ch, app.VisibleChannels(ch.CategoryId));
+                    app.Play(ch, app.ZapList(ch));
                     break;
                 case Movie m:
                     ShellPage.Current?.OpenMovie(m, moviesGroup);
@@ -739,6 +739,8 @@ namespace FluxTV.Views
                     moviesGroup = pick.Name;
                     latestMovies = movies.Where(m => !app.IsHidden(m)).OrderByDescending(m => m.Added ?? DateTimeOffset.MinValue).Take(24).ToList();
                 }
+                // Plus aucune catégorie à montrer (« Mes pays et catégories », contrôle parental) : la rangée s'en va
+                else latestMovies = new List<Movie>();
             }
             catch (Exception e)
             {
@@ -757,6 +759,7 @@ namespace FluxTV.Views
                     seriesGroup = first.Name;
                     featuredSeries = list.Where(s => !app.IsHidden(s)).OrderByDescending(s => s.LastModified ?? DateTimeOffset.MinValue).Take(24).ToList();
                 }
+                else featuredSeries = new List<Series>();
             }
             catch (Exception e)
             {

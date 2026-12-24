@@ -111,6 +111,8 @@ namespace FluxTV.Views
             focusLanguage = e.Parameter as string == "language";
         }
 
+        void OnChoices(object sender, RoutedEventArgs e) => ChoicesPanel.Show();
+
         void OnFrench(object sender, RoutedEventArgs e) => App.ChangeLanguage(Lang.Fr);
 
         void OnEnglish(object sender, RoutedEventArgs e) => App.ChangeLanguage(Lang.En);
@@ -270,6 +272,10 @@ namespace FluxTV.Views
             ProblemPanel.Visibility = problem == null ? Visibility.Collapsed : Visibility.Visible;
             EmbeddedButton.Visibility = app.Embedded != null && !app.Embedded.Equals(s) ? Visibility.Visible : Visibility.Collapsed;
             RemoveButton.Visibility = s == null ? Visibility.Collapsed : Visibility.Visible;
+
+            ChoicesTitle.Visibility = ChoicesCard.Visibility = RemoveButton.Visibility;
+            ChoicesSummary.Text = Countries.Summary(app.Choices.Countries)
+                + (app.Choices.HasAnyOrder ? Tr.T(" · catégories dans ton ordre", " · categories in your order") : "");
 
             AutoplaySwitch.IsOn = app.Settings.AutoplayNext;
             RefreshRateSwitch.IsOn = app.Settings.MatchFrameRate;
