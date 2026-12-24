@@ -86,7 +86,8 @@ IMPORTANTE: o FluxTV Player é um player de mídia. Ele não fornece, não hospe
 
 ### Novidades desta versão
 
-Depuis la 1.6.1 : texte plus bas, « Nouveautés 1.6.1 ». Celui de la 1.6 (en ligne depuis le 21 décembre 2026), pour mémoire :
+Depuis la 1.6.1 : textes plus bas, « Nouveautés 1.7 » et « Nouveautés 1.6.1 ». Celui de la 1.6 (en ligne depuis le
+21 décembre 2026), pour mémoire :
 
 ```
 Novidade: o FluxTV Player agora está em português do Brasil! Escolha o idioma na primeira abertura ou a qualquer momento em Configurações › Idioma. Os nomes das listas brasileiras também ficaram mais limpos: “BR: GLOBO FHD” aparece como “GLOBO”, com o selo FHD, e as versões dubladas, legendadas ou com áudio duplo ganham um selo (DUB, LEG, DUAL). Correção: o filme fica pausado de verdade, mesmo se o servidor cortar a conexão durante a pausa.
@@ -171,6 +172,28 @@ New: FluxTV Player now speaks Brazilian Portuguese. Pick the language at first l
 ```
 
 Si la 1.5.1 n'est pas encore publiée : ajoute à la fin `Also: many more formats play for movies and series (MKV, AC3, DTS or TrueHD audio…), and the controller always responds during playback.`
+
+---
+
+## Nouveautés 1.7 (les trois fiches)
+
+Fiche française (« Nouveautés de cette version ») :
+
+```
+Replay sur plusieurs jours, maintenant aussi pour les playlists M3U, et programme de chaque chaîne jour par jour. « Me prévenir » : un rappel quand votre programme commence. Gardez seulement vos pays et rangez vos catégories dans l'ordre que vous voulez. Sauvegardez vos favoris et vos reprises sur votre téléphone, et retrouvez-les sur un autre appareil. Lecteur : taille et fond des sous-titres, vitesse de lecture, infos techniques, et plus de chaînes lues. Les radios montrent leur logo et leur programme. Et aussi : un écran d'ambiance avec vos affiches et l'heure, et une page d'aide dans les réglages.
+```
+
+Fiche anglaise (« What's new in this version ») :
+
+```
+Replay over several days, now also for M3U playlists, and each channel’s schedule day by day. “Remind me” tells you when your show is about to start. Keep only your countries and put your categories in the order you like. Back up your favorites and watch progress to your phone, and restore them on another device. Player: subtitle size and background, playback speed, technical info, and more channels play. Radio stations show their logo and current show. Also new: an ambient screen with your posters and the time, and a help page in Settings.
+```
+
+Fiche portugaise (« Novidades desta versão ») :
+
+```
+Replay de vários dias, agora também nas listas M3U, e a programação de cada canal dia a dia. “Avise-me”: um lembrete quando o programa vai começar. Mantenha só os seus países e coloque as categorias na ordem que quiser. Faça backup dos favoritos e do progresso no celular e restaure em outro aparelho. Player: tamanho e fundo das legendas, velocidade de reprodução, informações técnicas e mais canais reproduzidos. As rádios mostram o logo e o programa atual. E mais: uma tela de descanso com seus pôsteres e a hora, e uma página de ajuda nas Configurações.
+```
 
 ---
 

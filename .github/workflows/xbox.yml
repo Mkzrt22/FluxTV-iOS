@@ -14,7 +14,7 @@ concurrency:
 jobs:
   msix:
     runs-on: windows-2022
-    timeout-minutes: 100
+    timeout-minutes: 115
     steps:
       - uses: actions/checkout@v4
       - uses: microsoft/setup-msbuild@v2
@@ -35,8 +35,8 @@ jobs:
       - name: Captures d'écran
         if: steps.install.outcome == 'success'
         continue-on-error: true
-        # Trois séries (français, anglais, portugais) : environ 15 minutes
-        timeout-minutes: 24
+        # Trois séries (français, anglais, portugais) : environ 25 minutes
+        timeout-minutes: 38
         shell: powershell
         run: ./.github/captures.ps1
       - name: Kit de certification Windows

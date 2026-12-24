@@ -62,8 +62,10 @@ menu « … » de FluxTV Player, « Uninstall ».
     Recherche : champ vide = dernières recherches (Ⓐ relance, ☰ retire)
     ☰  (Films, Séries) sur une catégorie : la masquer (code parental s'il existe)
   TV en direct
-    Ⓧ  sur une chaîne : son programme de la journée ; Ⓐ regarde le direct ou revoit
-        un programme passé marqué ↺ (replay) ; Ⓑ ou Ⓧ le referme
+    Ⓧ  sur une chaîne : son programme, jour par jour. ⬅ ➡ ou LB / RB : un autre jour (les
+        jours passés si la chaîne a le replay, aujourd'hui, puis les 7 jours suivants) ;
+        Ⓐ regarde le direct, revoit un programme passé marqué ↺ (replay) ou ouvre la fiche
+        d'un programme à venir ; ☰ ouvre toujours la fiche ; Ⓑ ou Ⓧ referme
     ☰  sur une catégorie : la masquer (appuyer deux fois, puis le code parental
         s'il existe ; elle se réaffiche dans les réglages)
     ☰  sur une chaîne des « Favoris » : la déplacer avec ⬆ ⬇ ; Ⓐ ou Ⓑ pour valider
@@ -73,31 +75,45 @@ menu « … » de FluxTV Player, « Uninstall ».
     LT / RT  2 h 30 plus tôt / plus tard           ⧉  revenir à maintenant
     ☰  liste des catégories : Ⓐ montre celle choisie, Ⓑ ou ☰ referme la liste
     Ⓐ  regarder le programme en cours, ou revoir un programme passé marqué ↺ (replay) ;
-        sur un programme à venir : son heure de début
-    Ⓧ  programme en cours depuis le début (chaîne avec replay)
+        sur un programme à venir : sa fiche
+    Ⓧ  programme de la chaîne, jour par jour ; sur un programme en cours qui peut se
+        revoir (chaîne avec replay) : depuis le début
     Ⓨ  ajouter la chaîne aux favoris ou l'en retirer
+  Rappels : fiche d'un programme à venir, « Me prévenir » (une cloche dorée le marque)
+    Un bandeau s'affiche 1 min avant le début, même pendant une lecture :
+    ⧉  regarder la chaîne          Ⓑ  plus tard
+    La Xbox n'affiche rien si l'app est fermée ; sur PC, Windows te prévient.
   Pendant la lecture d'une chaîne
     ⬆ ⬇ ou LB / RB  chaîne d'avant / d'après dans la liste
     ⧉  revenir à la chaîne regardée juste avant (encore ⧉ : retour)
     0 à 9 (télécommande multimédia, clavier)  numéro de chaîne : elle démarre
         1,5 s après le dernier chiffre (Ⓐ : tout de suite, Ⓑ : annuler)
-    Ⓧ  liste des chaînes          Ⓐ  commandes, programme en cours et son résumé
-    Ⓨ ou ☰  audio, sous-titres, format d'image, mise en veille
+    Ⓧ  liste des chaînes (☰ : les catégories ; LB / RB : catégorie d'avant / d'après)
+    Ⓐ  commandes, programme en cours et son résumé
+    Ⓨ ou ☰  audio, sous-titres, format d'image, mise en veille, infos techniques
+        (LB / RB : d'une rubrique à l'autre)
     « Depuis le début » (chaîne avec replay) : revoir le programme en cours depuis son début
   Pendant la lecture d'un film ou d'un épisode
     ⬅ ➡  reculer / avancer de 10 s (maintenir : 30 s, puis 1 min) ; la cible
           s'affiche sur la barre, un seul saut une fois les appuis finis
     LB / RB  −30 s / +30 s         LT / RT  −5 min / +5 min
-    Ⓐ  pause                       Ⓨ ou ☰  audio, sous-titres, format d'image,
-                                           mise en veille
+    Ⓐ  pause                       Ⓨ ou ☰  audio, sous-titres (taille, fond), vitesse,
+                                           format d'image, mise en veille…
     Générique d'un épisode : « Lire maintenant » ou « Regarder le générique »
 
   Contrôle parental : Réglages › « Code parental » (4 chiffres). Il est demandé pour
   afficher les contenus pour adultes, gérer les catégories masquées et changer de source.
 
-  Réglages utiles : « Format du direct » (si une chaîne ne démarre pas),
-  « Adapter la fréquence de la télé » (24, 50 ou 60 Hz selon la vidéo : active aussi
-  « Autoriser 24 Hz » et « Autoriser 50 Hz » dans les réglages vidéo de la Xbox).
+  Réglages utiles
+    « Mes pays et catégories » : les pays à garder, et l'ordre des catégories.
+    « Sauvegarde et restauration » : favoris, historique, reprises et épisodes vus, sur ton
+        téléphone (QR code) ou dans un fichier sur PC, sans aucun identifiant de compte.
+    « Format du direct » : si une chaîne ne démarre pas.
+    « Adapter la fréquence de la télé » (24, 50 ou 60 Hz selon la vidéo) : active aussi
+        « Autoriser 24 Hz » et « Autoriser 50 Hz » dans les réglages vidéo de la Xbox.
+    « Écran d'ambiance » : affiches et heure après 5 min sans rien toucher sur l'accueil
+        (n'importe quelle touche en sort).
+    « Aide et contact » : aide du site, adresse e-mail, infos techniques à nous donner.
 
 
 Bon à savoir
@@ -108,6 +124,8 @@ Bon à savoir
   - Films et épisodes : lus par FFmpeg, qui comprend les fichiers que le lecteur de la
     Xbox refuse (MKV, son DTS, TrueHD ou AC3…) ; sinon le lecteur de la Xbox prend le
     relais tout seul. Une lecture bloquée plus de 30 s repart seule au même endroit.
+  - Chaînes : lues par le lecteur de la Xbox ; s'il refuse une chaîne, ou la lit sans son
+    ou sans image, FFmpeg prend le relais. Une radio montre son logo et son programme.
   - Dans le lecteur, les langues audio et sous-titres choisies sont gardées pour les
     vidéos suivantes, tout comme le format d'image.
   - Minuterie de mise en veille (Ⓨ dans le lecteur) : 30, 60 ou 90 min, ou la fin du

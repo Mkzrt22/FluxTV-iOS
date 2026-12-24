@@ -153,6 +153,14 @@ namespace FluxTV.Views
             OnCredits(null, null);
         }
 
+        /// <summary>Captures automatiques : écran d'ambiance (carte « Accueil ») ou sous-titres (carte « Lecture ») au milieu.</summary>
+        public void ShowSectionForTest(bool home)
+        {
+            var control = home ? (Control)AmbientSwitch : SubtitleSizeButton;
+            control.Focus(FocusState.Keyboard);
+            control.StartBringIntoView(new BringIntoViewOptions { VerticalAlignmentRatio = 0.5, AnimationDesired = false });
+        }
+
         /// <summary>Captures automatiques : carte « Soutenir FluxTV » au milieu de l'écran.</summary>
         public void ShowSupportForTest()
         {

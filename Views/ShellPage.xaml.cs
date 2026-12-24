@@ -1043,6 +1043,12 @@ namespace FluxTV.Views
                     (ContentFrame.Content as SettingsPage)?.ShowBackupForTest();
                     if (screen == "sauvegarde-telephone") BackupScreen.Show(test: true);
                     break;
+                case "reglages-lecture":
+                case "reglages-accueil":
+                    Navigate("settings");
+                    await Task.Delay(800);
+                    (ContentFrame.Content as SettingsPage)?.ShowSectionForTest(screen == "reglages-accueil");
+                    break;
                 case "assistance":
                     Navigate("settings");
                     await Task.Delay(800);

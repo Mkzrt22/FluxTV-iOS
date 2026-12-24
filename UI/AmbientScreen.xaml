@@ -12,8 +12,8 @@
                 <ColumnDefinition Width="*" />
             </Grid.ColumnDefinitions>
             <Grid x:Name="Posters" AutomationProperties.AccessibilityView="Raw">
-                <ui:RemoteImage x:Name="PictureA" DecodeHeight="420" Radius="16" HorizontalAlignment="Center" VerticalAlignment="Center" Opacity="0" />
-                <ui:RemoteImage x:Name="PictureB" DecodeHeight="420" Radius="16" HorizontalAlignment="Center" VerticalAlignment="Center" Opacity="0" />
+                <ui:RemoteImage x:Name="PictureA" Width="280" Height="420" DecodeHeight="420" Radius="16" HorizontalAlignment="Center" VerticalAlignment="Center" Opacity="0" />
+                <ui:RemoteImage x:Name="PictureB" Width="280" Height="420" DecodeHeight="420" Radius="16" HorizontalAlignment="Center" VerticalAlignment="Center" Opacity="0" />
             </Grid>
             <StackPanel x:Name="Info" Grid.Column="1" VerticalAlignment="Center">
                 <StackPanel.RenderTransform>

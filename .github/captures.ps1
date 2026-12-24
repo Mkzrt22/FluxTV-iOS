@@ -58,9 +58,17 @@ $ecrans = @(
     @('soutien', 8), @('soutien-or', 8), @('home-or', 7),
     # Invitation à noter l'app (une seule fois, après un vrai usage), forcée ici par-dessus l'accueil
     @('noter', 8),
+    # Écrans de la 1.7, après les autres pour ne rien changer à leurs captures : programme d'une chaîne jour par jour, fiche et
+    # rappel d'un programme, pays et catégories, sauvegarde, assistance, écran d'ambiance ; lecteur : catégories dans la liste
+    # des chaînes, vitesse, radio, chaîne refusée par le lecteur de Windows puis lue par FFmpeg (avec les infos techniques)
+    @('programme-demain', 10), @('programme-fiche', 10), @('programme-rappel', 11), @('rappel', 8), @('pays', 9), @('pays-ordre', 9),
+    @('sauvegarde', 8), @('sauvegarde-telephone', 9), @('reglages-lecture', 8), @('reglages-accueil', 8), @('assistance', 9), @('ambiance', 10),
+    @('play-categories', 13), @('play-vitesse', 13), @('play-radio', 13), @('rappel-lecture', 13), @('play-direct-ffmpeg', 18),
     # Film en MKV avec son Dolby Digital 5.1 et sous-titres (Sintel), image décodée par le système comme sur la Xbox, son par
     # FFmpeg ; juste avant la remise à zéro : ce film hors démo n'apparaît dans aucune autre capture
     @('play-mkv', 16), @('play-mkv-options', 16),
+    # Le même film avec de grands sous-titres sur fond sombre
+    @('play-mkv-sous-titres', 18),
     # Manette pendant ce film, simulée au clavier : Entrée (Ⓐ : pause et commandes), puis M (☰ : options de lecture) ;
     # « focus » : le focus est sans cesse repris hors du lecteur, les touches doivent quand même arriver (3 images chacun)
     @('play-mkv-touches', 16), @('play-mkv-focus', 16),
@@ -69,11 +77,14 @@ $ecrans = @(
     @('language', 5), @('intro@en', 4), @('setup@en', 6), @('telephone@en', 6), @('home@en', 7), @('rail@en', 7), @('live@en', 8), @('guide@en', 9), @('programme@en', 9), @('movies@en', 8), @('series@en', 8),
     @('movie@en', 8), @('seriesdetail@en', 8), @('search@en', 9), @('settings@en', 7), @('pin@en', 8), @('play-live@en', 13), @('play-channels@en', 13),
     @('play-movie@en', 13), @('play-options@en', 13), @('soutien@en', 8), @('soutien-or@en', 8), @('noter@en', 8),
-    # Série portugaise (Brésil) : mêmes écrans, dans le même ordre, que l'anglaise
+    # Série portugaise (Brésil) : mêmes écrans, dans le même ordre, que l'anglaise, puis ceux de la 1.7
     @('oubli', 0),
     @('intro@pt', 4), @('setup@pt', 6), @('telephone@pt', 6), @('home@pt', 7), @('rail@pt', 7), @('live@pt', 8), @('guide@pt', 9), @('programme@pt', 9), @('movies@pt', 8), @('series@pt', 8),
     @('movie@pt', 8), @('seriesdetail@pt', 8), @('search@pt', 9), @('settings@pt', 7), @('pin@pt', 8), @('play-live@pt', 13), @('play-channels@pt', 13),
     @('play-movie@pt', 13), @('play-options@pt', 13), @('soutien@pt', 8), @('soutien-or@pt', 8), @('noter@pt', 8),
+    @('programme-demain@pt', 10), @('programme-rappel@pt', 11), @('rappel@pt', 8), @('pays@pt', 9), @('pays-ordre@pt', 9),
+    @('sauvegarde@pt', 8), @('sauvegarde-telephone@pt', 9), @('reglages-lecture@pt', 8), @('reglages-accueil@pt', 8), @('assistance@pt', 9), @('ambiance@pt', 10),
+    @('play-categories@pt', 13), @('play-vitesse@pt', 13), @('play-radio@pt', 13), @('play-direct-ffmpeg@pt', 18),
     # En dernier : le changement de langue dans les réglages, vers l'anglais puis vers le portugais (enregistré)
     @('switch', 9), @('switch-pt', 9)
 )

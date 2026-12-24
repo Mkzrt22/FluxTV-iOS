@@ -9,7 +9,7 @@ Fichiers fournis :
 |---|---|
 | `FluxTV-Player-Store.msixupload` | le paquet à déposer (version publique, **sans** ton compte) |
 | `Captures/*.png` | captures d'écran 1920 × 1080 (mode démonstration) ; `*-en.png` : les mêmes en anglais, `*-pt.png` en portugais |
-| `Fiche-Store-Bresil.md` | depuis la 1.6 : fiche en portugais du Brésil, nouveautés 1.6 et 1.6.1, Pack Soutien en portugais |
+| `Fiche-Store-Bresil.md` | depuis la 1.6 : fiche en portugais du Brésil, nouveautés 1.6, 1.6.1 et 1.7, Pack Soutien en portugais |
 | `Images/*.png` | affiche, boîte, icône et visuels Xbox ; `*-en.png` : versions anglaises (slogan traduit), `*-pt.png` en portugais |
 | `Notes-certification.txt` | texte (en anglais) pour l'équipe de certification |
 | `confidentialite.html` | politique de confidentialité à mettre en ligne |
@@ -41,8 +41,8 @@ Ordre conseillé dans l'Espace partenaires (partner.microsoft.com › Apps et je
   anglais `https://getfluxtv.com/en/help/`), ou l'adresse publique du projet `fluxtv.support@gmail.com`.
 
 Le site est passé de `mkzrt22.github.io/FluxTV-iOS` à **`getfluxtv.com`** le 2 décembre 2026. Les anciennes
-adresses renvoient vers les nouvelles, mais mets les nouvelles dans la soumission. L'app elle-même ne contient
-aucun lien vers le site : rien à changer dans le paquet.
+adresses renvoient vers les nouvelles, mais mets les nouvelles dans la soumission. Depuis la 1.7, l'app montre aussi
+les adresses de l'aide et de la confidentialité (Réglages › « Aide et contact ») : ces pages doivent rester en ligne.
 - **Configuration requise** : cocher « Manette Xbox » en *minimum*. Rien d'autre.
 - **Déclarations du produit** : laisser les valeurs par défaut (installation sur disque externe autorisée,
   sauvegarde OneDrive autorisée). Ne coche pas « testé pour l'accessibilité ».
@@ -152,6 +152,8 @@ IMPORTANT : FluxTV Player est un lecteur multimédia. Il ne fournit, n'héberge 
 ```
 
 ### Nouveautés de cette version
+
+Version 1.7 : texte dans `Fiche-Store-Bresil.md` (« Nouveautés 1.7 »), pour les trois fiches.
 
 Version 1.6.1 : texte dans `Fiche-Store-Bresil.md` (« Nouveautés 1.6.1 »), pour les trois fiches.
 
@@ -327,6 +329,8 @@ IMPORTANT: FluxTV Player is a media player. It does not provide, host or sell an
 ```
 
 ### What's new in this version
+
+Version 1.7: text in `Fiche-Store-Bresil.md` (“Nouveautés 1.7”), for all three listings.
 
 Version 1.6.1: text in `Fiche-Store-Bresil.md` (“Nouveautés 1.6.1”), for all three listings.
 
@@ -635,6 +639,33 @@ Ce qui change dans la soumission :
 Avant d'envoyer, essaie la 1.6.1 sur ta Xbox (`FluxTV-Xbox.zip` de la même compilation), par-dessus la 1.6 : tes favoris et
 tes reprises sont toujours là ; ☰ dans le guide TV ; « Lire la suite » sur la fiche d'un film ; le code parental demandé pour
 changer de source ; puis une autre source, et retour à la première.
+
+## Version 1.7
+
+Les fonctions que les autres apps FluxTV avaient déjà :
+
+- **replay** sur plusieurs jours, aussi pour les playlists M3U ; programme d'une chaîne jour par jour, fiche de chaque
+  programme ;
+- **rappels** (« Me prévenir ») : bandeau dans l'app et pendant une lecture ; sur PC, notification de Windows ;
+- **« Mes pays et catégories »** : pays gardés, ordre des catégories ; les catégories aussi dans la liste des chaînes du
+  lecteur ;
+- **sauvegarde et restauration** des favoris, reprises et épisodes vus, par le téléphone ou un fichier (PC), sans aucun
+  identifiant de compte ;
+- **lecteur** : taille et fond des sous-titres, vitesse, infos techniques, chaînes lues par FFmpeg quand le lecteur de la
+  console n'y arrive pas, écran de la radio ;
+- **aide et contact**, **écran d'ambiance** (qui se coupe dans les réglages).
+
+Ce qui change dans la soumission :
+
+1. **Paquet** : `FluxTV-Player-Store.msixupload` en version 1.7.0.0 (ligne « Identité » de `store.txt`).
+2. **Nouveautés** : texte 1.7 de `Fiche-Store-Bresil.md`, pour les trois fiches.
+3. **Notes pour la certification** : nouveau `Notes-certification.txt` (section « NEW IN 1.7 »).
+4. **Déclarations, classification par âge, captures** : rien à changer.
+
+Avant d'envoyer, essaie la 1.7 sur ta Xbox (`FluxTV-Xbox.zip` de la même compilation), par-dessus la version en place : tes
+favoris et tes reprises sont toujours là ; un replay d'avant-hier ; un rappel, pendant un film ; la sauvegarde avec ton
+téléphone ; les sous-titres en grand et la vitesse 1,25 sur un film ; une chaîne qui ne passait pas ; une radio ; puis 5 minutes
+sans rien toucher sur l'accueil.
 
 ## Ta copie personnelle
 
