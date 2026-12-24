@@ -141,7 +141,8 @@ struct ChannelsPanel: View {
         let now = guide.nowNext(ch).now
         let playing = ch.id == currentId
         return HStack(spacing: Theme.s(12)) {
-            Text(ch.num > 0 ? String(ch.num) : "").font(Theme.mono(13)).foregroundStyle(Theme.textFaint).frame(width: Theme.s(34), alignment: .trailing)
+            Text(ch.num > 0 ? String(ch.num) : "").font(Theme.mono(13)).foregroundStyle(Theme.textFaint)
+                .lineLimit(1).minimumScaleFactor(0.6).frame(width: Theme.s(34), alignment: .trailing)
             RemoteImage(url: ch.logo, contentMode: .fit, maxSize: 60, placeholderTitle: ch.name, placeholderIcon: "tv")
                 .padding(Theme.s(4))
                 .frame(width: Theme.s(56), height: Theme.s(38))

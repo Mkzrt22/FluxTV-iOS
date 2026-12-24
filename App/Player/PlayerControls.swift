@@ -132,7 +132,7 @@ struct PlayerControls: View {
         Button(action: action) {
             Label(title, systemImage: icon)
                 .font(Theme.label(14)).foregroundStyle(.white).lineLimit(1)
-                .padding(.horizontal, 14).frame(height: 44)
+                .padding(.horizontal, 14).frame(minHeight: 44)
                 .background(Capsule().fill(Color.black.opacity(0.45)))
                 .overlay(Capsule().strokeBorder(Color.white.opacity(0.2), lineWidth: 1))
                 .contentShape(Capsule())

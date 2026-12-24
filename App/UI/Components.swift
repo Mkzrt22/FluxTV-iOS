@@ -128,6 +128,7 @@ struct ChannelRow: View {
         HStack(spacing: Theme.s(12)) {
             Text(channel.num > 0 ? String(format: "%03d", channel.num) : "")
                 .font(Theme.mono(12)).foregroundStyle(Theme.textFaint)
+                .lineLimit(1).minimumScaleFactor(0.6)
                 .frame(width: Theme.s(34), alignment: .trailing)
                 .accessibilityLabel(channel.num > 0 ? String(channel.num) : "")
             RemoteImage(url: channel.logo, contentMode: .fit, maxSize: 80, placeholderTitle: channel.name, placeholderIcon: "tv")
@@ -281,7 +282,7 @@ struct ChoiceMenu<Value: Hashable>: View {
                 Text(title).font(Theme.label(14)).foregroundStyle(Theme.text).lineLimit(1)
                 Image(systemName: "chevron.down").font(.system(size: Theme.s(11), weight: .bold)).foregroundStyle(Theme.textDim)
             }
-            .padding(.horizontal, Theme.s(14)).frame(height: Theme.s(40))
+            .padding(.horizontal, Theme.s(14)).frame(minHeight: Theme.s(40))
             .background(Capsule().fill(Theme.glassStrong))
             .contentShape(Capsule())
         }

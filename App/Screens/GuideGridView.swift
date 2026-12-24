@@ -51,6 +51,8 @@ struct GuideGridView: View {
                 }
             }
             .padding(.horizontal, Self.margin)
+            // Colonnes étroites : au-delà, les titres ne se liraient plus. Le détail d'un programme, lui, suit le réglage de l'iPhone
+            .dynamicTypeSize(...DynamicTypeSize.xxLarge)
         }
         .disabled(isCovered)
         .overlay { detailPanel }
@@ -130,7 +132,7 @@ struct GuideGridView: View {
     private func timeButton(_ title: String, _ action: @escaping () -> Void) -> some View {
         Button(action: action) {
             Text(title).font(Theme.label(14)).foregroundStyle(Theme.text).lineLimit(1)
-                .padding(.horizontal, Theme.s(14)).frame(height: Theme.s(40))
+                .padding(.horizontal, Theme.s(14)).frame(minHeight: Theme.s(40))
                 .background(Capsule().fill(Theme.glass))
                 .contentShape(Capsule())
         }

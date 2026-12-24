@@ -301,47 +301,46 @@ private struct HeroCardBody: View {
     let buttonTitle: String
 
     var body: some View {
-        ZStack(alignment: .bottomLeading) {
-            // Image posée sur le dégradé : une image panoramique n'élargit pas la carte
-            LinearGradient(colors: [Theme.surface3, Theme.abyss], startPoint: .topLeading, endPoint: .bottomTrailing)
-                .overlay {
-                    if fitImage {
-                        RemoteImage(url: image, contentMode: .fit, maxSize: 260, placeholderTitle: title, placeholderIcon: "tv")
-                            .frame(maxWidth: Theme.s(240), maxHeight: Theme.s(130))
-                            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .trailing)
-                            .padding(.trailing, Theme.s(36))
-                            .opacity(0.9)
-                    } else {
-                        RemoteImage(url: image, contentMode: .fill, maxSize: 900, placeholderTitle: title)
-                    }
-                }
-                .frame(maxWidth: .infinity)
-                .frame(height: Theme.s(230))
-                .clipped()
-
-            LinearGradient(colors: [.clear, Theme.abyss.opacity(0.92)], startPoint: .top, endPoint: .bottom)
-
-            VStack(alignment: .leading, spacing: Theme.s(8)) {
-                Eyebrow(text: eyebrow)
-                Text(title).font(Theme.display(26)).foregroundStyle(.white).lineLimit(2)
-                if let subtitle { Text(subtitle).font(Theme.body(14)).foregroundStyle(Theme.textDim).lineLimit(1) }
-                if let progress {
-                    ProgressLine(value: progress, color: progressColor, height: 4).frame(maxWidth: Theme.s(260))
-                }
-                HStack(spacing: Theme.s(8)) {
-                    Image(systemName: "play.fill").font(.system(size: Theme.s(13), weight: .bold))
-                    Text(buttonTitle).font(Theme.strong(14))
-                }
-                .foregroundStyle(.white)
-                .padding(.horizontal, Theme.s(18)).padding(.vertical, Theme.s(10))
-                .background(Capsule().fill(Theme.accentGradient))
-                .padding(.top, Theme.s(4))
+        VStack(alignment: .leading, spacing: Theme.s(8)) {
+            Eyebrow(text: eyebrow)
+            Text(title).font(Theme.display(26)).foregroundStyle(.white).lineLimit(2)
+            if let subtitle { Text(subtitle).font(Theme.body(14)).foregroundStyle(Theme.textDim).lineLimit(1) }
+            if let progress {
+                ProgressLine(value: progress, color: progressColor, height: 4).frame(maxWidth: Theme.s(260))
             }
-            .padding(Theme.s(22))
+            HStack(spacing: Theme.s(8)) {
+                Image(systemName: "play.fill").font(.system(size: Theme.s(13), weight: .bold))
+                Text(buttonTitle).font(Theme.strong(14))
+            }
+            .foregroundStyle(.white)
+            .padding(.horizontal, Theme.s(18)).padding(.vertical, Theme.s(10))
+            .background(Capsule().fill(Theme.accentGradient))
+            .padding(.top, Theme.s(4))
         }
-        .frame(height: Theme.s(230))
+        .padding(Theme.s(22))
+        // Textes agrandis dans les réglages de l'iPhone : la carte grandit avec eux
+        .frame(maxWidth: .infinity, minHeight: Theme.s(230), alignment: .bottomLeading)
+        .background { backdrop }
         .clipShape(RoundedRectangle(cornerRadius: Theme.s(26), style: .continuous))
         .overlay(RoundedRectangle(cornerRadius: Theme.s(26), style: .continuous).strokeBorder(Theme.stroke, lineWidth: 1))
         .contentShape(Rectangle())
+    }
+
+    /// Image posée sur le dégradé : une image panoramique n'élargit pas la carte.
+    private var backdrop: some View {
+        LinearGradient(colors: [Theme.surface3, Theme.abyss], startPoint: .topLeading, endPoint: .bottomTrailing)
+            .overlay {
+                if fitImage {
+                    RemoteImage(url: image, contentMode: .fit, maxSize: 260, placeholderTitle: title, placeholderIcon: "tv")
+                        .frame(maxWidth: Theme.s(240), maxHeight: Theme.s(130))
+                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .trailing)
+                        .padding(.trailing, Theme.s(36))
+                        .opacity(0.9)
+                } else {
+                    RemoteImage(url: image, contentMode: .fill, maxSize: 900, placeholderTitle: title)
+                }
+            }
+            .clipped()
+            .overlay(LinearGradient(colors: [.clear, Theme.abyss.opacity(0.92)], startPoint: .top, endPoint: .bottom))
     }
 }
