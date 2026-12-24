@@ -99,9 +99,15 @@ namespace FluxTV.UI
         {
             try
             {
+                if (Device.IsXbox)
+                {
+                    var form = AnalyticsInfo.DeviceForm ?? "";
+                    return form.IndexOf("Xbox", StringComparison.OrdinalIgnoreCase) >= 0 ? form : "Xbox";
+                }
                 var info = new EasClientDeviceInformation();
-                var maker = Device.IsXbox ? "" : (info.SystemManufacturer ?? "").Trim();
+                var maker = (info.SystemManufacturer ?? "").Trim();
                 var name = (info.SystemProductName ?? "").Trim();
+                if (name.Length == 0) return "PC";
                 return name.StartsWith(maker, StringComparison.OrdinalIgnoreCase) ? name : maker + " " + name;
             }
             catch (Exception)

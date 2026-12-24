@@ -833,7 +833,7 @@ namespace FluxTV.Views
             {
                 ambience.Touch();
                 // Accueil refait entre-temps (listes mises à jour) : le focus va sur la même carte, sinon la page choisit
-                if (ReferenceEquals(FocusManager.GetFocusedElement(), target.Element)) return;
+                if (target.Element != null && ReferenceEquals(FocusManager.GetFocusedElement(), target.Element)) return;
                 railQuietUntil = DateTime.UtcNow.AddMilliseconds(600);
                 if (!home.Refocus(target)) home.FocusDefault();
             });
