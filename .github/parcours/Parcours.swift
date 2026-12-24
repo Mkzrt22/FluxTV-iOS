@@ -345,7 +345,8 @@ final class ParcoursMobile: Parcours {
     }
 
     func test2Direct() {
-        open("-FluxTVLang", "fr", "-lastTab", "live", wait: 8)
+        // Commandes du lecteur laissées à l'écran : sur un simulateur lent, elles se cachaient entre deux gestes de l'essai
+        open("-FluxTVLang", "fr", "-lastTab", "live", "-FluxTVKeepControls", "YES", wait: 8)
         photo("10-direct")
         element("Essai Deux", .button).press(forDuration: 1.3)
         Thread.sleep(forTimeInterval: 1)
@@ -361,8 +362,6 @@ final class ParcoursMobile: Parcours {
             back()
         }
         tap("Essai Un", wait: 10)
-        photo("14-chaine")
-        controls()
         photo("15-chaine-commandes")
         command("Chaînes")
         photo("15-chaine-liste")
@@ -485,8 +484,8 @@ final class ParcoursMobile: Parcours {
         if tap("Film d’essai 1", wait: 3) { audit("fiche d'un film") }
         open("-FluxTVLang", "fr", "-lastTab", "live", wait: 7)
         if tap("Guide TV", wait: 4) { audit("guide") }
-        open("-FluxTVLang", "fr", "-lastTab", "live", wait: 7)
-        if tap("Essai Un", wait: 8) { controls(); audit("lecteur") }
+        open("-FluxTVLang", "fr", "-lastTab", "live", "-FluxTVKeepControls", "YES", wait: 7)
+        if tap("Essai Un", wait: 8) { audit("lecteur") }
     }
 
     /// Textes de l'iPhone réglés en très grand : rien ne doit être coupé ni se recouvrir.

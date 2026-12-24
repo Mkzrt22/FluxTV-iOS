@@ -213,7 +213,7 @@ struct SettingsView: View {
         HStack {
             Text(title).foregroundStyle(Theme.text)
             Spacer()
-            Text(value).foregroundStyle(Theme.textDim).lineLimit(1)
+            Text(value).foregroundStyle(Theme.textDim).multilineTextAlignment(.trailing)
         }
     }
 }

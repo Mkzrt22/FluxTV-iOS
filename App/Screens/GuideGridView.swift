@@ -165,8 +165,19 @@ struct GuideGridView: View {
 
     // ───────────────────────────── Grille ─────────────────────────────
 
+    /// Trait de l'heure qu'il est.
+    private func nowLine(_ x: CGFloat) -> some View {
+        Rectangle().fill(Theme.onAir).frame(width: 2).frame(maxHeight: .infinity)
+            .offset(x: x)
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
+    }
+
     private func grid(_ channels: [LiveChannel], _ days: [Date], _ window: GuideWindow, side: CGFloat, width: CGFloat) -> some View {
-        ScrollView {
+        // Peu de chaînes : le trait s'arrête avec la dernière. Longue liste : il couvre l'écran, sans défiler avec elle.
+        let line = window.place(now).map { side + width * $0 }
+        let short = channels.count <= 30
+        return ScrollView {
             LazyVStack(alignment: .leading, spacing: Theme.s(5)) {
                 ForEach(channels) { ch in
                     GuideRow(channel: ch, days: days, window: window, side: side, width: width, now: now, focus: $focus,
@@ -176,17 +187,11 @@ struct GuideGridView: View {
                 }
             }
             .padding(.vertical, Theme.s(6))
+            .overlay(alignment: .topLeading) { if short, let line { nowLine(line) } }
         }
         .id(category)
         .tvFocusSection()
-        .overlay(alignment: .topLeading) {
-            if let x = window.place(now) {
-                Rectangle().fill(Theme.onAir).frame(width: 2).frame(maxHeight: .infinity)
-                    .offset(x: side + width * x)
-                    .allowsHitTesting(false)
-                    .accessibilityHidden(true)
-            }
-        }
+        .overlay(alignment: .topLeading) { if !short, let line { nowLine(line) } }
         #if os(iOS)
         // Glisser de côté : une heure de plus ou de moins
         .simultaneousGesture(DragGesture(minimumDistance: 30).onEnded { v in

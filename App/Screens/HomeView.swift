@@ -3,6 +3,7 @@ import SwiftUI
 /// Accueil : reprise en grand, puis rangées (reprises, chaînes, nouveautés, séries, favoris).
 struct HomeView: View {
     @EnvironmentObject private var app: AppModel
+    @Environment(\.dynamicTypeSize) private var textSize
     @State private var latestMovies: [Movie] = []
     @State private var featuredSeries: [Series] = []
     @State private var moviesGroup: String?
@@ -34,6 +35,9 @@ struct HomeView: View {
             }
             .padding(.vertical, Theme.s(16))
         }
+        #if os(iOS)
+        .overlay { StatusBarShade() }
+        #endif
         .fluxScreen()
         .detailDestinations()
         #if os(iOS)
@@ -129,7 +133,10 @@ struct HomeView: View {
     private var header: some View {
         HStack(alignment: .center, spacing: Theme.s(14)) {
             BrandLogo(size: 32)
-            Text(greeting).font(Theme.body(14)).foregroundStyle(Theme.textDim)
+            // Très gros caractères : la place va au nom de l'app et aux boutons
+            if !textSize.isAccessibilitySize {
+                Text(greeting).font(Theme.body(14)).foregroundStyle(Theme.textDim)
+            }
             Spacer()
             if app.accountProblem == nil, let days = app.account?.daysLeft(), days <= 30 {
                 Text(days == 0 ? T("Abonnement expiré", "Subscription expired")

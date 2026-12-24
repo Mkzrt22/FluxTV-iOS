@@ -72,6 +72,10 @@ extension Color {
 
 /// Fond de l'app : nuit dégradée et deux lueurs (indigo, violet).
 struct AppBackground: View {
+    var body: some View { BackgroundPaint().ignoresSafeArea() }
+}
+
+private struct BackgroundPaint: View {
     var body: some View {
         ZStack {
             LinearGradient(colors: [Theme.bg, Theme.abyss], startPoint: .top, endPoint: .bottom)
@@ -80,9 +84,33 @@ struct AppBackground: View {
             RadialGradient(colors: [Theme.violet.opacity(0.16), .clear], center: UnitPoint(x: 0.95, y: 0.25),
                            startRadius: 0, endRadius: Theme.s(460))
         }
-        .ignoresSafeArea()
     }
 }
+
+#if os(iOS)
+/// Page sans barre de titre : ce qui défile s'efface sous l'heure et la batterie, au lieu de s'y mélanger. C'est le haut du
+/// fond de l'écran, repassé devant : il ne se voit pas tant que rien ne passe dessous.
+struct StatusBarShade: View {
+    var body: some View {
+        GeometryReader { geo in
+            let top = geo.safeAreaInsets.top
+            if top > 0 {
+                BackgroundPaint()
+                    .frame(width: geo.size.width, height: geo.size.height + top + geo.safeAreaInsets.bottom)
+                    .frame(height: top + 10, alignment: .top)
+                    .clipped()
+                    .mask {
+                        LinearGradient(stops: [.init(color: .black, location: 0), .init(color: .black, location: 0.72), .init(color: .clear, location: 1)],
+                                       startPoint: .top, endPoint: .bottom)
+                    }
+                    .offset(y: -top)
+            }
+        }
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+    }
+}
+#endif
 
 /// Petite étiquette en capitales espacées (« EN DIRECT », « FILMS »…).
 struct Eyebrow: View {
@@ -364,6 +392,8 @@ struct BrandLogo: View {
                 .frame(width: Theme.s(size), height: Theme.s(size))
                 .clipShape(RoundedRectangle(cornerRadius: Theme.s(size * 0.24), style: .continuous))
             Text("FluxTV").font(Theme.display(size * 0.62)).foregroundStyle(Theme.text)
+                // Jamais coupé en deux, même en très gros caractères
+                .lineLimit(1).fixedSize()
         }
         .accessibilityElement(children: .combine)
         .accessibilityLabel("FluxTV")
