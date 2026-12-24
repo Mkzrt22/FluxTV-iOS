@@ -15,13 +15,16 @@ on:
       essai:
         description: "Un seul essai du parcours, par exemple test4Reglages (vide : tous)"
         default: ""
+      machine:
+        description: "Mac de GitHub : macos-latest, ou macos-26-intel quand la file d'attente du premier est trop longue"
+        default: "macos-latest"
 permissions:
   contents: write
 jobs:
   parcours:
     if: inputs.parcours != ''
-    runs-on: macos-latest
-    timeout-minutes: 60
+    runs-on: ${{ inputs.machine }}
+    timeout-minutes: 120
     steps:
       - uses: actions/checkout@v4
       - name: Parcours
