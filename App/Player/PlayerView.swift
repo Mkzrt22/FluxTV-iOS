@@ -129,7 +129,10 @@ struct PlayerView: View {
 
     @ViewBuilder private var statusLayer: some View {
         if let message = session.failureMessage {
-            ErrorCard(message: message, onRetry: { session.retry() }, onClose: { session.close() })
+            ErrorCard(message: message, zaps: item.isLive && session.channels.count > 1, onRetry: { session.retry() }, onClose: { session.close() })
+                #if os(tvOS)
+                .onMoveCommand { move in if item.isLive, move == .up || move == .down { zap(by: move == .down ? 1 : -1) } }
+                #endif
         } else if session.phase != .playing, !session.isPaused, session.upNext == nil {
             VStack(spacing: Theme.s(14)) {
                 ProgressView().tint(.white).scaleEffect(1.4 * Theme.scale)
@@ -478,6 +481,8 @@ private struct RemotePresses: UIViewRepresentable {
 
 private struct ErrorCard: View {
     let message: String
+    /// Direct : on peut passer à une autre chaîne sans fermer le lecteur.
+    let zaps: Bool
     let onRetry: () -> Void
     let onClose: () -> Void
 
@@ -488,10 +493,19 @@ private struct ErrorCard: View {
             Text(T("Lecture interrompue", "Playback interrupted")).font(Theme.title(20)).foregroundStyle(.white)
             Text(message).font(Theme.bodyRegular(14)).foregroundStyle(Theme.textDim).multilineTextAlignment(.center)
             HStack(spacing: Theme.s(12)) {
-                PillButton(title: T("Réessayer", "Retry"), systemImage: "arrow.clockwise", action: onRetry)
+                PillButton(title: T("Réessayer", "Retry"), systemImage: "arrow.clockwise", action: onRetry).takesFocus()
                 PillButton(title: T("Fermer", "Close"), primary: false, action: onClose)
             }
             .padding(.top, Theme.s(6))
+            #if os(tvOS)
+            if zaps {
+                HStack(spacing: Theme.s(6)) {
+                    Image(systemName: "chevron.up.chevron.down").foregroundStyle(.white)
+                    Text(T("changer de chaîne", "change channel")).foregroundStyle(Theme.textDim)
+                }
+                .font(Theme.body(13))
+            }
+            #endif
         }
         .padding(Theme.s(28))
         .frame(maxWidth: Theme.s(460))
@@ -517,7 +531,7 @@ private struct UpNextCard: View {
                     Text("\(episode.label) · \(episode.title)").font(Theme.title(18)).foregroundStyle(.white).lineLimit(2)
                     Text(T("Lecture dans \(countdown) s", "Playing in \(countdown) s", "Começa em \(countdown) s")).font(Theme.body(13)).foregroundStyle(Theme.textDim)
                     HStack(spacing: Theme.s(10)) {
-                        PillButton(title: T("Lire", "Play"), systemImage: "play.fill", action: onPlay)
+                        PillButton(title: T("Lire", "Play"), systemImage: "play.fill", action: onPlay).takesFocus()
                         PillButton(title: T("Annuler", "Cancel"), primary: false, action: onCancel)
                     }
                     .padding(.top, Theme.s(4))

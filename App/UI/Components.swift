@@ -27,8 +27,8 @@ struct PosterCard: View {
             }
             .overlay(alignment: .topLeading) {
                 HStack(spacing: Theme.s(4)) {
-                    if watched { Badge(text: T("Vu", "Watched"), style: .accent) }
-                    ForEach(badges.prefix(2), id: \.self) { Badge(text: $0) }
+                    if watched { Badge(text: T("Vu", "Watched"), style: .onImage) }
+                    ForEach(badges.prefix(2), id: \.self) { Badge(text: $0, style: .onImage) }
                 }
                 .padding(Theme.s(6))
             }

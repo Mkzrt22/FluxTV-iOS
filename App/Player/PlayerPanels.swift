@@ -187,12 +187,12 @@ struct OptionsPanel: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: Theme.s(10)) {
                     #if os(tvOS)
-                    ForEach(actions) { a in ActionRow(title: a.title, icon: a.icon, action: a.run) }
+                    ForEach(actions) { a in ActionRow(title: a.title, icon: a.icon, action: a.run).takesFocus(a.id == actions.first?.id) }
                     #endif
                     audio
                     subtitles
                     section(T("Image", "Picture"))
-                    ChoiceChips(values: AspectMode.allCases, selected: engine.aspect, label: \.label) { engine.setAspect($0) }
+                    ChoiceChips(values: AspectMode.allCases, selected: engine.aspect, label: \.label, takesFocus: actions.isEmpty) { engine.setAspect($0) }
                     if !item.isLive {
                         section(T("Vitesse", "Speed"))
                         ChoiceChips(values: PlaybackSpeed.all, selected: session.speed, label: PlaybackSpeed.label) { session.setSpeed($0) }
@@ -345,6 +345,8 @@ struct ChoiceChips<Value: Hashable>: View {
     let values: [Value]
     let selected: Value
     let label: (Value) -> String
+    /// Apple TV : la télécommande va d'elle-même sur le choix actuel.
+    var takesFocus = false
     let action: (Value) -> Void
 
     var body: some View {
@@ -359,6 +361,7 @@ struct ChoiceChips<Value: Hashable>: View {
                         .contentShape(Capsule())
                 }
                 .buttonStyle(FluxButtonStyle(focusScale: 1.06, cornerRadius: 40))
+                .takesFocus(takesFocus && on)
                 .accessibilityAddTraits(on ? .isSelected : [])
             }
         }

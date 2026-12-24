@@ -101,7 +101,8 @@ struct Badge: View {
     let text: String
     var style: Style = .neutral
 
-    enum Style { case neutral, live, accent, gold }
+    /// `onImage` : posée sur une affiche, claire ou sombre.
+    enum Style { case neutral, live, accent, gold, onImage }
 
     var body: some View {
         HStack(spacing: Theme.s(4)) {
@@ -121,7 +122,7 @@ struct Badge: View {
 
     private var foreground: Color {
         switch style {
-        case .live: return .white
+        case .live, .onImage: return .white
         case .gold: return Theme.gold
         case .accent: return Theme.accentBright
         case .neutral: return Theme.textDim
@@ -134,6 +135,7 @@ struct Badge: View {
         case .gold: return Theme.gold.opacity(0.12)
         case .accent: return Theme.accent.opacity(0.18)
         case .neutral: return Color.white.opacity(0.08)
+        case .onImage: return Color.black.opacity(0.66)
         }
     }
 
@@ -143,6 +145,7 @@ struct Badge: View {
         case .gold: return Theme.gold.opacity(0.4)
         case .accent: return Theme.accentBright.opacity(0.45)
         case .neutral: return Color.white.opacity(0.12)
+        case .onImage: return Color.white.opacity(0.2)
         }
     }
 }
@@ -368,14 +371,45 @@ private struct Readable: ViewModifier {
             .padding(-Theme.s(8))
     }
 }
+
+/// Bouton qui prend la télécommande quand il paraît.
+private struct TakesFocus: ViewModifier {
+    let active: Bool
+    @FocusState private var focused: Bool
+
+    func body(content: Content) -> some View {
+        content
+            .focused($focused)
+            .onAppear { if active { focused = true } }
+    }
+}
 #endif
 
 extension View {
+    /// Apple TV : premier bouton d'un panneau ou d'une carte ouverts par-dessus un écran. La télécommande y va d'elle-même ; sans
+    /// cela, elle resterait sur l'écran de dessous. Sans effet ailleurs.
+    @ViewBuilder func takesFocus(_ active: Bool = true) -> some View {
+        #if os(tvOS)
+        modifier(TakesFocus(active: active))
+        #else
+        self
+        #endif
+    }
+
     /// Apple TV : un écran ne défile que si la télécommande a où s'arrêter. Pour les longs textes ; sans effet ailleurs.
     /// Son fond dépasse un peu le texte : il lui faut `readableMargin` autour.
     @ViewBuilder func tvReadable() -> some View {
         #if os(tvOS)
         modifier(Readable())
+        #else
+        self
+        #endif
+    }
+
+    /// Apple TV : la télécommande a où s'arrêter pendant un chargement. Sans rien de choisi, la touche Menu n'arrive plus à l'écran.
+    @ViewBuilder func tvAnchor() -> some View {
+        #if os(tvOS)
+        focusable()
         #else
         self
         #endif

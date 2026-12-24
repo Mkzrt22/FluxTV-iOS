@@ -25,7 +25,9 @@ class Parcours: XCTestCase {
 
     override func setUp() { continueAfterFailure = true }
 
-    func open(_ args: String..., wait: Double = 5) {
+    func open(_ args: String..., wait: Double = 5) { launch(args, wait: wait) }
+
+    func launch(_ args: [String], wait: Double) {
         app.terminate()
         app.launchArguments = args
         app.launch()
@@ -79,6 +81,15 @@ final class ParcoursTV: Parcours {
         }
     }
 
+    /// Ouvre l'app et attend que la télécommande soit placée ; le journal dit si elle l'était d'elle-même.
+    private func start(_ args: String..., photo name: String? = nil, wait: Double = 8) {
+        launch(args, wait: wait)
+        if let name { photo(name) }
+        let placed = focus
+        print("▸ à l'ouverture → \(placed)")
+        if placed == "RIEN" { press("down") }
+    }
+
     /// Avance jusqu'à l'élément voulu.
     @discardableResult private func reach(_ text: String, _ key: String, max: Int = 18) -> Bool {
         for _ in 0...max {
@@ -121,9 +132,8 @@ final class ParcoursTV: Parcours {
         open()
         photo("01-langue")
         remote("down up 2")
-        open("-FluxTVLang", "fr")
-        photo("02-bienvenue")
-        remote("down 6 up 8 photo:03-bienvenue-haut")
+        start("-FluxTVLang", "fr", photo: "02-bienvenue", wait: 5)
+        remote("down 5 up 8 photo:03-bienvenue-haut")
         guard reach("Depuis mon téléphone", "down") else { return }
         remote("select wait:3 photo:04-telephone")
         let address = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'http://'")).firstMatch.label
@@ -139,21 +149,21 @@ final class ParcoursTV: Parcours {
     }
 
     func test2Accueil() {
-        open("-FluxTVLang", "fr", "-lastTab", "home", wait: 8)
-        remote("photo:07-accueil down 2 right 2 photo:08-accueil-rangee down 3 photo:09-accueil-bas menu wait:1 photo:10-accueil-retour")
+        start("-FluxTVLang", "fr", "-lastTab", "home", photo: "07-accueil")
+        remote("down right 2 photo:08-accueil-rangee down 3 photo:09-accueil-bas menu wait:1 photo:10-accueil-retour")
     }
 
     func test3Direct() {
-        open("-FluxTVLang", "fr", "-lastTab", "live", wait: 8)
-        remote("photo:11-direct down 3 right photo:12-direct-chaines down 4 long photo:13-direct-menu-chaine menu left long photo:14-direct-menu-categorie menu")
+        start("-FluxTVLang", "fr", "-lastTab", "live", photo: "11-direct")
+        remote("down 2 right photo:12-direct-chaines down 4 long photo:13-direct-menu-chaine menu left long photo:14-direct-menu-categorie menu")
         reach("Guide TV", "up")
-        remote("select wait:3 photo:15-guide down 2 photo:16-guide-case right 3 photo:16-guide-suite long photo:16-guide-menu menu select wait:1 photo:17-guide-programme menu wait:1")
+        remote("select wait:3 photo:15-guide down 2 photo:16-guide-case right 3 photo:16-guide-suite long photo:16-guide-menu menu select wait:1 photo:17-guide-programme right wait:1 photo:17-guide-programme-focus menu wait:1")
         remote("left 9 wait:1 photo:18-guide-passe select wait:1 photo:18-guide-revoir menu wait:1 menu wait:1 photo:19-direct-retour")
     }
 
     func test4Reglages() {
-        open("-FluxTVLang", "fr", "-lastTab", "settings", wait: 8)
-        remote("photo:20-reglages down 9 photo:21-reglages-milieu down 9 photo:22-reglages-bas")
+        start("-FluxTVLang", "fr", "-lastTab", "settings", photo: "20-reglages")
+        remote("down 8 photo:21-reglages-milieu down 9 photo:22-reglages-bas")
         if reach("Mes pays", "up") {
             remote("select wait:3 photo:23-pays")
             if reach("France", "down") { remote("select photo:24-pays-choisi") }
@@ -189,29 +199,35 @@ final class ParcoursTV: Parcours {
     }
 
     func test5Film() {
-        open("-FluxTVLang", "fr", "-lastTab", "movies", wait: 8)
-        remote("photo:50-films down 2 right 2 photo:51-films-focus select wait:3 photo:52-fiche down photo:53-fiche-bas")
-        reach("Lecture", "up")
-        remote("select wait:12 photo:54-film select wait:1 photo:55-film-pause select right 3 wait:1 photo:56-film-avance wait:3 down wait:1 photo:57-film-options down 4 photo:58-film-options-bas")
-        remote("menu wait:1 photo:59-film-ferme-options wait:6 photo:60-film-seul menu wait:3 photo:61-fiche-retour")
+        start("-FluxTVLang", "fr", "-lastTab", "movies", photo: "50-films")
+        guard reach("Film d", "down") else { return }
+        remote("right 2 photo:51-films-focus select wait:3 photo:52-fiche down photo:53-fiche-bas")
+        guard reach("Lecture", "up") else { return }
+        remote("select wait:12 photo:54-film select wait:1 photo:55-film-pause select right 3 wait:1 photo:56-film-avance wait:3 down wait:1 photo:57-film-options")
+        if reach("Português", "down") { remote("photo:58-film-son select wait:3 photo:58-film-son-choisi") }
+        remote("down 6 photo:58-film-options-bas menu wait:1 photo:59-film-ferme-options wait:6 photo:60-film-seul menu wait:3 photo:61-fiche-retour")
+        // La reprise : proposée sur la fiche, puis à l'accueil
+        remote("select wait:8 photo:61-film-reprise wait:6 menu wait:3")
     }
 
     func test6Lecteur() {
-        open("-FluxTVLang", "fr", "-lastTab", "live", wait: 8)
-        remote("down 3 right select wait:10 photo:62-chaine down wait:6 photo:63-zapping select wait:1 photo:64-liste-chaines down 3 photo:65-liste-focus select wait:8 photo:66-chaine-choisie")
-        remote("right wait:1 photo:67-programme down 2 photo:68-programme-focus menu wait:1 pause wait:1 photo:69-options-direct menu wait:6 menu menu wait:2 photo:70-sortie")
+        start("-FluxTVLang", "fr", "-lastTab", "live")
+        remote("down 2 right select wait:10 photo:62-chaine down wait:6 photo:63-zapping select wait:1 photo:64-liste-chaines down 3 photo:65-liste-focus select wait:8 photo:66-chaine-choisie")
+        remote("right wait:1 photo:67-programme down 2 photo:68-programme-focus menu wait:1 pause wait:1 photo:69-options-direct down 2 photo:69-options-focus menu wait:6 menu wait:2 photo:70-sortie")
+        // Une chaîne que le fournisseur refuse : le message prend la télécommande, haut ou bas passe à une autre chaîne
+        if reach("Refusée", "down", max: 30) { remote("select wait:20 photo:70-panne right left down wait:8 photo:70-panne-zapping menu wait:6 menu wait:2") }
     }
 
     func test7Recherche() {
-        open("-FluxTVLang", "fr", "-lastTab", "search", wait: 8)
-        remote("photo:71-recherche down 2 photo:72-recherche-bas")
+        start("-FluxTVLang", "fr", "-lastTab", "search", photo: "71-recherche")
+        remote("down photo:72-recherche-bas")
     }
 
     func test8Langues() {
         for l in ["en", "pt"] {
             for tab in ["home", "live", "settings"] {
-                open("-FluxTVLang", l, "-lastTab", tab, wait: 7)
-                remote("down 3 photo:80-\(l)-\(tab)")
+                start("-FluxTVLang", l, "-lastTab", tab, wait: 7)
+                remote("down 2 photo:80-\(l)-\(tab)")
             }
         }
     }

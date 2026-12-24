@@ -2,7 +2,7 @@
 """
 Faux fournisseur pour les essais automatiques : comptes Xtream et playlist M3U inventés, mires fabriquées sur place.
 Rien d'extérieur, aucun vrai contenu ; il n'écoute que sur cette machine (127.0.0.1).
-Compte : « essai » / « essai ». La chaîne « Coupure » s'interrompt toutes les 20 s, « Figée » cesse d'envoyer sans fermer.
+Compte : « essai » / « essai ». La chaîne « Coupure » s'interrompt toutes les 20 s, « Figée » cesse d'envoyer sans fermer, « Refusée » ne répond qu'une erreur.
 
   python3 fournisseur.py <dossier des mires> [port]
 """
@@ -17,7 +17,7 @@ LIVE = [("1", "FR| ESSAI GÉNÉRAL"), ("2", "FR| ESSAI SPORT FHD"), ("3", "BR| E
 CHAINES = [(100 + i, nom, rubrique) for i, (nom, rubrique) in enumerate([
     ("FR| Essai Un FHD", "1"), ("FR| Essai Deux HD", "1"), ("FR| Essai Trois 4K HEVC", "1"), ("FR| Coupure", "1"), ("FR| Figée", "1"),
     ("FR| Sport Essai 1 FHD", "2"), ("FR| Sport Essai 2 HD", "2"), ("BR| Canal Ensaio FHD [Dublado]", "3"), ("BR| Ensaio Notícias HD", "3"),
-    ("UK| Test News HD", "4"), ("UK| Test Weather", "4"), ("Radio Essai", "5"), ("XXX Essai", "6")])]
+    ("UK| Test News HD", "4"), ("UK| Test Weather", "4"), ("Radio Essai", "5"), ("XXX Essai", "6"), ("FR| Refusée", "1")])]
 CHAINES += [(200 + i, f"FR| Essai {i:02d} HD", "1") for i in range(4, 40)]
 FILMS = [(500 + i, f"FR| Film d’essai {i} ({2000 + i}) [MULTI]", str(1 + i % 3)) for i in range(1, 25)]
 SERIES = [(700 + i, f"FR| Série d’essai {i} ({2010 + i})", "1") for i in range(1, 9)]
@@ -141,6 +141,7 @@ class Fournisseur(http.server.BaseHTTPRequestHandler):
         numero, _, genre = parts[-1].partition(".")
         if parts[0] in ("movie", "series"): return self.fichier(f"{DOSSIER}/film.mkv", "video/x-matroska")
         if genre == "m3u8": return self.rend("", code=404)          # ce fournisseur ne connaît que le TS : l'app doit y passer seule
+        if numero == "113": return self.rend("", code=403)
         source = "radio.mp3" if numero == "111" else "chaine.ts"
         lecteur = subprocess.Popen(["ffmpeg", "-loglevel", "quiet", "-re", "-stream_loop", "-1", "-i", f"{DOSSIER}/{source}", "-c", "copy",
                                     "-f", "mp3" if source.endswith("mp3") else "mpegts", "-"], stdout=subprocess.PIPE)

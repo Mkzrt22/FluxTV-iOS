@@ -143,7 +143,7 @@ struct LiveView: View {
         #if os(tvOS)
         // Le titre reste en place : une liste qui commence en haut de l'écran défile sous les onglets
         return VStack(alignment: .leading, spacing: 0) {
-            listHeader(title, list, favorites).padding(.top, Theme.s(10)).padding(.horizontal, Theme.s(4))
+            listHeader(title, list, favorites).padding(.top, Theme.s(10)).padding(.horizontal, Theme.s(8))
             channelRows(list, favorites)
         }
         .tvFocusSection()
@@ -189,7 +189,8 @@ struct LiveView: View {
                     }
                 }
             }
-            .padding(.horizontal, useSidebar ? Theme.s(4) : Theme.pagePadding)
+            // La chaîne choisie à la télécommande grandit un peu : son contour a la place de rester entier
+            .padding(.horizontal, useSidebar ? Theme.s(8) : Theme.pagePadding)
             .padding(.trailing, useSidebar ? Theme.pagePadding : 0)
             .padding(.vertical, Theme.s(10))
         }

@@ -13,6 +13,8 @@ struct DayGuide: View {
     @State private var gap = GuideGap.notListed
     @State private var day = Calendar.current.startOfDay(for: Date())
     @State private var opened: Programme?
+    /// Dernier programme ouvert : la liste revient dessus.
+    @State private var last: Programme?
     @FocusState private var focused: Date?
 
     var body: some View {
@@ -27,14 +29,16 @@ struct DayGuide: View {
                 }
             } else if let all = programmes {
                 if all.isEmpty {
-                    StateMessage(systemImage: "calendar", title: gap.title, message: gap.advice, actionTitle: gap == .unavailable ? T("Réessayer", "Retry") : nil) {
-                        Task { await load() }
+                    if gap == .unavailable {
+                        StateMessage(systemImage: "calendar", title: gap.title, message: gap.advice, actionTitle: T("Réessayer", "Retry")) { Task { await load() } }
+                    } else {
+                        StateMessage(systemImage: "calendar", title: gap.title, message: gap.advice).tvReadable()
                     }
                 } else {
                     list(all)
                 }
             } else {
-                LoadingView(text: T("Chargement du programme…", "Loading schedule…"))
+                LoadingView(text: T("Chargement du programme…", "Loading schedule…")).tvAnchor()
             }
         }
         .task(id: channel.id) { await load() }
@@ -73,7 +77,7 @@ struct DayGuide: View {
                             Text(GuideGap.notListed.title).font(Theme.body(14)).foregroundStyle(Theme.textDim).padding(.vertical, Theme.s(24))
                         }
                         ForEach(shown, id: \.start) { p in
-                            Button { opened = p } label: { ProgrammeRow(channel: channel, programme: p, playing: p == playing) }
+                            Button { opened = p; last = p } label: { ProgrammeRow(channel: channel, programme: p, playing: p == playing) }
                                 .buttonStyle(FluxButtonStyle(focusScale: 1.02, cornerRadius: 14))
                                 .focused($focused, equals: p.start)
                                 .id(p.start)
@@ -89,9 +93,10 @@ struct DayGuide: View {
         }
     }
 
-    /// Le programme en cours d'abord sous les yeux.
+    /// Le programme en cours d'abord sous les yeux ; au retour d'un détail, celui qu'on vient de lire.
     private func center(_ shown: [Programme], _ proxy: ScrollViewProxy) {
-        guard let p = shown.first(where: { $0 == playing || (playing == nil && $0.isNow()) }) ?? shown.first(where: { $0.isNow() }) ?? shown.first else { return }
+        guard let p = shown.first(where: { $0 == last }) ?? shown.first(where: { $0 == playing || (playing == nil && $0.isNow()) })
+                ?? shown.first(where: { $0.isNow() }) ?? shown.first else { return }
         proxy.scrollTo(p.start, anchor: .center)
         focused = p.start
     }
@@ -113,6 +118,7 @@ struct DayGuide: View {
         guard let repo = app.repo else { return }
         programmes = nil
         opened = nil
+        last = nil
         let today = Calendar.current.startOfDay(for: Date())
         let past = channel.hasReplay ? min(channel.archiveDays, Catchup.maxDays) : 0
         let list = await repo.programmes(for: channel, from: today.addingTimeInterval(-Double(past) * 86_400), to: today.addingTimeInterval(8 * 86_400))
@@ -184,19 +190,24 @@ struct ProgrammeCard: View {
                 Text(T("Pas de replay pour ce programme", "No replay for this program")).font(Theme.body(14)).foregroundStyle(Theme.textDim)
             }
             FlowLayout(spacing: Theme.s(10)) {
-                if live { PillButton(title: T("Regarder", "Watch"), systemImage: "play.fill", action: onWatch) }
+                if live { PillButton(title: T("Regarder", "Watch"), systemImage: "play.fill", action: onWatch).takesFocus() }
                 if replay {
                     PillButton(title: live ? T("Depuis le début", "From the beginning") : T("Revoir", "Watch again"), systemImage: "arrow.counterclockwise", primary: !live) {
                         onReplay(programme)
                     }
+                    .takesFocus(!live)
                 }
                 if !live && !past {
                     let set = app.hasReminder(programme, channel)
                     PillButton(title: set ? T("Annuler le rappel", "Cancel the reminder") : T("Me prévenir", "Remind me"), systemImage: set ? "bell.slash" : "bell", primary: !set) {
                         app.toggleReminder(programme, channel)
                     }
+                    .takesFocus()
                 }
-                if !live { PillButton(title: T("Regarder la chaîne", "Watch the channel"), systemImage: "tv", primary: false, action: onWatch) }
+                if !live {
+                    PillButton(title: T("Regarder la chaîne", "Watch the channel"), systemImage: "tv", primary: false, action: onWatch)
+                        .takesFocus(past && !replay)
+                }
                 let favorite = app.library.isFavorite(channel.id)
                 RoundIconButton(systemImage: favorite ? "star.fill" : "star", tint: favorite ? Theme.gold : Theme.text,
                                 label: favorite ? T("Retirer des favoris", "Remove from favorites") : T("Ajouter aux favoris", "Add to favorites")) {

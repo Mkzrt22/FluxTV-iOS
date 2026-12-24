@@ -96,6 +96,7 @@ struct RootView: View {
         .disabled(intro)
         .overlay { if intro { IntroView { intro = false } } }
         #if os(tvOS)
+        .onChange(of: intro) { _, on in if !on { Self.placeRemote() } }
         // En bas : en haut, les messages couvriraient les onglets
         .messages(at: .bottom)
         // Rappel d'un programme : ⏯ l'ouvre, où que soit la télécommande
@@ -126,6 +127,19 @@ struct RootView: View {
             app.releaseMemory()
         }
     }
+
+    #if os(tvOS)
+    /// Rien ne peut être choisi pendant l'animation d'ouverture. Ensuite, la télécommande se place sans attendre un premier appui.
+    private static func placeRemote() {
+        Task { @MainActor in
+            try? await Task.sleep(nanoseconds: 100_000_000)
+            guard let window = UIApplication.shared.connectedScenes.compactMap({ ($0 as? UIWindowScene)?.keyWindow }).first,
+                  let remote = UIFocusSystem.focusSystem(for: window), remote.focusedItem == nil else { return }
+            remote.requestFocusUpdate(to: window)
+            remote.updateFocusIfNeeded()
+        }
+    }
+    #endif
 }
 
 /// Écrans ouverts depuis l'accueil (en plus des fiches).
