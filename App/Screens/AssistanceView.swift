@@ -5,7 +5,9 @@ import UIKit
 struct AssistanceView: View {
     @EnvironmentObject private var app: AppModel
 
-    private static let help = "https://getfluxtv.com/assistance/"
+    /// Page du site, en français ou en anglais (il n'y en a pas en portugais).
+    private static var help: String { "https://" + helpPage + "/" }
+    private static var helpPage: String { T("getfluxtv.com/assistance", "getfluxtv.com/en/help", "getfluxtv.com/en/help") }
     private static let email = "fluxtv.support@gmail.com"
 
     #if os(tvOS)
@@ -16,7 +18,7 @@ struct AssistanceView: View {
                 QRCode(text: Self.help, size: 190).padding(.bottom, Theme.s(8))
                 Text(T("Aide et questions fréquentes", "Help and FAQ")).font(Theme.title(20)).foregroundStyle(Theme.text)
                 Text(T("Scanne ce QR code avec ton téléphone, ou écris-nous\u{A0}:", "Scan this QR code with your phone, or email us:")).font(Theme.body(15)).foregroundStyle(Theme.textDim)
-                Text(verbatim: "getfluxtv.com/assistance\n" + Self.email).font(Theme.label(15)).foregroundStyle(Theme.accentBright)
+                Text(verbatim: Self.helpPage + "\n" + Self.email).font(Theme.label(15)).foregroundStyle(Theme.accentBright)
             }
             .frame(width: Theme.s(320), alignment: .leading)
             VStack(alignment: .leading, spacing: Theme.s(14)) {
