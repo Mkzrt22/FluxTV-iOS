@@ -1,7 +1,7 @@
 #!/bin/bash
-# GitHub : captures d'écran pour la fiche App Store, aux tailles demandées par Apple, en français
-# et en anglais, avec la démonstration (films libres de la Blender Foundation, aucune chaîne
-# protégée à l'écran) :
+# GitHub : captures d'écran pour la fiche App Store, aux tailles demandées par Apple, en français,
+# en anglais et en portugais du Brésil, avec la démonstration (films libres de la Blender Foundation,
+# aucune chaîne protégée à l'écran) :
 #   iPhone 6,9 pouces  1320 × 2868 (lecteur : 2868 × 1320)
 #   iPad 13 pouces     2752 × 2064 (à l'horizontale)
 #   Apple TV           capturée en 3840 × 2160, réduite en 1920 × 1080
@@ -112,13 +112,14 @@ barre() {
 # Simulateur remis à neuf ($1), système dans la langue $2 (date de la barre d'état de l'iPad),
 # app $3 installée. Aucune source enregistrée, rien de regardé.
 preparer() {
-  local loc=en_US
+  local loc=en_US langue="$2"
   [ "$2" = fr ] && loc=fr_FR
+  [ "$2" = pt ] && loc=pt_BR && langue=pt-BR
   xcrun simctl shutdown "$1" > /dev/null 2>&1
   xcrun simctl erase "$1" >> "$OUT/journaux/simulateur.txt" 2>&1 || log "  (effacement impossible)"
   demarrer "$1"
   if [ "$4" != tv ]; then
-    xcrun simctl spawn "$1" defaults write -g AppleLanguages -array "$2" >> "$OUT/journaux/simulateur.txt" 2>&1
+    xcrun simctl spawn "$1" defaults write -g AppleLanguages -array "$langue" >> "$OUT/journaux/simulateur.txt" 2>&1
     xcrun simctl spawn "$1" defaults write -g AppleLocale -string "$loc" >> "$OUT/journaux/simulateur.txt" 2>&1
     xcrun simctl shutdown "$1" > /dev/null 2>&1
     demarrer "$1"
@@ -212,6 +213,7 @@ serie() {
   essai "$u" "$p-$l-bienvenue" 8 "${L[@]}" ${O[@]+"${O[@]}"}
   # TV en direct avant toute lecture : catégorie « Toutes »
   essai "$u" "$p-$l-direct" 12 "${L[@]}" ${O[@]+"${O[@]}"} -FluxTVDemo YES -lastTab live
+  essai "$u" "$p-$l-guide" 14 "${L[@]}" ${O[@]+"${O[@]}"} -FluxTVDemo YES -lastTab live -FluxTVGuide YES
   # Lecteur, commandes affichées (iPhone et iPad à l'horizontale)
   essai "$u" "$p-$l-lecture-direct" 22 "${L[@]}" ${P[@]+"${P[@]}"} -FluxTVDemo YES -FluxTVKeepControls YES -FluxTVPlay demo:live2
   essai "$u" "$p-$l-lecture-film" "16 6 6" "${L[@]}" ${P[@]+"${P[@]}"} -FluxTVDemo YES -FluxTVKeepControls YES \
@@ -237,7 +239,7 @@ if compiler FluxTV "iOS Simulator" ios "$APP"; then
     if [ -z "$UDID" ]; then log "✘ aucun simulateur pour $p"; continue; fi
     demarrer "$UDID"
     log "→ $(xcrun simctl list devices | grep "$UDID" | sed -E 's/^ +//; s/ \([0-9A-F-]{36}\)//')"
-    for l in fr en; do serie "$UDID" "$p" "$l" "$APP"; done
+    for l in fr en pt; do serie "$UDID" "$p" "$l" "$APP"; done
     xcrun simctl shutdown "$UDID" > /dev/null 2>&1
   done
 fi
@@ -249,7 +251,7 @@ if compiler "FluxTV TV" "tvOS Simulator" tvos "$APP"; then
   if [ -n "$UDID" ]; then
     demarrer "$UDID"
     log "→ $(xcrun simctl list devices | grep "$UDID" | sed -E 's/^ +//; s/ \([0-9A-F-]{36}\)//')"
-    for l in fr en; do serie "$UDID" tv "$l" "$APP"; done
+    for l in fr en pt; do serie "$UDID" tv "$l" "$APP"; done
     xcrun simctl shutdown "$UDID" > /dev/null 2>&1
     for f in "$OUT"/tv-*.png; do
       [ -f "$f" ] || continue

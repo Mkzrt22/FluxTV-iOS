@@ -5,7 +5,7 @@ exactes demandées par Apple, sans transparence. Les captures Apple TV restent b
     python3 montage.py <dossier des captures brutes> <dossier de sortie>
 
 Captures brutes : branche « ci-appstore », dossier « captures » (workflow « App Store -
-préparation »). Sortie : « francais/ » et « english/ », fichiers numérotés dans l'ordre de la fiche.
+préparation »). Sortie : « francais/ », « english/ » et « portugues/ », fichiers numérotés dans l'ordre de la fiche.
 Polices de l'app (Sora, Manrope), couleurs de l'app (Theme.swift).
 """
 import os
@@ -45,6 +45,7 @@ TEXTES = {
         "accueil": ("Toute votre TV,\nau même endroit", "Chaînes, films et séries de votre abonnement"),
         "lecture-film": ("Un lecteur complet", "Formats, pistes audio et sous-titres"),
         "direct": ("La TV en direct,\navec le programme", "Guide XMLTV, favoris, zapping rapide"),
+        "guide": ("Le guide TV,\nchaîne par chaîne", "Programmes, replay et rappels"),
         "fiche-film": ("Reprenez là où\nvous en étiez", "Reprise automatique des films et des épisodes"),
         "fiche-serie": ("Saisons et épisodes\nenchaînés", "L'épisode suivant démarre tout seul"),
         "bienvenue": ("Ajoutez votre source\nen un instant", "Compte Xtream ou playlist M3U · aucune chaîne fournie"),
@@ -53,23 +54,33 @@ TEXTES = {
         "accueil": ("All your TV,\nin one place", "Live channels, movies and series from your subscription"),
         "lecture-film": ("A complete player", "Formats, audio tracks and subtitles"),
         "direct": ("Live TV with\nwhat's on now", "XMLTV guide, favorites, fast zapping"),
+        "guide": ("The TV guide,\nchannel by channel", "Programs, replay and reminders"),
         "fiche-film": ("Pick up where\nyou left off", "Movies and episodes resume automatically"),
         "fiche-serie": ("Seasons and episodes,\nback to back", "The next episode starts on its own"),
         "bienvenue": ("Add your source\nin seconds", "Xtream account or M3U playlist · no channels included"),
     },
+    "pt": {
+        "accueil": ("Toda a sua TV,\nem um só lugar", "Canais, filmes e séries da sua assinatura"),
+        "lecture-film": ("Um player completo", "Formatos, faixas de áudio e legendas"),
+        "direct": ("TV ao vivo\ncom a programação", "Guia XMLTV, favoritos, troca rápida de canal"),
+        "guide": ("O guia de TV,\ncanal por canal", "Programação, replay e lembretes"),
+        "fiche-film": ("Continue de\nonde parou", "Filmes e episódios retomados automaticamente"),
+        "fiche-serie": ("Temporadas e episódios\nem sequência", "O próximo episódio começa sozinho"),
+        "bienvenue": ("Adicione sua fonte\nem instantes", "Conta Xtream ou playlist M3U · nenhum canal incluído"),
+    },
 }
 # Ordre de la fiche (les premières comptent le plus). Sur iPad, le lecteur reste vertical : plus loin.
 ORDRE = {
-    "iphone-moyen": ["accueil", "lecture-film", "direct", "fiche-film", "fiche-serie", "bienvenue"],
-    "iphone": ["accueil", "lecture-film", "direct", "fiche-film", "fiche-serie", "bienvenue"],
-    "ipad": ["accueil", "direct", "fiche-film", "lecture-film", "fiche-serie", "bienvenue"],
+    "iphone-moyen": ["accueil", "lecture-film", "direct", "guide", "fiche-film", "fiche-serie", "bienvenue"],
+    "iphone": ["accueil", "lecture-film", "direct", "guide", "fiche-film", "fiche-serie", "bienvenue"],
+    "ipad": ["accueil", "direct", "guide", "fiche-film", "lecture-film", "fiche-serie", "bienvenue"],
 }
-PUCES = ["HLS", "MPEG-TS", "MP4", "MKV", "AVI", "AC3", "E-AC3", "DTS", "Sous-titres"]
-PUCES_EN = ["HLS", "MPEG-TS", "MP4", "MKV", "AVI", "AC3", "E-AC3", "DTS", "Subtitles"]
+FORMATS = ["HLS", "MPEG-TS", "MP4", "MKV", "AVI", "AC3", "E-AC3", "DTS"]
+PUCES = {"fr": FORMATS + ["Sous-titres"], "en": FORMATS + ["Subtitles"], "pt": FORMATS + ["Legendas"]}
 # Apple TV : captures brutes, dans cet ordre
-ECRANS_TV = ["accueil", "direct", "lecture-film", "fiche-film", "fiche-serie"]
+ECRANS_TV = ["accueil", "direct", "guide", "lecture-film", "fiche-film", "fiche-serie"]
 # Plusieurs instants du film (captures -1, -2, -3) : celui retenu, par appareil et par langue
-INSTANT = {"iphone": {"fr": 2, "en": 2}, "ipad": {"fr": 1, "en": 2}, "tv": {"fr": 3, "en": 3}}
+INSTANT = {"iphone": {"fr": 2, "en": 2, "pt": 2}, "ipad": {"fr": 1, "en": 2, "pt": 2}, "tv": {"fr": 3, "en": 3, "pt": 3}}
 
 
 def police(nom, taille):
@@ -164,7 +175,7 @@ def puces(d, w, y, mots, f, marge):
     return y
 
 
-def composer(capture, appareil_nom, titre, sous_titre, puces_mots=None):
+def composer(capture, appareil_nom, titre, sous_titre, puces_mots):
     rayon = RAYON[appareil_nom]
     W, H = TAILLES[appareil_nom]
     img = fond(W, H).convert("RGBA")
@@ -185,12 +196,12 @@ def composer(capture, appareil_nom, titre, sous_titre, puces_mots=None):
         f_p = police("Manrope-Bold.ttf", round(W * 0.046))
         # Hauteur des pastilles (dessinées à blanc sur une image jetable), pour centrer l'ensemble
         essai = ImageDraw.Draw(Image.new("RGB", (W, H)))
-        h_puces = puces(essai, W, 0, puces_mots or PUCES, f_p, marge)
+        h_puces = puces(essai, W, 0, puces_mots, f_p, marge)
         ecart = round(H * 0.06)
         bloc = cadre.height - 2 * om + ecart + h_puces
         y_cadre = y + max(0, (H - round(H * 0.04) - y - bloc) // 2)
         img.alpha_composite(cadre, ((W - cadre.width) // 2, y_cadre - om))
-        puces(d, W, y_cadre + cadre.height - 2 * om + ecart, puces_mots or PUCES, f_p, marge)
+        puces(d, W, y_cadre + cadre.height - 2 * om + ecart, puces_mots, f_p, marge)
     else:
         bas = round(H * (0.035 if portrait else 0.045))
         dispo_h = H - y - bas
@@ -228,7 +239,7 @@ def trouver(dossier, appareil_nom, langue, ecran):
 
 
 def main(src, dst):
-    for langue, dossier_l in (("fr", "francais"), ("en", "english")):
+    for langue, dossier_l in (("fr", "francais"), ("en", "english"), ("pt", "portugues")):
         for appareil_nom, dossier_e, prefixe in EMPLACEMENTS:
             out = os.path.join(dst, dossier_l, dossier_e)
             os.makedirs(out, exist_ok=True)
@@ -240,7 +251,7 @@ def main(src, dst):
                     continue
                 # iPhone : le lecteur a été capturé à l'horizontale
                 paysage = appareil_nom.startswith("iphone") and ecran.startswith("lecture")
-                img = composer(charger(f, paysage), appareil_nom, titre, sous, PUCES if langue == "fr" else PUCES_EN)
+                img = composer(charger(f, paysage), appareil_nom, titre, sous, PUCES[langue])
                 assert img.size == TAILLES[appareil_nom] and img.mode == "RGB"
                 img.save(os.path.join(out, f"{prefixe}-{n}-{ecran}.png"), optimize=True)
         out = os.path.join(dst, dossier_l, DOSSIER_TV)

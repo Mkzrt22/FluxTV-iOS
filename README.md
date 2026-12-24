@@ -1,4 +1,4 @@
-# FluxTV pour iPhone, iPad et Apple TV — version 1.2
+# FluxTV pour iPhone, iPad et Apple TV — version 1.3
 
 *Made by Kevin G*
 
@@ -10,19 +10,24 @@ que FluxTV sur Android : nuit profonde, indigo et violet, polices Sora et Manrop
 
 ## Ce que fait l'app
 
-- **Français et anglais** : la langue est demandée au premier lancement (celle de l'appareil
-  est proposée d'office), et se change à tout moment dans les réglages (« Langue · Language ») ;
-  l'interface est refaite aussitôt. Les deux versions de chaque texte sont côte à côte dans le
-  code : `T("Réglages", "Settings")` (fichier `Core/Sources/FluxCore/Tr.swift`).
+- **Français, anglais et portugais du Brésil** : la langue est demandée au premier lancement
+  (celle de l'appareil est proposée d'office), et se change à tout moment dans les réglages ;
+  l'interface est refaite aussitôt. Le français et l'anglais sont côte à côte dans le code :
+  `T("Réglages", "Settings")` (fichier `Core/Sources/FluxCore/Tr.swift`) ; le portugais est dans
+  une table à part, `Core/Sources/FluxCore/Portugues.swift` (un test échoue s'il manque un texte).
 
 - **Sources** :
   - un compte Xtream (serveur, utilisateur, mot de passe) ;
   - un lien de playlist M3U, avec guide TV XMLTV facultatif ;
+  - sur Apple TV, **depuis le téléphone** : un QR code ouvre une page où taper la source, à la
+    place de la télécommande (même Wi-Fi, rien ne passe par Internet) ;
   - le mode **Démonstration**, sans abonnement et hors ligne. Une mire créée pour FluxTV et
     deux films intégrés à l’app simulent trois chaînes en direct. Les mêmes films apparaissent
     dans Films et sous forme de deux épisodes dans Séries.
 
   Un lien « get.php?username=…&password=… » est reconnu tout seul comme un compte Xtream.
+  Une nouvelle source ne remplace l'ancienne qu'une fois vérifiée. Chaque source garde ses
+  favoris, ses reprises et ses catégories ; ils reviennent avec elle.
 - **Accueil** :
   - « Continuer à regarder » en grand ;
   - tes chaînes favorites, tes dernières chaînes ;
@@ -30,6 +35,10 @@ que FluxTV sur Android : nuit profonde, indigo et violet, polices Sora et Manrop
 - **TV en direct** :
   - catégories (barre latérale sur iPad et Apple TV, pastilles sur iPhone) ;
   - programme en cours avec sa barre d'avancement, programme suivant ;
+  - **guide TV** en grille, programme de la journée pour chaque chaîne ;
+  - **replay** et retour au début du programme, si le fournisseur les propose ;
+  - rappel au début d'un programme, quand l'app est ouverte ;
+  - radios, avec un écran adapté ;
   - favoris par appui long.
 - **Films et séries** :
   - grilles d'affiches, tri (récents, titre, note) ;
@@ -38,18 +47,26 @@ que FluxTV sur Android : nuit profonde, indigo et violet, polices Sora et Manrop
     suivant » automatique avec compte à rebours.
 - **Recherche** dans les chaînes, les films et les séries, sans tenir compte des accents ni
   des majuscules.
+- **À ta façon** :
+  - « Mes pays et catégories » : garder ce qui t'intéresse, dans l'ordre voulu ;
+  - contrôle parental : code à 4 chiffres, catégories masquées, contenus pour adultes masqués
+    d'office ;
+  - sauvegarde et restauration des favoris et des reprises, dans le même fichier que les autres
+    apps FluxTV (ni identifiants, ni code parental dedans).
 - **Lecteur** : moteur **VLC** (VLCKit, VideoLAN). Il lit tout ce que les fournisseurs
   envoient : direct MPEG-TS et HLS, films MKV / AVI / MP4, son AC3, E-AC3 et DTS.
-  - Choix de l'audio et des sous-titres, format d'image (adapté, remplir, étiré).
+  - Choix de l'audio et des sous-titres (langues retenues d'un contenu à l'autre), taille et
+    fond des sous-titres, vitesse, format d'image, minuterie d'arrêt.
   - Zapping, liste des chaînes pendant la lecture, reprise là où tu t'étais arrêté.
+  - Chaîne coupée ou image figée : la lecture repart toute seule.
   - Sur Apple TV, tout se pilote à la télécommande :
 
     | Touche | Direct | Film / épisode |
     |---|---|---|
-    | ⬆︎ ⬇︎ | chaîne précédente / suivante | ⬇︎ : audio et sous-titres |
-    | ◀︎ ▶︎ | infos | −10 s / +10 s |
+    | ⬆︎ ⬇︎ | chaîne précédente / suivante | ⬇︎ : audio, sous-titres et options |
+    | ◀︎ ▶︎ | ◀︎ : dernière chaîne regardée · ▶︎ : programme de la journée | −10 s / +10 s ; maintenir : avance ou retour rapide |
     | OK | liste des chaînes | pause / lecture |
-    | ⏯ | audio et sous-titres | pause / lecture |
+    | ⏯ | audio, sous-titres et options | pause / lecture |
     | Menu | fermer | fermer |
 
 - **Noms nettoyés** : « FR| TF1 FHD » s'affiche « TF1 » avec un badge FHD ;

@@ -50,18 +50,19 @@ Même chose pour « tvOS 1.2 ».
 
 ### Captures d'écran
 Fichiers fournis par Claude (`FluxTV-AppStore-captures.zip`), un dossier par emplacement
-d'App Store Connect, dans `francais` (fiche française) et `english` (fiche anglaise). Fichiers
-numérotés dans l'ordre (les premiers comptent le plus : ils s'affichent dans les recherches).
+d'App Store Connect, dans `francais` (fiche française), `english` (fiche anglaise) et `portugues`
+(fiche en portugais du Brésil). Fichiers numérotés dans l'ordre (les premiers comptent le plus : ils
+s'affichent dans les recherches).
 Où : page de la version › « Informations de la page produit » › onglet **Aperçus et captures
 d'écran** (fenêtre étroite : cliquer sur le titre bleu « En-tête et résultats de recherche ⌄ » et
 choisir « Aperçus et captures d'écran »), puis l'onglet de l'appareil.
 
 | Dossier | Emplacement dans App Store Connect | |
 |---|---|---|
-| `1-iPhone-ecran-moyen-1206x2622-obligatoire` | iPhone avec Dynamic Island (écran moyen) | **obligatoire** (6 captures) |
+| `1-iPhone-ecran-moyen-1206x2622-obligatoire` | iPhone avec Dynamic Island (écran moyen) | **obligatoire** (7 captures) |
 | `2-iPhone-grand-ecran-1320x2868` | iPhone avec Dynamic Island (grand écran) | conseillé (sinon Apple réclame la taille 6,5 pouces) |
-| `3-iPad-13-pouces-2064x2752` | iPad, écran de 13 pouces | obligatoire (6 captures) |
-| `4-AppleTV-1920x1080` | Apple TV (page tvOS) | obligatoire (5 captures) |
+| `3-iPad-13-pouces-2064x2752` | iPad, écran de 13 pouces | obligatoire (7 captures) |
+| `4-AppleTV-1920x1080` | Apple TV (page tvOS) | obligatoire (6 captures) |
 
 Depuis l'automne 2026, la taille iPhone **obligatoire** est l'écran moyen (1206 × 2622) ; le grand
 écran est facultatif. **iPhone Duo** : facultatif jusqu'en avril 2027 (obligatoire seulement pour
