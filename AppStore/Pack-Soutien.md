@@ -46,7 +46,8 @@ Sources :
    | Anglais (États-Unis) | `Supporter Pack` | `Gold theme and Supporter badge, forever` |
    | Portugais (Brésil) | `Pacote de Apoio` | `Tema Dourado e selo Apoiador, para sempre` |
 
-7. **Informations pour la vérification** : la capture « Réglages › Soutenir FluxTV » (Claude la fournit) et cette note :
+7. **Informations pour la vérification** : la capture `Captures/pack-soutien-apple.jpg` (rangée à côté
+   de cette notice) et cette note :
 
    ```
    Optional one-time purchase. It unlocks a gold color theme and a small Supporter badge as a thank-you. All playback features stay free. Path: Settings > "Support FluxTV" > "Supporter Pack". "Restore my purchase" is just below.
