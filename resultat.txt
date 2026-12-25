@@ -1,0 +1,8 @@
+commit: 8998d8625c50ce03907d5925ec7e5961a0586c8d
+ipa: success
+tests: success
+date: 2026-12-25T04:59:56Z
+Xcode 26.6
+total 526976
+-rw-r--r--  1 runner  staff  129283408 Dec 25 04:59 FluxTV-AppleTV.ipa
+-rw-r--r--  1 runner  staff  123806897 Dec 25 04:58 FluxTV-iPhone.ipa
