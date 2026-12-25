@@ -48,8 +48,10 @@ ADICIONE SUA FONTE
 
 TV AO VIVO
 • Categorias claras, canais favoritos e recentes
-• Guia de TV em grade, canal por canal, e a programação do dia de cada canal
-• Replay: reveja programas que já passaram, quando o seu provedor oferecer
+• Guia de TV em grade, canal por canal, e a programação de cada canal dia a dia
+• Replay de vários dias, com conta Xtream ou lista M3U, quando o seu provedor oferecer
+• Lembretes: um aviso no app quando o seu programa estiver para começar
+• Seus países e suas categorias: mantenha só os que quiser, na ordem que quiser
 • Programa atual e o próximo, com barra de progresso
 • Troca de canal pelo controle, canal anterior com um toque, números de canal e lista de canais durante a reprodução
 
@@ -62,6 +64,7 @@ FILMES E SÉRIES
 UM PLAYER FEITO PARA A TV
 • Tudo funciona com o controle, com menus fáceis de ler do sofá
 • Escolha do áudio e das legendas, mantida nos próximos vídeos
+• Tamanho e fundo das legendas, velocidade de reprodução de filmes e episódios
 • Timer para desligar
 • Taxa de atualização da TV ajustada ao vídeo (24, 50 ou 60 Hz) para uma imagem fluida
 
@@ -76,6 +79,7 @@ EM PORTUGUÊS
 SEUS DADOS FICAM COM VOCÊ
 • Nenhuma coleta de dados, nenhum rastreamento, nenhuma propaganda
 • Seus dados de acesso ficam criptografados no seu console ou PC
+• Backup dos favoritos e do progresso no seu celular, sem nenhum dado de acesso
 
 APOIE O FLUXTV (OPCIONAL)
 • Todas as funções são gratuitas
@@ -102,18 +106,21 @@ texte : `Também: muito mais formatos de filmes e séries (MKV, áudio AC3, DTS 
 Player de IPTV gratuito: contas Xtream e listas M3U
 Adicione sua fonte pelo celular (QR code)
 TV ao vivo com guia de programação
-Guia de TV em grade e programação do dia
-Replay de programas que já passaram (se o provedor oferecer)
+Guia de TV em grade e programação de cada canal, dia a dia
+Replay de vários dias (se o provedor oferecer)
+Lembretes antes do início de um programa
+Países e categorias à sua escolha, na ordem que quiser
 Filmes e séries que continuam de onde você parou
 Muitos formatos reproduzidos (MKV, AC3, DTS, TrueHD…)
 Tudo funciona com o controle
 Escolha de áudio e legendas, mantida nos próximos vídeos
+Tamanho e fundo das legendas, velocidade de reprodução
 Taxa de atualização da TV ajustada ao vídeo
 Favoritos, canais recentes e canal anterior
 Busca em canais, filmes e séries
-Controle parental: PIN e categorias ocultas
-Conteúdo adulto oculto por padrão
+Controle parental: PIN, categorias ocultas, conteúdo adulto oculto por padrão
 Timer para desligar
+Backup dos favoritos e do progresso no celular
 Modo de demonstração, sem assinatura
 App em português do Brasil, inglês e francês
 ```

@@ -119,8 +119,10 @@ AJOUTEZ VOTRE SOURCE
 
 TV EN DIRECT
 • Catégories claires, chaînes favorites et récentes
-• Guide TV en grille, chaîne par chaîne, et programme de la journée de chaque chaîne
-• Replay : revoyez les programmes passés quand votre fournisseur le propose
+• Guide TV en grille, chaîne par chaîne, et programme de chaque chaîne jour par jour
+• Replay sur plusieurs jours, avec un compte Xtream ou une playlist M3U, quand votre fournisseur le propose
+• Rappels : un bandeau dans l'app vous prévient quand votre programme va commencer
+• Vos pays et vos catégories : gardez ceux que vous voulez, dans l'ordre que vous voulez
 • Programme en cours et suivant, avec barre d'avancement
 • Zapping à la manette, chaîne précédente en un appui, numéros de chaîne et liste des chaînes pendant la lecture
 
@@ -133,6 +135,7 @@ FILMS ET SÉRIES
 UN LECTEUR FAIT POUR LA TÉLÉ
 • Tout se pilote à la manette, menus lisibles depuis le canapé
 • Choix de la piste audio et des sous-titres, gardés pour les vidéos suivantes
+• Taille et fond des sous-titres, vitesse de lecture des films et des épisodes
 • Minuterie de mise en veille
 • Fréquence de la télé adaptée à la vidéo (24, 50 ou 60 Hz) pour une image fluide
 
@@ -143,6 +146,7 @@ CONTRÔLE PARENTAL
 VOS DONNÉES RESTENT CHEZ VOUS
 • Aucune collecte de données, aucun pistage, aucune publicité
 • Vos identifiants restent chiffrés sur votre console
+• Sauvegarde de vos favoris et de vos reprises sur votre téléphone, sans aucun identifiant
 
 SOUTENIR FLUXTV (FACULTATIF)
 • Toutes les fonctions sont gratuites
@@ -221,18 +225,22 @@ Première version de FluxTV Player sur Xbox, en français et en anglais.
 Lecteur IPTV gratuit : comptes Xtream et playlists M3U
 Source ajoutée depuis le téléphone (QR code)
 TV en direct avec guide des programmes
-Guide TV en grille et programme de la journée
-Replay des programmes passés (si le fournisseur le propose)
+Guide TV en grille et programme de chaque chaîne, jour par jour
+Replay sur plusieurs jours (si le fournisseur le propose)
+Rappels avant le début d'un programme
+Pays et catégories au choix, dans l'ordre voulu
 Films et séries avec reprise automatique
 Très nombreux formats lus (MKV, AC3, DTS, TrueHD…)
 Pilotage complet à la manette
 Pistes audio et sous-titres au choix, mémorisés
+Taille et fond des sous-titres, vitesse de lecture
 Fréquence de la télé adaptée à la vidéo
 Favoris, chaînes récentes et chaîne précédente
 Recherche dans les chaînes, films et séries
 Contrôle parental : code et catégories masquées
 Contenus pour adultes masqués par défaut
 Minuterie de mise en veille
+Sauvegarde des favoris et des reprises sur le téléphone
 Mode démonstration sans abonnement
 ```
 
@@ -293,8 +301,10 @@ ADD YOUR SOURCE
 
 LIVE TV
 • Clear categories, favorite and recent channels
-• Grid TV guide, channel by channel, and each channel's schedule for the day
-• Catch-up: watch past programs again when your provider offers it
+• Grid TV guide, channel by channel, and each channel's schedule day by day
+• Catch-up over several days, with an Xtream account or an M3U playlist, when your provider offers it
+• Reminders: a banner in the app tells you when your show is about to start
+• Your countries and categories: keep the ones you want, in the order you want
 • Current and next program, with a progress bar
 • Channel surfing with the controller, previous channel in one press, channel numbers and the channel list during playback
 
@@ -307,6 +317,7 @@ MOVIES AND SERIES
 A PLAYER BUILT FOR THE TV
 • Everything works with the controller, menus readable from the couch
 • Choice of audio track and subtitles, kept for the next videos
+• Subtitle size and background, playback speed for movies and episodes
 • Sleep timer
 • TV refresh rate matched to the video (24, 50 or 60 Hz) for smooth motion
 
@@ -320,6 +331,7 @@ IN ENGLISH, FRENCH AND BRAZILIAN PORTUGUESE
 YOUR DATA STAYS WITH YOU
 • No data collection, no tracking, no ads
 • Your credentials stay encrypted on your console
+• Back up your favorites and watch progress to your phone, without any credentials
 
 SUPPORT FLUXTV (OPTIONAL)
 • Every feature is free
@@ -398,18 +410,21 @@ First release of FluxTV Player on Xbox, in English and French.
 Free IPTV player: Xtream accounts and M3U playlists
 Add your source from your phone (QR code)
 Live TV with program guide
-Grid TV guide and each channel's schedule for the day
-Catch-up of past programs (when your provider offers it)
+Grid TV guide and each channel's schedule, day by day
+Catch-up over several days (when your provider offers it)
+Reminders before a program starts
+Countries and categories you choose, in the order you want
 Movies and series with auto-resume
 Plays a wide range of formats (MKV, AC3, DTS, TrueHD…)
 Full controller navigation
 Choice of audio tracks and subtitles, remembered
+Subtitle size and background, playback speed
 TV refresh rate matched to the video
 Favorites, recent channels and previous channel
 Search across channels, movies and series
-Parental controls: PIN and hidden categories
-Adult content hidden by default
+Parental controls: PIN, hidden categories, adult content hidden by default
 Sleep timer
+Backup of favorites and watch progress to your phone
 Demo mode, no subscription needed
 In English, French and Brazilian Portuguese
 ```
@@ -662,9 +677,12 @@ Ce qui change dans la soumission :
 1. **Paquet** : `FluxTV-Player-Store.msixupload` en version 1.7.0.0 (ligne « Identité » de `store.txt`).
 2. **Nouveautés** : texte 1.7 de `Fiche-Store-Bresil.md`, pour les trois fiches ; si la 1.6.1 n'a pas été envoyée, colle
    dessous son texte (moins de 1200 caractères en tout).
-3. **Notes pour la certification** : nouveau `Notes-certification.txt` (section « NEW IN 1.7 »).
-4. **Captures** : si la 1.6.1 n'a pas été envoyée, remplace `guide.png`, `guide-en.png` et `guide-pt.png` ; sinon, rien à changer.
-5. **Déclarations, classification par âge** : rien à changer.
+3. **Description et fonctionnalités** : les textes des points 5, 5 bis et de `Fiche-Store-Bresil.md` citent maintenant les
+   fonctions de la 1.7 (rappels, pays et catégories, sous-titres réglables, vitesse, sauvegarde) : à recoller dans les
+   trois fiches (20 fonctionnalités par fiche, le maximum).
+4. **Notes pour la certification** : nouveau `Notes-certification.txt` (section « NEW IN 1.7 »).
+5. **Captures** : si la 1.6.1 n'a pas été envoyée, remplace `guide.png`, `guide-en.png` et `guide-pt.png` ; sinon, rien à changer.
+6. **Déclarations, classification par âge** : rien à changer.
 
 Avant d'envoyer, essaie la 1.7 sur ta Xbox (`FluxTV-Xbox.zip` de la même compilation), par-dessus la version en place : tes
 favoris et tes reprises sont toujours là ; un replay d'avant-hier ; un rappel, pendant un film ; la sauvegarde avec ton
