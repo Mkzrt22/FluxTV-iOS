@@ -1,4 +1,5 @@
 import Network
+import StoreKitTest
 import XCTest
 
 /**
@@ -58,6 +59,23 @@ class Parcours: XCTestCase {
         } catch { print("▸ accessibilité \(screen) : contrôle impossible, \(error.localizedDescription)") }
         for (note, n) in notes.sorted(by: { $0.key < $1.key }).prefix(40) { print("▸ accessibilité \(screen) : \(note) ×\(n)") }
         print("▸ accessibilité \(screen) : \(notes.count) remarque(s)")
+    }
+
+    /// Fausse boutique d'Apple, avec le Pack Soutien (`Soutien.storekit`) : achats sans fenêtre et sans argent.
+    func openShop() throws -> SKTestSession {
+        let shop = try SKTestSession(contentsOf: XCTUnwrap(Bundle(for: Parcours.self).url(forResource: "Soutien", withExtension: "storekit")))
+        shop.resetToDefaultState()
+        shop.clearTransactions()
+        shop.disableDialogs = true
+        return shop
+    }
+
+    /// L'achat est remboursé par Apple.
+    func refund(_ shop: SKTestSession) throws {
+        let bought = try XCTUnwrap(shop.allTransactions().first, "aucun achat dans la fausse boutique")
+        try shop.refundTransaction(identifier: bought.identifier)
+        Thread.sleep(forTimeInterval: 4)
+        print("▸ achat remboursé")
     }
 
     func element(_ text: String, _ type: XCUIElement.ElementType = .any) -> XCUIElement {
@@ -245,6 +263,23 @@ final class ParcoursTV: Parcours {
         guard reach("Série d", "down") else { return }
         remote("select wait:3 photo:74-serie down 2 photo:75-serie-episodes")
         if reach("Épisode 2", "down", max: 6) { remote("select wait:10 photo:76-episode menu wait:6 menu wait:3 photo:77-serie-retour") }
+    }
+
+    /// Pack Soutien : proposé, acheté, thème Or coupé puis remis, gardé au lancement suivant, remboursé.
+    func testSoutien() throws {
+        let shop = try openShop()
+        start("-FluxTVLang", "fr", "-lastTab", "settings")
+        guard reach("Pack Soutien", "down", max: 30) else { return }
+        remote("photo:85-soutien select wait:5 photo:86-soutien-achete")
+        XCTAssertTrue(focus.contains("Thème Or"), "la télécommande doit être sur le thème Or : \(focus)")
+        remote("select wait:3 photo:87-soutien-indigo")
+        XCTAssertTrue(focus.contains("Thème Or"), "la télécommande doit rester sur le thème Or : \(focus)")
+        remote("select wait:3")
+        start("-FluxTVLang", "fr", "-lastTab", "home", photo: "88-accueil-or")
+        remote("down photo:88-accueil-or-focus")
+        start("-FluxTVLang", "fr", "-lastTab", "live", photo: "88-direct-or")
+        try refund(shop)
+        start("-FluxTVLang", "fr", "-lastTab", "home", photo: "89-accueil-rembourse")
     }
 
     func test8Langues() {
@@ -459,6 +494,48 @@ final class ParcoursMobile: Parcours {
         photo("71-recherche")
         let field = app.searchFields.firstMatch.exists ? app.searchFields.firstMatch : app.textFields.firstMatch
         if field.exists { type(field, "essai 2"); Thread.sleep(forTimeInterval: 3); photo("72-recherche-resultats") }
+    }
+
+    /// Fait défiler l'écran jusqu'à un bouton.
+    @discardableResult private func show(_ text: String) -> Bool {
+        for _ in 0..<8 {
+            let e = element(text, .button)
+            if e.exists, e.isHittable { return true }
+            app.swipeUp(velocity: .slow)
+        }
+        photo("introuvable-\(text.prefix(12))")
+        XCTFail("« \(text) » introuvable")
+        return false
+    }
+
+    /// Pack Soutien : proposé, acheté, thème Or coupé puis remis, gardé au lancement suivant, remboursé.
+    func testSoutien() throws {
+        let shop = try openShop()
+        let settings = ["-FluxTVLang", "fr", "-lastTab", "home", "-FluxTVSettings", "YES"]
+        launch(settings, wait: 7)
+        guard show("Pack Soutien") else { return }
+        photo("85-soutien")
+        tap("Pack Soutien", wait: 5)
+        photo("86-soutien-achete")
+        let gold = element("Thème Or", .switch)
+        XCTAssertTrue(gold.exists && gold.isHittable, "la page doit être revenue au Pack Soutien")
+        gold.switches.firstMatch.exists ? gold.switches.firstMatch.tap() : gold.tap()
+        Thread.sleep(forTimeInterval: 3)
+        photo("87-soutien-indigo")
+        XCTAssertTrue(gold.exists && gold.isHittable, "la page doit être revenue au Pack Soutien")
+        gold.switches.firstMatch.exists ? gold.switches.firstMatch.tap() : gold.tap()
+        Thread.sleep(forTimeInterval: 3)
+        for tab in ["home", "live", "movies"] {
+            launch(["-FluxTVLang", "fr", "-lastTab", tab], wait: 7)
+            photo("88-or-\(tab)")
+        }
+        try refund(shop)
+        launch(["-FluxTVLang", "fr", "-lastTab", "home"], wait: 7)
+        photo("89-accueil-rembourse")
+        for l in ["en", "pt"] {
+            launch(["-FluxTVLang", l, "-lastTab", "home", "-FluxTVSettings", "YES"], wait: 7)
+            if show(l == "en" ? "Supporter Pack" : "Pacote de Apoio") { photo("85-\(l)-soutien") }
+        }
     }
 
     func test5Langues() {

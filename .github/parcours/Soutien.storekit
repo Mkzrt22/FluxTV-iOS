@@ -1,0 +1,34 @@
+{
+  "identifier" : "3F6A1C52",
+  "nonRenewingSubscriptions" : [
+
+  ],
+  "products" : [
+    {
+      "displayPrice" : "1.99",
+      "familyShareable" : true,
+      "internalID" : "6B1D40E7",
+      "localizations" : [
+        {
+          "description" : "Thème Or et badge Soutien, pour toujours",
+          "displayName" : "Pack Soutien",
+          "locale" : "fr"
+        }
+      ],
+      "productID" : "bzh.fluxtv.player.packsoutien",
+      "referenceName" : "Pack Soutien",
+      "type" : "NonConsumable"
+    }
+  ],
+  "settings" : {
+    "_locale" : "fr",
+    "_storefront" : "FRA"
+  },
+  "subscriptionGroups" : [
+
+  ],
+  "version" : {
+    "major" : 3,
+    "minor" : 0
+  }
+}

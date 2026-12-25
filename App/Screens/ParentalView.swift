@@ -220,7 +220,7 @@ private struct ListLabelStyle: LabelStyle {
         var body: some View {
             HStack(spacing: Theme.s(12)) {
                 // Ligne choisie : fond blanc, l'icône fonce
-                configuration.icon.foregroundStyle(focused ? Theme.accent : Theme.accentBright).frame(width: Theme.s(24))
+                configuration.icon.foregroundStyle(focused ? Theme.accentFill : Theme.accentBright).frame(width: Theme.s(24))
                 configuration.title
             }
         }

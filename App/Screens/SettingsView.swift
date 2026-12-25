@@ -1,6 +1,7 @@
+import StoreKit
 import SwiftUI
 
-/// Réglages : source, langue, lecture, son et sous-titres, contenus, données, à propos.
+/// Réglages : source, langue, lecture, son et sous-titres, contenus, données, Pack Soutien, à propos.
 struct SettingsView: View {
     @EnvironmentObject private var app: AppModel
     @State private var confirmRemoval = false
@@ -8,11 +9,16 @@ struct SettingsView: View {
     @State private var refreshing = false
     @State private var showsParental = false
     @State private var showsBackup = false
+    /// Rouverts après un changement de couleurs : la page descend au Pack Soutien.
+    @State private var atSupport = false
+    /// Fenêtre de paiement d'Apple.
+    @Environment(\.purchase) private var purchase
 
     // Réglages : liaisons explicites (l'objet des réglages est partagé par toute l'app)
     private var autoplay: Binding<Bool> { Binding(get: { app.settings.autoplayNext }, set: { app.settings.autoplayNext = $0 }) }
     private var liveFormat: Binding<String> { Binding(get: { app.settings.liveFormat }, set: { app.settings.liveFormat = $0 }) }
     private var caching: Binding<Int> { Binding(get: { app.settings.networkCaching }, set: { app.settings.networkCaching = $0 }) }
+    private var goldTheme: Binding<Bool> { Binding(get: { app.support.goldTheme }, set: { app.support.setGoldTheme($0) }) }
     private var language: Binding<Tr.Language> { Binding(get: { app.language }, set: { app.changeLanguage($0) }) }
     /// Langues retenues par le lecteur ; vide : il choisit.
     private var audio: Binding<String> { Binding(get: { app.settings.audioLanguage ?? "" }, set: { app.settings.audioLanguage = $0.isEmpty ? nil : $0 }) }
@@ -21,6 +27,22 @@ struct SettingsView: View {
     private var subtitleBackground: Binding<Bool> { Binding(get: { app.settings.subtitleStyle.background }, set: { app.settings.subtitleStyle.background = $0 }) }
 
     var body: some View {
+        ScrollViewReader { page in
+            list
+                .onAppear {
+                    guard app.takeReopenAtSupport() else { return }
+                    atSupport = true
+                    Task {
+                        // Une fois la liste en place
+                        try? await Task.sleep(nanoseconds: 100_000_000)
+                        page.scrollTo(Self.supportRow, anchor: .center)
+                    }
+                }
+        }
+        .task { await app.support.load() }
+    }
+
+    private var list: some View {
         List {
             Section {
                 sourceRow
@@ -141,6 +163,8 @@ struct SettingsView: View {
                 ListFooter(T("Favoris, reprises et historique restent uniquement sur cet appareil.", "Favorites, resume points and history stay on this device only."))
             }
 
+            if app.support.isShown { supportSection }
+
             Section {
                 row(T("Version", "Version"), AssistanceView.version)
                 NavigationLink {
@@ -185,6 +209,51 @@ struct SettingsView: View {
             Button(T("Annuler", "Cancel"), role: .cancel) {}
         } message: {
             Text(T("Favoris, reprises, historique et dernières recherches de cette source.", "This source’s favorites, resume points and history, and recent searches."))
+        }
+    }
+
+    // ───────────────────────────── Pack Soutien ─────────────────────────────
+
+    private static let supportRow = "soutien"
+
+    private var supportSection: some View {
+        Section {
+            if app.support.owned {
+                Toggle(isOn: goldTheme) { Label(T("Thème Or", "Gold theme"), systemImage: "heart.fill") }
+                    .takesFocus(atSupport)
+                    .id(Self.supportRow)
+            } else {
+                Button {
+                    Task { answer(await app.support.buy { try await purchase($0, options: []) }) }
+                } label: {
+                    HStack {
+                        Label(T("Pack Soutien", "Supporter Pack"), systemImage: "heart.fill")
+                        Spacer(minLength: Theme.s(12))
+                        if app.support.busy { ProgressView() } else { Text(app.support.price ?? "").foregroundStyle(.secondary) }
+                    }
+                }
+                Button {
+                    Task { answer(await app.support.restore()) }
+                } label: { Label(T("Restaurer mon achat", "Restore my purchase"), systemImage: "arrow.counterclockwise") }
+            }
+        } header: { ListHeader(T("Soutenir FluxTV", "Support FluxTV")) } footer: {
+            ListFooter(app.support.owned
+                 ? T("Merci pour ton soutien\u{A0}! Le thème Or et le badge Soutien sont à toi, pour toujours, sur ton iPhone, ton iPad et ton Apple TV.",
+                     "Thank you for your support! The Gold theme and the Supporter badge are yours, forever, on your iPhone, iPad and Apple TV.")
+                 : T("FluxTV est gratuit et le restera. Si l’app te plaît, le Pack Soutien aide à la faire vivre. En remerciement, il débloque le thème Or et le badge Soutien. Achat unique, sans abonnement.",
+                     "FluxTV is free and will stay free. If you enjoy the app, the Supporter Pack helps keep it going. As a thank-you, it unlocks the Gold theme and the Supporter badge. One-time purchase, no subscription."))
+        }
+        .disabled(app.support.busy)
+    }
+
+    private func answer(_ outcome: SupportStore.Outcome) {
+        switch outcome {
+        case .done: app.showToast(T("Merci\u{A0}! Le Pack Soutien est à toi.", "Thank you! The Supporter Pack is yours."))
+        case .pending: app.showToast(T("Demande envoyée\u{A0}: le Pack Soutien arrivera dès qu’elle sera acceptée.", "Request sent: the Supporter Pack will arrive once it’s approved."))
+        case .nothing: app.showToast(T("Aucun Pack Soutien sur ce compte Apple", "No Supporter Pack on this Apple Account"), isError: true)
+        case .network: app.showToast(T("Pas de connexion à l’App Store. Réessaie dans un instant.", "Can’t reach the App Store. Try again in a moment."), isError: true)
+        case .failed: app.showToast(T("L’achat n’a pas abouti. Réessaie plus tard.", "The purchase didn’t go through. Try again later."), isError: true)
+        case .cancelled: break
         }
     }
 

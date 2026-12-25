@@ -5,7 +5,7 @@ targets:
     type: bundle.ui-testing
     platform: tvOS
     deploymentTarget: "17.0"
-    sources: [.github/parcours/Parcours.swift]
+    sources: [.github/parcours/Parcours.swift, {path: .github/parcours/Soutien.storekit, buildPhase: resources}]
     dependencies: [{target: FluxTV TV}]
     settings:
       base: {PRODUCT_BUNDLE_IDENTIFIER: bzh.fluxtv.parcours.tv, GENERATE_INFOPLIST_FILE: YES}
@@ -13,7 +13,7 @@ targets:
     type: bundle.ui-testing
     platform: iOS
     deploymentTarget: "17.0"
-    sources: [.github/parcours/Parcours.swift]
+    sources: [.github/parcours/Parcours.swift, {path: .github/parcours/Soutien.storekit, buildPhase: resources}]
     dependencies: [{target: FluxTV}]
     settings:
       base: {PRODUCT_BUNDLE_IDENTIFIER: bzh.fluxtv.parcours.mobile, GENERATE_INFOPLIST_FILE: YES, TARGETED_DEVICE_FAMILY: "1,2"}

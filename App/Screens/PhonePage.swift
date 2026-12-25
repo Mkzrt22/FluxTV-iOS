@@ -55,7 +55,7 @@ struct PhonePage: View {
     private func step(_ n: Int, _ text: String) -> some View {
         HStack(alignment: .top, spacing: Theme.s(12)) {
             Text("\(n)").font(Theme.strong(15)).foregroundStyle(.white)
-                .frame(width: Theme.s(28), height: Theme.s(28)).background(Circle().fill(Theme.accent))
+                .frame(width: Theme.s(28), height: Theme.s(28)).background(Circle().fill(Theme.accentFill))
             Text(text).font(Theme.body(15)).foregroundStyle(Theme.textDim).padding(.top, Theme.s(3))
         }
         .accessibilityElement(children: .combine)

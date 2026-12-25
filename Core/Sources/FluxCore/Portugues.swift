@@ -362,6 +362,20 @@ enum Portugues {
         "Tes favoris, ton historique, tes reprises et les épisodes vus, sans aucun identifiant de compte. Le même fichier se restaure dans FluxTV sur un autre appareil. Il s’ajoute à ce qui est déjà là\u{A0}: rien n’est perdu.":
             "Seus favoritos, histórico, progresso e episódios assistidos, sem nenhum dado de acesso. O mesmo arquivo pode ser restaurado no FluxTV em outro dispositivo. Ele se soma ao que já está aqui: nada se perde.",
         "Sauvegarde enregistrée": "Backup salvo",
+        // ── Pack Soutien ──
+        "Soutenir FluxTV": "Apoiar o FluxTV",
+        "Pack Soutien": "Pacote de Apoio",
+        "Restaurer mon achat": "Restaurar minha compra",
+        "Thème Or": "Tema Dourado",
+        "FluxTV est gratuit et le restera. Si l’app te plaît, le Pack Soutien aide à la faire vivre. En remerciement, il débloque le thème Or et le badge Soutien. Achat unique, sans abonnement.": "O FluxTV é gratuito e vai continuar assim. Se você gosta do app, o Pacote de Apoio ajuda a mantê-lo vivo. Como agradecimento, ele desbloqueia o tema Dourado e o selo Apoiador. Compra única, sem assinatura.",
+        "Merci pour ton soutien\u{A0}! Le thème Or et le badge Soutien sont à toi, pour toujours, sur ton iPhone, ton iPad et ton Apple TV.": "Obrigado pelo seu apoio! O tema Dourado e o selo Apoiador são seus, para sempre, no seu iPhone, iPad e Apple TV.",
+        "Merci\u{A0}! Le Pack Soutien est à toi.": "Obrigado! O Pacote de Apoio é seu.",
+        "Demande envoyée\u{A0}: le Pack Soutien arrivera dès qu’elle sera acceptée.": "Pedido enviado: o Pacote de Apoio chegará assim que ele for aprovado.",
+        "Aucun Pack Soutien sur ce compte Apple": "Nenhum Pacote de Apoio nesta conta Apple",
+        "Pas de connexion à l’App Store. Réessaie dans un instant.": "Sem conexão com a App Store. Tente de novo daqui a pouco.",
+        "L’achat n’a pas abouti. Réessaie plus tard.": "A compra não foi concluída. Tente de novo mais tarde.",
+        "FluxTV, badge Soutien": "FluxTV, selo Apoiador",
+
         // ── Pays, catégories, contrôle parental ──
         "Code parental": "PIN dos pais",
         "Nouveau code": "Novo PIN",

@@ -132,7 +132,7 @@ struct HomeView: View {
 
     private var header: some View {
         HStack(alignment: .center, spacing: Theme.s(14)) {
-            BrandLogo(size: 32)
+            BrandLogo(size: 32, supporter: app.support.owned)
             // Très gros caractères : la place va au nom de l'app et aux boutons
             if !textSize.isAccessibilitySize {
                 Text(greeting).font(Theme.body(14)).foregroundStyle(Theme.textDim)

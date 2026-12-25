@@ -1,17 +1,22 @@
 import SwiftUI
 
-/// Charte FluxTV : nuit profonde, indigo et violet, typographies Sora (titres) et Manrope.
+/// Charte FluxTV : nuit profonde, indigo et violet (ou or, avec le Pack Soutien), typographies Sora (titres) et Manrope.
 enum Theme {
     // ───────────────────────────── Couleurs ─────────────────────────────
+    /// Thème Or, aux mêmes couleurs que sur Xbox. Quand il change, l'interface est refaite (voir `RootView`).
+    static var golden = false {
+        didSet { tintBars() }
+    }
     static let abyss = Color(hex: 0x04040D)
     static let bg = Color(hex: 0x080818)
     static let surface = Color(hex: 0x10102A)
     static let surface2 = Color(hex: 0x181838)
     static let surface3 = Color(hex: 0x23235A)
-    static let accent = Color(hex: 0x5B5CF0)
-    static let accentBright = Color(hex: 0x8E97FF)
-    static let violet = Color(hex: 0x9B4DEB)
-    static let violetBright = Color(hex: 0xC084FC)
+    static var accent: Color { Color(hex: golden ? 0xE0A126 : 0x5B5CF0) }
+    static var accentBright: Color { Color(hex: golden ? 0xFCD34D : 0x8E97FF) }
+    /// Accent uni sous un texte blanc, ou posé sur du blanc.
+    static var accentFill: Color { Color(hex: golden ? 0xA16007 : 0x5B5CF0) }
+    static var violet: Color { Color(hex: golden ? 0xF59E0B : 0x9B4DEB) }
     static let onAir = Color(hex: 0xF43F5E)
     static let ok = Color(hex: 0x34D399)
     static let gold = Color(hex: 0xFBBF24)
@@ -23,7 +28,17 @@ enum Theme {
     static let stroke = Color.white.opacity(0.10)
     static let error = Color(hex: 0xFB7185)
 
-    static let accentGradient = LinearGradient(colors: [accent, violet], startPoint: .leading, endPoint: .trailing)
+    static var accentGradient: LinearGradient {
+        LinearGradient(colors: [accentFill, Color(hex: golden ? 0x864A06 : 0x9B4DEB)], startPoint: .leading, endPoint: .trailing)
+    }
+
+    /// Couleur des barres du système (onglets, retour).
+    static func tintBars() {
+        #if os(iOS)
+        UITabBar.appearance().tintColor = UIColor(accentBright)
+        UINavigationBar.appearance().tintColor = UIColor(accentBright)
+        #endif
+    }
 
     // ───────────────────────────── Échelle ─────────────────────────────
     /// L'Apple TV se regarde à 3 mètres : tout est deux fois plus grand. Sa marge, elle, est déjà donnée par le système.
@@ -381,9 +396,10 @@ struct LoadingView: View {
     }
 }
 
-/// Logo FluxTV (pastille + nom).
+/// Logo FluxTV (pastille + nom), avec le badge Soutien pour qui a le pack.
 struct BrandLogo: View {
     var size: CGFloat = 30
+    var supporter = false
     var body: some View {
         HStack(spacing: Theme.s(10)) {
             Image("BrandMark")
@@ -391,12 +407,24 @@ struct BrandLogo: View {
                 .scaledToFit()
                 .frame(width: Theme.s(size), height: Theme.s(size))
                 .clipShape(RoundedRectangle(cornerRadius: Theme.s(size * 0.24), style: .continuous))
+                .overlay(alignment: .bottomTrailing) { if supporter { badge } }
             Text("FluxTV").font(Theme.display(size * 0.62)).foregroundStyle(Theme.text)
                 // Jamais coupé en deux, même en très gros caractères
                 .lineLimit(1).fixedSize()
         }
         .accessibilityElement(children: .combine)
-        .accessibilityLabel("FluxTV")
+        .accessibilityLabel(supporter ? T("FluxTV, badge Soutien", "FluxTV, Supporter badge") : "FluxTV")
+    }
+
+    /// Petit cœur doré au coin de la pastille.
+    private var badge: some View {
+        Image(systemName: "heart.fill")
+            .font(.system(size: Theme.s(size * 0.22), weight: .bold))
+            .foregroundStyle(Theme.abyss)
+            .frame(width: Theme.s(size * 0.47), height: Theme.s(size * 0.47))
+            .background(Circle().fill(Theme.gold))
+            .overlay(Circle().strokeBorder(Theme.abyss, lineWidth: Theme.s(1.5)))
+            .offset(x: Theme.s(size * 0.19), y: Theme.s(size * 0.19))
     }
 }
 

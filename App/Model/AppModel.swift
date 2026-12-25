@@ -94,6 +94,7 @@ final class AppModel: ObservableObject {
 
     let library = LibraryStore()
     let settings = SettingsStore()
+    let support = SupportStore()
     let guide = GuideStore()
     /// Chaîne à mettre dans le lecteur déjà ouvert.
     let zapRequest = PassthroughSubject<LiveChannel, Never>()
@@ -112,8 +113,10 @@ final class AppModel: ObservableObject {
     /// Notification touchée avant que les chaînes soient là.
     private var channelToOpen: String?
     private var forwards: [AnyCancellable] = []
-    /// Réglages rouverts après un changement de langue (l'interface repart de l'accueil).
+    /// Réglages rouverts après un changement de langue ou de couleurs (l'interface repart de l'accueil).
     private var reopenSettings = false
+    /// La même chose, à la hauteur du Pack Soutien.
+    private var reopenAtSupport = false
 
     init() {
         startFresh()
@@ -121,11 +124,16 @@ final class AppModel: ObservableObject {
         forwards = [
             library.objectWillChange.sink { [weak self] _ in self?.objectWillChange.send() },
             settings.objectWillChange.sink { [weak self] _ in self?.objectWillChange.send() },
+            support.objectWillChange.sink { [weak self] _ in self?.objectWillChange.send() },
             settings.$hideAdult.dropFirst().removeDuplicates().sink { [weak self] _ in self?.filterChanged() },
             library.$data.map(\.choices).removeDuplicates().dropFirst().sink { [weak self] _ in self?.filterChanged() },
             library.$data.map(\.reminders).removeDuplicates().sink { [weak self] list in self?.updateNotices(list) },
             Timer.publish(every: 10, on: .main, in: .common).autoconnect().sink { [weak self] _ in self?.checkReminders() },
         ]
+        support.onColors = { [weak self] asked in
+            self?.reopenSettings = asked
+            self?.reopenAtSupport = asked
+        }
         notices.onOpen = { [weak self] id in
             self?.channelToOpen = id
             self?.openRemindedChannel()
@@ -179,6 +187,7 @@ final class AppModel: ObservableObject {
     func start() {
         guard phase == .launching else { return }
         emptyOldWebCache()
+        support.start()
         #if DEBUG
         if startForAutomatedTest() { return }
         #endif
@@ -245,10 +254,16 @@ final class AppModel: ObservableObject {
         self.language = language
     }
 
-    /// Interface refaite après un changement de langue : faut-il rouvrir les réglages ?
+    /// Interface refaite après un changement de langue ou de couleurs : faut-il rouvrir les réglages ?
     func takeReopenSettings() -> Bool {
         defer { reopenSettings = false }
         return reopenSettings
+    }
+
+    /// Réglages rouverts : faut-il descendre jusqu'au Pack Soutien ?
+    func takeReopenAtSupport() -> Bool {
+        defer { reopenAtSupport = false }
+        return reopenAtSupport
     }
 
     #if DEBUG

@@ -18,7 +18,6 @@ struct FluxTVApp: App {
         tab.shadowColor = UIColor.white.withAlphaComponent(0.08)
         UITabBar.appearance().standardAppearance = tab
         UITabBar.appearance().scrollEdgeAppearance = tab
-        UITabBar.appearance().tintColor = UIColor(red: 0.557, green: 0.592, blue: 1, alpha: 1)
 
         let nav = UINavigationBarAppearance()
         nav.configureWithTransparentBackground()
@@ -27,7 +26,6 @@ struct FluxTVApp: App {
         UINavigationBar.appearance().standardAppearance = nav
         UINavigationBar.appearance().scrollEdgeAppearance = nav
         UINavigationBar.appearance().compactAppearance = nav
-        UINavigationBar.appearance().tintColor = UIColor(red: 0.557, green: 0.592, blue: 1, alpha: 1)
         #endif
     }
 
@@ -72,9 +70,9 @@ struct RootView: View {
                     SetupView()
                         .transition(.opacity)
                 case .ready:
-                    // Langue changée dans les réglages : toute l'interface est refaite
+                    // Langue ou couleurs changées dans les réglages : toute l'interface est refaite
                     MainTabs()
-                        .id(app.language)
+                        .id("\(app.language.rawValue) \(app.support.golden)")
                         .transition(.opacity)
                 }
             }
@@ -189,7 +187,7 @@ struct MainTabs: View {
         }
         .onAppear {
             tab = app.settings.lastTab
-            // Langue changée dans les réglages : on y revient (Apple TV : c'est déjà l'onglet en cours)
+            // Langue ou couleurs changées dans les réglages : on y revient (Apple TV : c'est déjà l'onglet en cours)
             if app.takeReopenSettings() {
                 #if os(iOS)
                 tab = "home"
