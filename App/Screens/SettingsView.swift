@@ -9,8 +9,8 @@ struct SettingsView: View {
     @State private var refreshing = false
     @State private var showsParental = false
     @State private var showsBackup = false
-    /// Rouverts après un changement de couleurs : la page descend au Pack Soutien.
-    @State private var atSupport = false
+    /// Réglage du thème Or à l'écran.
+    @State private var showsGold = false
     /// Fenêtre de paiement d'Apple.
     @Environment(\.purchase) private var purchase
 
@@ -28,16 +28,15 @@ struct SettingsView: View {
 
     var body: some View {
         ScrollViewReader { page in
-            list
-                .onAppear {
-                    guard app.takeReopenAtSupport() else { return }
-                    atSupport = true
-                    Task {
-                        // Une fois la liste en place
-                        try? await Task.sleep(nanoseconds: 100_000_000)
-                        page.scrollTo(Self.supportRow, anchor: .center)
-                    }
+            list.task {
+                guard app.reopenAtSupport else { return }
+                // Page refaite après un changement de couleurs : elle redescend au Pack Soutien, dès que la liste est en place
+                for _ in 0..<20 where !showsGold {
+                    page.scrollTo(Self.goldRow, anchor: .center)
+                    try? await Task.sleep(nanoseconds: 100_000_000)
                 }
+                if !Task.isCancelled { app.reopenAtSupport = false }
+            }
         }
         .task { await app.support.load() }
     }
@@ -214,14 +213,15 @@ struct SettingsView: View {
 
     // ───────────────────────────── Pack Soutien ─────────────────────────────
 
-    private static let supportRow = "soutien"
+    private static let goldRow = "or"
 
     private var supportSection: some View {
         Section {
             if app.support.owned {
                 Toggle(isOn: goldTheme) { Label(T("Thème Or", "Gold theme"), systemImage: "heart.fill") }
-                    .takesFocus(atSupport)
-                    .id(Self.supportRow)
+                    .takesFocus(app.reopenAtSupport)
+                    .onAppear { showsGold = true }
+                    .id(Self.goldRow)
             } else {
                 Button {
                     Task { answer(await app.support.buy { try await purchase($0, options: []) }) }
@@ -243,7 +243,6 @@ struct SettingsView: View {
                  : T("FluxTV est gratuit et le restera. Si l’app te plaît, le Pack Soutien aide à la faire vivre. En remerciement, il débloque le thème Or et le badge Soutien. Achat unique, sans abonnement.",
                      "FluxTV is free and will stay free. If you enjoy the app, the Supporter Pack helps keep it going. As a thank-you, it unlocks the Gold theme and the Supporter badge. One-time purchase, no subscription."))
         }
-        .disabled(app.support.busy)
     }
 
     private func answer(_ outcome: SupportStore.Outcome) {

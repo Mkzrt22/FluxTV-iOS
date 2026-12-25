@@ -115,8 +115,8 @@ final class AppModel: ObservableObject {
     private var forwards: [AnyCancellable] = []
     /// Réglages rouverts après un changement de langue ou de couleurs (l'interface repart de l'accueil).
     private var reopenSettings = false
-    /// La même chose, à la hauteur du Pack Soutien.
-    private var reopenAtSupport = false
+    /// La même chose, à la hauteur du Pack Soutien ; vrai jusqu'à ce que la page y soit descendue.
+    var reopenAtSupport = false
 
     init() {
         startFresh()
@@ -258,12 +258,6 @@ final class AppModel: ObservableObject {
     func takeReopenSettings() -> Bool {
         defer { reopenSettings = false }
         return reopenSettings
-    }
-
-    /// Réglages rouverts : faut-il descendre jusqu'au Pack Soutien ?
-    func takeReopenAtSupport() -> Bool {
-        defer { reopenAtSupport = false }
-        return reopenAtSupport
     }
 
     #if DEBUG

@@ -27,7 +27,7 @@ final class SupportStore: ObservableObject {
     /// De quoi parler du pack dans les réglages : il est acheté, ou il peut l'être.
     var isShown: Bool { owned || price != nil }
 
-    /// Couleurs changées ; `asked` : par un geste dans les réglages.
+    /// Couleurs changées ; `asked` : par un geste dans les réglages (thème Or, achat, restauration).
     var onColors: ((_ asked: Bool) -> Void)?
 
     private let defaults = UserDefaults.standard
@@ -89,7 +89,7 @@ final class SupportStore: ObservableObject {
             switch try await pay(product) {
             case .success(.verified(let transaction)):
                 await transaction.finish()
-                update(owned: true, asked: true)
+                update(owned: true)
                 return .done
             case .pending: return .pending
             case .userCancelled: return .cancelled
@@ -105,23 +105,23 @@ final class SupportStore: ObservableObject {
         defer { busy = false }
         do {
             try await AppStore.sync()
-            await refresh(asked: true)
+            await refresh()
             return owned ? .done : .nothing
         } catch { return Self.outcome(of: error) }
     }
 
-    func setGoldTheme(_ on: Bool) { update(gold: on, asked: true) }
+    func setGoldTheme(_ on: Bool) { update(gold: on) }
 
     /**
      Achat relu sur l'appareil (il marche hors connexion). Sans aucune trace de l'achat, l'état connu reste : seul un achat
      remboursé fait perdre le pack.
      */
-    private func refresh(asked: Bool = false) async {
+    private func refresh() async {
         guard case .verified(let transaction)? = await Transaction.latest(for: Self.productId) else { return }
-        update(owned: transaction.revocationDate == nil, asked: asked)
+        update(owned: transaction.revocationDate == nil)
     }
 
-    private func update(owned: Bool? = nil, gold: Bool? = nil, asked: Bool) {
+    private func update(owned: Bool? = nil, gold: Bool? = nil) {
         let before = golden
         if let owned, owned != self.owned {
             self.owned = owned
@@ -133,7 +133,8 @@ final class SupportStore: ObservableObject {
         }
         guard golden != before else { return }
         Theme.setGolden(golden)
-        onColors?(asked)
+        // Achat en cours : l'App Store l'annonce parfois à `start` avant de répondre à `buy`
+        onColors?(busy || gold != nil)
     }
 
     private static func outcome(of error: Error) -> Outcome {

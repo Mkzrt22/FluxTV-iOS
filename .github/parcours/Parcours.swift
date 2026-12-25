@@ -510,9 +510,9 @@ final class ParcoursMobile: Parcours {
     }
 
     /// Fait défiler l'écran jusqu'à un bouton.
-    @discardableResult private func show(_ text: String) -> Bool {
+    @discardableResult private func show(_ text: String, _ type: XCUIElement.ElementType = .button) -> Bool {
         for _ in 0..<8 {
-            let e = element(text, .button)
+            let e = element(text, type)
             if e.exists, e.isHittable { return true }
             app.swipeUp(velocity: .slow)
         }
@@ -521,23 +521,31 @@ final class ParcoursMobile: Parcours {
         return false
     }
 
+    /// Touche le réglage du thème Or. Après un changement de couleurs, la page doit être revenue à cet endroit.
+    private func switchGold() {
+        let gold = element("Thème Or", .switch)
+        let back = gold.exists && gold.isHittable
+        XCTAssertTrue(back, "la page doit être revenue au Pack Soutien")
+        guard back || show("Thème Or", .switch) else { return }
+        let inner = gold.switches.firstMatch
+        inner.exists ? inner.tap() : gold.tap()
+        Thread.sleep(forTimeInterval: 3)
+    }
+
     /// Pack Soutien : proposé, acheté, thème Or coupé puis remis, gardé au lancement suivant, remboursé.
     func testSoutien() throws {
         let shop = try openShop()
-        let settings = ["-FluxTVLang", "fr", "-lastTab", "home", "-FluxTVSettings", "YES"]
-        launch(settings, wait: 7)
+        // Par la roue dentée, comme tout le monde : `-FluxTVSettings` rouvrirait les réglages à la place de l'app
+        launch(["-FluxTVLang", "fr", "-lastTab", "home"], wait: 7)
+        tap("Réglages", wait: 2)
         guard show("Pack Soutien") else { return }
         photo("85-soutien")
         tap("Pack Soutien", wait: 5)
         photo("86-soutien-achete")
-        let gold = element("Thème Or", .switch)
-        XCTAssertTrue(gold.exists && gold.isHittable, "la page doit être revenue au Pack Soutien")
-        gold.switches.firstMatch.exists ? gold.switches.firstMatch.tap() : gold.tap()
-        Thread.sleep(forTimeInterval: 3)
+        switchGold()
         photo("87-soutien-indigo")
-        XCTAssertTrue(gold.exists && gold.isHittable, "la page doit être revenue au Pack Soutien")
-        gold.switches.firstMatch.exists ? gold.switches.firstMatch.tap() : gold.tap()
-        Thread.sleep(forTimeInterval: 3)
+        switchGold()
+        photo("87-soutien-or")
         for tab in ["home", "live", "movies"] {
             launch(["-FluxTVLang", "fr", "-lastTab", tab], wait: 7)
             photo("88-or-\(tab)")
