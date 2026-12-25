@@ -61,7 +61,8 @@ class Parcours: XCTestCase {
         print("▸ accessibilité \(screen) : \(notes.count) remarque(s)")
     }
 
-    /// Fausse boutique d'Apple, avec le Pack Soutien (`Soutien.storekit`) : achats sans fenêtre et sans argent.
+    /// Fausse boutique d'Apple, avec le Pack Soutien (`Soutien.storekit`) : achats sans fenêtre et sans argent. Elle ne marche pas dans
+    /// les simulateurs 26.3 à 26.5 (défaut d'Apple, forums/thread/826971) : lancer cet essai sur `macos-15`, qui a le 26.2.
     func openShop() throws -> SKTestSession {
         let shop = try SKTestSession(contentsOf: XCTUnwrap(Bundle(for: Parcours.self).url(forResource: "Soutien", withExtension: "storekit")))
         shop.resetToDefaultState()
@@ -265,19 +266,31 @@ final class ParcoursTV: Parcours {
         if reach("Épisode 2", "down", max: 6) { remote("select wait:10 photo:76-episode menu wait:6 menu wait:3 photo:77-serie-retour") }
     }
 
-    /// Pack Soutien : proposé, acheté, thème Or coupé puis remis, gardé au lancement suivant, remboursé.
+    /// Pack Soutien. Sans boutique d'abord : l'offre, le thème Or sur les écrans, et la télécommande qui reste sur son réglage.
+    /// Puis avec la fausse boutique : achat, thème Or gardé au lancement suivant, remboursement.
     func testSoutien() throws {
+        start("-FluxTVLang", "fr", "-lastTab", "settings", "-FluxTVSupport", "offre")
+        if reach("Pack Soutien", "down", max: 30) { photo("85-soutien") }
+        for tab in ["home", "live", "movies"] {
+            start("-FluxTVLang", "fr", "-lastTab", tab, "-FluxTVSupport", "or", photo: "86-or-\(tab)")
+        }
+        start("-FluxTVLang", "fr", "-lastTab", "settings", "-FluxTVSupport", "or")
+        if reach("Thème Or", "down", max: 30) {
+            remote("photo:87-soutien-or select wait:3 photo:87-soutien-indigo")
+            XCTAssertTrue(focus.contains("Thème Or"), "la télécommande doit rester sur le thème Or : \(focus)")
+            remote("select wait:3 photo:87-soutien-or-remis")
+            XCTAssertTrue(focus.contains("Thème Or"), "la télécommande doit rester sur le thème Or : \(focus)")
+        }
+        for l in ["en", "pt"] {
+            start("-FluxTVLang", l, "-lastTab", "settings", "-FluxTVSupport", "offre")
+            if reach(l == "en" ? "Supporter Pack" : "Pacote de Apoio", "down", max: 30) { photo("85-\(l)-soutien") }
+        }
         let shop = try openShop()
         start("-FluxTVLang", "fr", "-lastTab", "settings")
         guard reach("Pack Soutien", "down", max: 30) else { return }
-        remote("photo:85-soutien select wait:5 photo:86-soutien-achete")
+        remote("select wait:5 photo:88-soutien-achete")
         XCTAssertTrue(focus.contains("Thème Or"), "la télécommande doit être sur le thème Or : \(focus)")
-        remote("select wait:3 photo:87-soutien-indigo")
-        XCTAssertTrue(focus.contains("Thème Or"), "la télécommande doit rester sur le thème Or : \(focus)")
-        remote("select wait:3")
-        start("-FluxTVLang", "fr", "-lastTab", "home", photo: "88-accueil-or")
-        remote("down photo:88-accueil-or-focus")
-        start("-FluxTVLang", "fr", "-lastTab", "live", photo: "88-direct-or")
+        start("-FluxTVLang", "fr", "-lastTab", "home", photo: "88-accueil-achete")
         try refund(shop)
         start("-FluxTVLang", "fr", "-lastTab", "home", photo: "89-accueil-rembourse")
     }

@@ -162,6 +162,15 @@ struct MainTabs: View {
         return Image(systemName: "tv")
     }()
 
+    /// Essais sur simulateur : « -FluxTVSettings YES » ouvre les réglages.
+    private static var testsSettings: Bool {
+        #if DEBUG
+        return UserDefaults.standard.bool(forKey: "FluxTVSettings")
+        #else
+        return false
+        #endif
+    }
+
     var body: some View {
         TabView(selection: $tab) {
             NavigationStack(path: $homePath) { HomeView() }
@@ -188,19 +197,12 @@ struct MainTabs: View {
         .onAppear {
             tab = app.settings.lastTab
             // Langue ou couleurs changées dans les réglages : on y revient (Apple TV : c'est déjà l'onglet en cours)
-            if app.takeReopenSettings() {
+            if app.takeReopenSettings() || Self.testsSettings {
                 #if os(iOS)
                 tab = "home"
                 homePath.append(AppRoute.settings)
                 #endif
             }
-            #if DEBUG && os(iOS)
-            // Essais sur simulateur : « -FluxTVSettings YES » ouvre les réglages
-            if UserDefaults.standard.bool(forKey: "FluxTVSettings") {
-                tab = "home"
-                homePath.append(AppRoute.settings)
-            }
-            #endif
         }
         .onChange(of: tab) { _, t in app.settings.lastTab = t }
         // Changer de source : celle en place reste jusqu'à ce que la nouvelle fonctionne

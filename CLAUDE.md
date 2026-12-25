@@ -92,6 +92,8 @@ les garder à jour quand une app change ce qu'elle contacte.
 ## iPhone, iPad, Apple TV (branche `main`)
 - Swift / SwiftUI, une seule app pour iOS et tvOS ; lecteur **VLC** (VLCKit) : MPEG-TS, HLS, MKV/AVI/MP4,
   AC3/E-AC3/DTS. Cœur testé à part : `cd Core && swift test`.
+- **Nouveau fichier Swift** : l'inscrire à la main dans `FluxTV.xcodeproj/project.pbxproj`, pour l'app iPhone et pour l'app Apple TV
+  (la CI compile ce projet tel qu'il est enregistré ; `project.yml` ne sert qu'à le refaire en entier).
 - Projet `project.yml` / `FluxTV.xcodeproj` ; `Preparer.command` (Mac : télécharge VLC, règle l'équipe),
   `Fabriquer-IPA.command`, `Ajouter-Compte.py` (copie perso avec compte intégré — à ne jamais partager).
 - CI sur Mac GitHub (`.github/workflows/`) : `build.yml` (IPA non signées → branche `ci`, release
@@ -101,6 +103,9 @@ les garder à jour quand une app change ce qu'elle contacte.
 - **1.3 (décembre 2026)** : favoris et reprises propres à chaque source avec copie de secours, guide TV en grille, programme du jour,
   replay, rappels, code parental, « Mes pays et catégories », sauvegarde, QR code sur Apple TV, portugais du Brésil. Parcours automatique
   des simulateurs : `.github/parcours/` et `simulateurs.yml`.
+- **Pack Soutien** (branche `ios-mise-a-niveau`, pour la version qui suivra la 1.3) : achat intégré facultatif, thème Or et badge
+  (`App/Model/Support.swift`). L'app n'en parle pas tant que l'achat n'existe pas chez Apple. Ce que le propriétaire doit savoir et
+  faire : `AppStore/Pack-Soutien.md`. Essai sur simulateur avec une fausse boutique : `testSoutien` (`.github/parcours/Soutien.storekit`).
 - `AppStore/` : fiche FR/EN/PT (`Fiche-App-Store.md`), notes pour Apple, mode d'emploi de l'envoi, captures,
   guide interactif (`Guide/guide.py`), confidentialité. README.md = mode d'emploi complet.
 
