@@ -315,6 +315,15 @@ private struct LicenseNoticesView: View {
 
 /// Licences des composants et politique de confidentialité.
 struct LegalView: View {
+    @EnvironmentObject private var app: AppModel
+
+    /// Achat intégré : une phrase de plus, seulement quand l'app en parle.
+    private var supportNote: String {
+        guard app.support.isShown else { return "" }
+        return "\n" + T("Le Pack Soutien, facultatif, est vendu par Apple\u{A0}: FluxTV ne voit ni ton nom, ni ton moyen de paiement.",
+                        "The Supporter Pack is optional and sold by Apple: FluxTV never sees your name or payment method.")
+    }
+
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: Theme.s(18)) {
@@ -333,7 +342,7 @@ struct LegalView: View {
                 Sua assinatura (endereço do servidor, dados de acesso) fica salva somente neste dispositivo, criptografada (nas Chaves da Apple ou, se não for possível, em um arquivo criptografado pelo sistema), e só é enviada ao servidor do seu provedor.
                 Favoritos, progresso e histórico ficam neste dispositivo. Para apagá-los: Configurações › Meus dados. “Remover esta fonte” apaga sua conta e as listas dela do dispositivo.
                 Política de privacidade completa (em inglês): getfluxtv.com/en/privacy
-                """))
+                """) + supportNote)
                 block(T("Contenus", "Content"), T("""
                 En dehors de la démo, FluxTV lit les sources que tu ajoutes. Utilise uniquement les contenus auxquels tu as légalement accès.
                 La démo fonctionne hors ligne. Une mire créée pour FluxTV et deux films intégrés à l’app simulent trois chaînes en direct. Tu retrouves ces mêmes films dans Films et Séries.

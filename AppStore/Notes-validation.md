@@ -41,3 +41,10 @@ Video playback uses VLCKit (VideoLAN, LGPL 2.1), as a dynamically linked framewo
 
 ABOUT THE APP
 FluxTV is a native Swift and SwiftUI app with a dedicated Siri Remote interface on Apple TV. The same player is available on the Microsoft Store for Xbox and Windows as "FluxTV Player".
+
+---
+
+À ajouter **seulement** avec la version qui propose le Pack Soutien (voir `Pack-Soutien.md`), avant « THIRD-PARTY CODE » :
+
+SUPPORTER PACK (OPTIONAL IN-APP PURCHASE)
+Settings > "Support FluxTV" > "Supporter Pack": a one-time, non-consumable purchase. As a thank-you, it unlocks a gold color theme and a small Supporter badge on the Home screen logo. Every playback feature is free and works without it. "Restore my purchase" is just below. The same purchase is shared by iPhone, iPad and Apple TV.

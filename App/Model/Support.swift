@@ -39,9 +39,10 @@ final class SupportStore: ObservableObject {
     #endif
 
     init() {
-        defaults.register(defaults: ["goldTheme": true])
-        owned = defaults.bool(forKey: "supporter")
-        goldTheme = defaults.bool(forKey: "goldTheme")
+        let d = UserDefaults.standard
+        d.register(defaults: ["goldTheme": true])
+        owned = d.bool(forKey: "supporter")
+        goldTheme = d.bool(forKey: "goldTheme")
         #if DEBUG
         if let testing {
             owned = testing != "offre"
@@ -49,7 +50,7 @@ final class SupportStore: ObservableObject {
             price = T("1,99 €", "$1.99", "R$ 9,90")
         }
         #endif
-        Theme.golden = golden
+        Theme.setGolden(golden)
     }
 
     /// Au lancement : achat relu, puis suivi (accord d'un parent, achat sur un autre appareil, remboursement).
@@ -131,7 +132,7 @@ final class SupportStore: ObservableObject {
             defaults.set(gold, forKey: "goldTheme")
         }
         guard golden != before else { return }
-        Theme.golden = golden
+        Theme.setGolden(golden)
         onColors?(asked)
     }
 

@@ -3,10 +3,8 @@ import SwiftUI
 /// Charte FluxTV : nuit profonde, indigo et violet (ou or, avec le Pack Soutien), typographies Sora (titres) et Manrope.
 enum Theme {
     // ───────────────────────────── Couleurs ─────────────────────────────
-    /// Thème Or, aux mêmes couleurs que sur Xbox. Quand il change, l'interface est refaite (voir `RootView`).
-    static var golden = false {
-        didSet { tintBars() }
-    }
+    /// Thème Or, aux mêmes couleurs que sur Xbox. Posé par `setGolden` ; l'interface est alors refaite (voir `RootView`).
+    private(set) static var golden = false
     static let abyss = Color(hex: 0x04040D)
     static let bg = Color(hex: 0x080818)
     static let surface = Color(hex: 0x10102A)
@@ -32,8 +30,9 @@ enum Theme {
         LinearGradient(colors: [accentFill, Color(hex: golden ? 0x864A06 : 0x9B4DEB)], startPoint: .leading, endPoint: .trailing)
     }
 
-    /// Couleur des barres du système (onglets, retour).
-    static func tintBars() {
+    /// Change les couleurs de l'app, barres du système comprises (onglets, retour).
+    @MainActor static func setGolden(_ on: Bool) {
+        golden = on
         #if os(iOS)
         UITabBar.appearance().tintColor = UIColor(accentBright)
         UINavigationBar.appearance().tintColor = UIColor(accentBright)

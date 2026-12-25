@@ -85,6 +85,8 @@
 		EADD4A0417B89ACE3118553B /* iOS.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 9E0D88208BBFDB7A8180DC71 /* iOS.xcassets */; };
 		ED7828ABF3CB99999E4C1124 /* Manrope-Bold.ttf in Resources */ = {isa = PBXBuildFile; fileRef = 8558CFA60155A75F23A9F4C4 /* Manrope-Bold.ttf */; };
 		FB16346A719173373FB8A7F8 /* Stores.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3BA47E6BDF6E4D8240B2812F /* Stores.swift */; };
+		2967B879E2FB01CB6C46999D /* Support.swift in Sources */ = {isa = PBXBuildFile; fileRef = 135A926FFB5668DD08672E1D /* Support.swift */; };
+		E3A8BE828F9605177B0935B7 /* Support.swift in Sources */ = {isa = PBXBuildFile; fileRef = 135A926FFB5668DD08672E1D /* Support.swift */; };
 		FB77924C05F2C5B70CA966D4 /* MovieDetailView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A4E518EDB295D689FB57BD89 /* MovieDetailView.swift */; };
 		FCC98C6C2CEB16824BDC4360 /* Library.swift in Sources */ = {isa = PBXBuildFile; fileRef = D5A7FE516014C2D7F5C7A141 /* Library.swift */; };
 		B4C3B69F02E04338B2FE2FDF /* bbb-demo.mp4 in Resources */ = {isa = PBXBuildFile; fileRef = 75EC7A04456A4ED7A88F1475 /* bbb-demo.mp4 */; };
@@ -202,6 +204,7 @@
 		24C50492DA0E04145A3E0BEC /* Demo.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Demo.swift; sourceTree = "<group>"; };
 		327D59BCF6FE4E7C320EC1CE /* Manrope-Regular.ttf */ = {isa = PBXFileReference; lastKnownFileType = file; path = "Manrope-Regular.ttf"; sourceTree = "<group>"; };
 		3BA47E6BDF6E4D8240B2812F /* Stores.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Stores.swift; sourceTree = "<group>"; };
+		135A926FFB5668DD08672E1D /* Support.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Support.swift; sourceTree = "<group>"; };
 		4029867501A5FFDB99CE988C /* Repository.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Repository.swift; sourceTree = "<group>"; };
 		41F7D83B34160D53BA09A666 /* TVVLCKit.xcframework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.xcframework; name = TVVLCKit.xcframework; path = Vendor/TVVLCKit.xcframework; sourceTree = "<group>"; };
 		43CD5AAB4D1424D41274E58E /* MobileVLCKit.xcframework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.xcframework; name = MobileVLCKit.xcframework; path = Vendor/MobileVLCKit.xcframework; sourceTree = "<group>"; };
@@ -410,6 +413,7 @@
 				DF6364F83543204292888BFE /* Notices.swift */,
 				2968C3D197E7DC3DC5CA5C4C /* PhoneLinkServer.swift */,
 				3BA47E6BDF6E4D8240B2812F /* Stores.swift */,
+				135A926FFB5668DD08672E1D /* Support.swift */,
 			);
 			path = Model;
 			sourceTree = "<group>";
@@ -689,6 +693,7 @@
 				A66B5F5A64D25A6FE452F5C0 /* SleepTimer.swift in Sources */,
 				B4773A1AC446A80CE45E1F4F /* SourceKey.swift in Sources */,
 				FB16346A719173373FB8A7F8 /* Stores.swift in Sources */,
+				2967B879E2FB01CB6C46999D /* Support.swift in Sources */,
 				BCFB4CC3B2808E7DC6C76B32 /* TextTools.swift in Sources */,
 				9BB1D09D21DB09C662B51B60 /* Theme.swift in Sources */,
 				43282BF62D9967494FDE9B62 /* Tr.swift in Sources */,
@@ -762,6 +767,7 @@
 				2EC6AF292225862E4F4A8136 /* SleepTimer.swift in Sources */,
 				F6F7DD33ABA2AC82F4D71021 /* SourceKey.swift in Sources */,
 				9796059D3E900D84813B71D9 /* Stores.swift in Sources */,
+				E3A8BE828F9605177B0935B7 /* Support.swift in Sources */,
 				047230B944EADD5D441FF677 /* TextTools.swift in Sources */,
 				D0C91E61BB13AAF3C3D25280 /* Theme.swift in Sources */,
 				0AF3D6221942B3C9BBA167D5 /* Tr.swift in Sources */,

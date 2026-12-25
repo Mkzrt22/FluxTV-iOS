@@ -372,6 +372,7 @@ enum Portugues {
         "Merci\u{A0}! Le Pack Soutien est à toi.": "Obrigado! O Pacote de Apoio é seu.",
         "Demande envoyée\u{A0}: le Pack Soutien arrivera dès qu’elle sera acceptée.": "Pedido enviado: o Pacote de Apoio chegará assim que ele for aprovado.",
         "Aucun Pack Soutien sur ce compte Apple": "Nenhum Pacote de Apoio nesta conta Apple",
+        "Le Pack Soutien, facultatif, est vendu par Apple\u{A0}: FluxTV ne voit ni ton nom, ni ton moyen de paiement.": "O Pacote de Apoio, opcional, é vendido pela Apple: o FluxTV não vê seu nome nem sua forma de pagamento.",
         "Pas de connexion à l’App Store. Réessaie dans un instant.": "Sem conexão com a App Store. Tente de novo daqui a pouco.",
         "L’achat n’a pas abouti. Réessaie plus tard.": "A compra não foi concluída. Tente de novo mais tarde.",
         "FluxTV, badge Soutien": "FluxTV, selo Apoiador",

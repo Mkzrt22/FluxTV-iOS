@@ -279,7 +279,8 @@ choisir le jour de la sortie.
 1. ✅ **Page « Assistance »** : en ligne le 4 novembre 2026, avec l'adresse
    `fluxtv.support@gmail.com` (réservée à FluxTV).
 2. **Prix** : conseil, **gratuit** (comme sur Android et Xbox). Une app payante demande en plus
-   le contrat « Apps payantes » d'Apple, avec coordonnées bancaires et fiscales.
+   le contrat « Apps payantes » d'Apple, avec coordonnées bancaires et fiscales. C'est aussi le cas du Pack
+   Soutien, facultatif et prévu pour une version suivante : voir `Pack-Soutien.md`.
 3. **Classification par âge**. Tenir compte de la démo dans les réponses. Le filtre « Masquer
    les contenus pour adultes » est activé par défaut ; un code parental peut le protéger. Le titulaire a choisi
    le classement **18+**, sous réserve des classifications régionales gérées par Apple.
