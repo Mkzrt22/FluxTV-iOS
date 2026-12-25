@@ -11,7 +11,7 @@ contenu** : l'utilisateur ajoute son compte **Xtream**, une **playlist M3U** (+ 
 **mode Démonstration** (films libres de la Blender Foundation, mires publiques). Fonctions communes : direct
 avec programme en cours/suivant, guide, replay (Xtream), films et séries avec reprise à la minute, épisode
 suivant, favoris, recherche, audio/sous-titres, noms IPTV nettoyés (« FR| TF1 FHD » → « TF1 » + badge FHD),
-ajout de la source depuis le téléphone par QR code, français et anglais (langue demandée au 1er lancement).
+ajout de la source depuis le téléphone par QR code, français, anglais et portugais du Brésil (langue demandée au 1er lancement).
 Design commun : nuit profonde, indigo et violet, polices **Sora** (titres) et **Manrope** (texte), interface
 « 10 pieds » pilotée à la manette / télécommande.
 
@@ -20,8 +20,8 @@ Dépôt GitHub principal : **Mkzrt22/FluxTV-iOS** (public). Branches :
 
 | Branche | Contenu |
 |---|---|
-| `main` | **iPhone, iPad, Apple TV** (Swift/SwiftUI, moteur VLCKit) — version **1.2** |
-| `xbox` | **Xbox et PC Windows** (une seule app UWP C#/XAML, « FluxTV Player ») — version **1.5** |
+| `main` | **iPhone, iPad, Apple TV** (Swift/SwiftUI, moteur VLCKit) — version **1.3** |
+| `xbox` | **Xbox et PC Windows** (une seule app UWP C#/XAML, « FluxTV Player ») — version **1.6** ; la **1.7** est prête sur `claude/dreamy-galileo-njn67n` |
 | `pages` | **site internet** (GitHub Pages) + fichiers à télécharger (APK, IPA) + JSON de mise à jour Android |
 | `appstore` | copie de `main` pour l'envoi App Store |
 | `ci`, `ci-appstore`, `ci-simulateurs`, `simulateur` | résultats des compilations iOS (journaux, captures) |
@@ -46,17 +46,20 @@ sont pas : le propriétaire les garde à part. En bref :
   un **Assistant FluxTV Home** (Fire TV, Google TV) pour l'installer ;
 - particularités Android : téléchargement de films/épisodes hors ligne, compte intégré possible dans une APK
   privée, QR codes de dons ; « bientôt sur Google Play ».
-- **travail en cours** : branche `android-lots` du dépôt Android. Faits : lots 1 à 3 des audits 8.3 et 8.4, vague 1
+- **mise à niveau des cinq apps** (23 au 25 décembre 2026) : tout est dans `Documentation/Audit-Complet-2026-12.md` (niveaux avant et
+  après, ce qui manque encore, comment publier). Version prête : **8.6.0** (versionCode 51), branche `mise-a-niveau`, à fabriquer sur
+  le PC du propriétaire (`Documentation/Publier-8.6.md`). **Décisions du propriétaire le 25 décembre** : présentation verticale sur
+  téléphone Android (F26) et Pack Soutien sur iPhone acceptés ; rubriques de FluxTV Home gardées juste sous les chaînes ;
+- **avant cela** : branche `android-lots` du dépôt Android. Faits : lots 1 à 3 des audits 8.3 et 8.4, vague 1
   de corrections de l'audit 8.4, lot 4 tour A (guide en grille, noms nettoyés, contrôle parental, « Mes pays et
   catégories », démo enrichie), et **lot 4 tour B le 13 décembre, publié dans la 8.5.0** (catégories dans le lecteur,
   sous-titres réglables, image dans l'image, autre lecteur, saison entière, emplacement des téléchargements, TEL-1,
-  replay des playlists, rappels, recherche à la voix). **Suite** : F26 (portrait sur téléphone), à confirmer avec le
-  propriétaire (**pas de « plusieurs sources » : il n'en veut pas**) ; toute nouvelle version se publie seulement avec son accord (signature sur son PC). Tout est noté dans
+  replay des playlists, rappels, recherche à la voix). **Pas de « plusieurs sources » : le propriétaire n'en veut pas.** Toute
+  nouvelle version se publie seulement avec son accord (signature sur son PC). Tout est noté dans
   `Documentation/Reprise-Android.md` ; audit : `Documentation/Audit-Android-8.4-app.md`. Toujours pousser au fur et
   à mesure, et pas plus de 3 assistants à la fois (12 en parallèle épuisent la limite de 5 h en quelques minutes).
-- **Audit complet par une autre IA** (15 décembre 2026) : consigne `Documentation/Prompt-Audit-Complet-GPT.md`
-  (FluxTV-Android, `android-lots`) ; rapport attendu dans `Documentation/Audit-Complet-2026-12.md` (branche
-  `audit-gpt-2026-12`). Xbox : défaut « pas de pause sur les films » signalé le 14 décembre, à diagnostiquer.
+- L'audit demandé dans `Documentation/Prompt-Audit-Complet-GPT.md` (15 décembre 2026) est fait : c'est la mise à niveau
+  ci-dessus. Le défaut Xbox « pas de pause sur les films » est corrigé depuis la 1.6.
 Si on te demande de travailler sur Android ou sur le site : ajoute Mkzrt22/FluxTV-Android à la session
 (outil add_repo) ou demande-le au propriétaire.
 
@@ -95,7 +98,10 @@ les garder à jour quand une app change ce qu'elle contacte.
   « version-test »), `simulateurs.yml` (essais sur simulateurs), `appstore-preparation.yml` (captures, archive),
   `appstore-envoi.yml` (envoi App Store Connect : jamais automatique, lancé à la main avec `ENVOYER`, ou
   `VERIFIER` pour tester la clé ; clé d'API dans les secrets du dépôt).
-- `AppStore/` : fiche FR/EN (`Fiche-App-Store.md`), notes pour Apple, mode d'emploi de l'envoi, captures,
+- **1.3 (décembre 2026)** : favoris et reprises propres à chaque source avec copie de secours, guide TV en grille, programme du jour,
+  replay, rappels, code parental, « Mes pays et catégories », sauvegarde, QR code sur Apple TV, portugais du Brésil. Parcours automatique
+  des simulateurs : `.github/parcours/` et `simulateurs.yml`.
+- `AppStore/` : fiche FR/EN/PT (`Fiche-App-Store.md`), notes pour Apple, mode d'emploi de l'envoi, captures,
   guide interactif (`Guide/guide.py`), confidentialité. README.md = mode d'emploi complet.
 
 ## Xbox et PC Windows (branche `xbox`)
@@ -103,19 +109,20 @@ Tout est détaillé dans `CLAUDE.md` et `Documentation/Audit-Xbox-1.4.md` de la 
 - UWP C# 9 / XAML, .NET Native, Windows 10 1809 (17763) min., identité `Kevin22.FluxTVPlayer`, éditeur
   `CN=05FD659D-6D1F-4B5B-ADB5-C9C3AED73597` ; installation directe en mode développeur (Device Portal) ou Store.
 - Chaque envoi sur `xbox` → CI Windows (`.github/workflows/xbox.yml`) : compilation, installation, captures
-  FR/EN, kit de certification, tests du cœur (72), paquet Store → branche `ci-xbox` + release `xbox-test`.
+  FR/EN/PT, kit de certification, tests du cœur (127), paquet Store → branche `ci-xbox` + release `xbox-test`.
 - Vérification sans Windows : `bash Outils/verification/verifier.sh` ; tests : `cd Tests && dotnet run -c Release`.
 - Audit de la 1.4 puis 4 lots faits en décembre 2026 (fiabilité, visuel, confort, guide TV + replay + contrôle
-  parental + démo enrichie). Restes possibles : plusieurs sources, User-Agent des flux non HLS, moteur de
-  secours, contraste élevé.
-- **1.5 soumise au Store le 2 décembre 2026** par le propriétaire (paquet CI du 1er décembre, avec symboles).
-  Une fois en ligne : essai « Depuis mon téléphone » sur sa console, et relire la page Health de Partner Center
-  vers mi-décembre (les plantages auront enfin un nom).
+  parental + démo enrichie). Restes possibles : User-Agent des flux non HLS, contraste élevé.
+- **1.6 en ligne depuis le 21 décembre 2026** (français, anglais, portugais) ; **1.7 prête** sur la branche
+  `claude/dreamy-galileo-njn67n`, à fusionner dans `xbox` après l'essai du propriétaire (replay sur plusieurs jours, rappels, « Mes pays
+  et catégories », sauvegarde, sous-titres réglables, vitesse, FFmpeg en secours pour les chaînes).
+  À faire : essai de la 1.7 et de « Depuis mon téléphone » sur sa console, et relire la page Health de Partner Center
+  (les plantages ont un nom depuis la 1.5).
 - Chiffres Partner Center (30 jours au 1er décembre 2026) : 170 appareils actifs par mois (en hausse), 779 séances
   de 44 min en moyenne ; **Brésil 1er pays (20 %)**, puis France, États-Unis, Royaume-Uni, Italie, Canada,
   Croatie ; environ 1 nouveau sur 6 revient la semaine suivante ; 13 plantages et 28 blocages, tous
   « Uncategorized » (paquets sans symboles avant la 1.5). « First time launches from Store » ne compte que les
-  ouvertures par le bouton « Ouvrir » du Store : chiffre bas normal. Idée en attente : traduire l'app en portugais.
+  ouvertures par le bouton « Ouvrir » du Store : chiffre bas normal. L'app est en portugais du Brésil depuis la 1.6.
 
 ## Clés et secrets (JAMAIS dans le dépôt : il est public)
 - Xbox : certificat de signature dans les secrets GitHub `XBOX_PFX_BASE64` / `XBOX_PFX_PASSWORD` (le fichier
@@ -126,7 +133,7 @@ Tout est détaillé dans `CLAUDE.md` et `Documentation/Audit-Xbox-1.4.md` de la 
 Ne demande jamais un secret dans la conversation ; ne l'écris jamais dans un fichier du dépôt.
 
 ## Règles communes à toutes les apps
-- Textes toujours FR + EN, tutoiement, apostrophe ’, espaces insécables avant « : ; ! ? » et dans « ».
+- Textes toujours FR + EN + PT (Brésil), tutoiement, apostrophe ’, espaces insécables avant « : ; ! ? » et dans « ».
 - Lisible à 3 m, zone de sécurité télé, focus toujours visible, aides manette/télécommande à l'écran.
 - Confidentialité : aucune collecte, identifiants chiffrés sur l'appareil, rien de sensible dans les journaux.
 - Contenus de démo : uniquement libres (Blender Foundation CC-BY) et flux de test publics vérifiés.
