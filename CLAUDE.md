@@ -118,8 +118,10 @@ Envoi : `Store/Guide-Soumission.md`, section 1.7, après l'essai du propriétair
 
 **1.7.1 (30 décembre 2026, branche `xbox-pause-manette`, remplace la 1.7.0 jamais soumise)** : pause signalée impossible par le
 propriétaire sur sa console avec la 1.7.0. Clic sur l'image = Ⓐ ; répétition de Ⓐ reconnue par le lecteur ; premiers appuis,
-ouverture et contexte des erreurs notés au journal. Cause exacte non confirmée : avec le paquet d'essai, le journal montrait des
-appuis « Space » (clavier), pas encore `GamepadA`. À vérifier à la manette avant l'envoi.
+ouverture et contexte des erreurs notés au journal. Confirmé par le propriétaire sur sa console avec la 1.7.1 (pause et reprise ;
+le journal note Ⓐ sous le nom « Space », la touche convertie par le système : `e.Key`, pas `e.OriginalKey`). Cause la plus
+probable, non prouvée : `RequiresPointerMode` posé seulement dans App.xaml laissait un curseur ; il est maintenant aussi dans le
+constructeur. À surveiller : deux erreurs imprévues sans origine connue dans le paquet d'essai 1.7.0.1, aucune vue en 1.7.1.
 
 Restes possibles (non faits ; pas de « plusieurs sources », le propriétaire n'en veut pas) : User-Agent pour les flux non HLS,
 contraste élevé, son en arrière-plan, test sur une vraie console Retail du lien téléphone avant soumission au Store, captures 4K,
