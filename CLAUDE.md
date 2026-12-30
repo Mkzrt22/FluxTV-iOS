@@ -111,12 +111,12 @@ plus la lecture au relâchement). Fiche du Store en portugais et nouveautés FR/
 Le film MKV d'essai de la CI (Sintel, écrans `play-mkv…`) vient de l'Internet Archive (copie identique) :
 download.blender.org ne le propose plus qu'en zip.
 
-**1.7 (décembre 2026, pas encore soumise au Store, contient la 1.6.1 jamais envoyée)** : replay des playlists M3U et sur plusieurs jours,
+**1.7 (décembre 2026, jamais soumise seule : envoyée au Store dans la 1.7.1, avec la 1.6.1)** : replay des playlists M3U et sur plusieurs jours,
 programme d'une chaîne jour par jour, rappels, « Mes pays et catégories », sauvegarde (téléphone, ou fichier sur PC), taille et fond
 des sous-titres, vitesse, infos techniques, chaînes lues par FFmpeg en secours, écran de la radio, assistance, écran d'ambiance.
-Envoi : `Store/Guide-Soumission.md`, section 1.7, après l'essai du propriétaire sur sa console.
+Envoi : `Store/Guide-Soumission.md`, section 1.7.
 
-**1.7.1 (30 décembre 2026, branche `xbox-pause-manette`, remplace la 1.7.0 jamais soumise)** : pause signalée impossible par le
+**1.7.1 (soumise au Store par le propriétaire le 30 décembre 2026, dans la branche `xbox`, remplace la 1.7.0)** : pause signalée impossible par le
 propriétaire sur sa console avec la 1.7.0. Clic sur l'image = Ⓐ ; répétition de Ⓐ reconnue par le lecteur ; premiers appuis,
 ouverture et contexte des erreurs notés au journal. Confirmé par le propriétaire sur sa console avec la 1.7.1 (pause et reprise ;
 le journal note Ⓐ sous le nom « Space », la touche convertie par le système : `e.Key`, pas `e.OriginalKey`). Cause la plus
