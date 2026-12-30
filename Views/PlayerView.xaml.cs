@@ -205,6 +205,11 @@ namespace FluxTV.Views
         // Manette : touches reçues par le lecteur (une touche rattrapée par la fenêtre n'est jamais traitée deux fois),
         // focus trouvé hors du lecteur et changements d'activation de la fenêtre déjà notés au journal pour cet élément
         int keysSeen;
+        // Ⓐ enfoncé, et dernière fois qu'il a été vu : la répétition d'une touche maintenue est reconnue ici, sans se fier à
+        // l'état annoncé par la console (« déjà enfoncée » sur un nouvel appui, Ⓐ serait ignoré)
+        bool acceptDown;
+        DateTime acceptSeenAt;
+        int acceptNotes;
         bool focusLossNoted;
         int windowNotes;
         // Minuterie de mise en veille : heure d'arrêt et choix (30, 60, 90 min, ou fin du programme)
@@ -340,6 +345,10 @@ namespace FluxTV.Views
             request = req;
             focusLossNoted = false;
             windowNotes = 0;
+            // Ⓐ qui vient de lancer la lecture est peut-être encore enfoncé : sa répétition n'est pas un nouvel appui
+            acceptDown = true;
+            acceptSeenAt = DateTime.UtcNow;
+            acceptNotes = 0;
             var live = req.Item.IsLive;
             LiveInfo.Visibility = live ? Visibility.Visible : Visibility.Collapsed;
             VodInfo.Visibility = live ? Visibility.Collapsed : Visibility.Visible;
@@ -3655,6 +3664,12 @@ namespace FluxTV.Views
         bool HandleKey(Windows.System.VirtualKey k, bool repeat, DependencyObject focused)
         {
             lastInteraction = DateTime.UtcNow;
+            if (Keys.IsAccept(k))
+            {
+                var held = IsAcceptRepeat();
+                if (!held) NoteAccept("touche " + k + (repeat ? ", annoncée déjà enfoncée" : "") + ", " + Describe(focused));
+                repeat = held;
+            }
             // Nouvel appui sur Ⓐ : son relâchement ira là où il est appuyé (bouton, liste), sauf si Ⓐ affiche les commandes
             if (Keys.IsAccept(k) && !repeat) focusOnAcceptUp = false;
             if (k == Windows.System.VirtualKey.GamepadB || k == Windows.System.VirtualKey.Escape) return false;
@@ -3778,6 +3793,48 @@ namespace FluxTV.Views
             }
             if (Keys.IsUp(k) || Keys.IsDown(k)) { ShowOverlay(Overlay.Full); return true; }
             return false;
+        }
+
+        /// <summary>
+        /// Ⓐ maintenu : vu il y a moins de 0,8 s sans avoir été relâché (la console répète la touche plus vite que cela).
+        /// Un relâchement jamais reçu ne bloque donc Ⓐ qu'un instant.
+        /// </summary>
+        bool IsAcceptRepeat()
+        {
+            var now = DateTime.UtcNow;
+            var held = acceptDown && (now - acceptSeenAt).TotalSeconds < 0.8;
+            acceptDown = true;
+            acceptSeenAt = now;
+            return held;
+        }
+
+        /// <summary>Premiers appuis (touche ou clic) de chaque lecture notés au journal : ce que la console envoie vraiment.</summary>
+        void NoteAccept(string what)
+        {
+            if (acceptNotes >= 6) return;
+            acceptNotes++;
+            Journal.Write("Lecteur, appui : " + what);
+        }
+
+        /// <summary>
+        /// Clic sur l'image : film, épisode ou replay en pause (ou repris), commandes affichées en direct, comme Ⓐ. Sur une
+        /// console qui affiche un curseur, Ⓐ n'arrive que sous cette forme. Boutons et listes gardent leur propre clic.
+        /// </summary>
+        void OnVideoTapped(object sender, TappedRoutedEventArgs e)
+        {
+            if (closed || current == null) return;
+            if (SidePanel.Visibility == Visibility.Visible || UpNext.Visibility == Visibility.Visible
+                || ErrorPanel.Visibility == Visibility.Visible) return;
+            for (var p = e.OriginalSource as DependencyObject; p != null && !ReferenceEquals(p, this); p = VisualTreeHelper.GetParent(p))
+            {
+                if (p is Windows.UI.Xaml.Controls.Primitives.ButtonBase) return;
+            }
+            e.Handled = true;
+            // Le même appui sur Ⓐ, déjà reçu comme touche : une seule action
+            if ((DateTime.UtcNow - acceptSeenAt).TotalSeconds < 0.4) return;
+            NoteAccept("clic " + e.PointerDeviceType);
+            if (!current.IsLive) TogglePause();
+            ShowOverlay(Overlay.Full);
         }
 
         // ───────────────────────────── Focus ─────────────────────────────
@@ -3923,7 +3980,10 @@ namespace FluxTV.Views
         /// </summary>
         void OnPreviewKeyUp(object sender, KeyRoutedEventArgs e)
         {
-            if (!focusOnAcceptUp || !Keys.IsAccept(e.Key)) return;
+            if (!Keys.IsAccept(e.Key)) return;
+            acceptDown = false;
+            acceptSeenAt = DateTime.UtcNow;
+            if (!focusOnAcceptUp) return;
             focusOnAcceptUp = false;
             e.Handled = true;
             if (closed || overlay != Overlay.Full || SidePanel.Visibility == Visibility.Visible) return;

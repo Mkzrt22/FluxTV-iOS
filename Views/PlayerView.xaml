@@ -65,7 +65,8 @@
         </Style>
     </UserControl.Resources>
 
-    <Grid x:Name="Root" Background="Black">
+    <!-- Clic sur l'image (souris, doigt, ou Ⓐ quand la console affiche un curseur) : comme Ⓐ. Chaque clic compte, même rapide -->
+    <Grid x:Name="Root" Background="Black" Tapped="OnVideoTapped" IsDoubleTapEnabled="False">
         <!-- Visuel du contenu pendant l'ouverture -->
         <ui:RemoteImage x:Name="LoadingArt" ImageStretch="UniformToFill" DecodeWidth="960" Glyph="" Opacity="0.22" />
 

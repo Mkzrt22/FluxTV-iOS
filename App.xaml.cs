@@ -29,6 +29,9 @@ namespace FluxTV
         public App()
         {
             InitializeComponent();
+            // Xbox : pas de curseur, la manette circule d'un élément à l'autre. Déjà demandé dans App.xaml ; répété ici, là où
+            // la documentation de Microsoft le place (un curseur a été vu sur une console malgré App.xaml)
+            RequiresPointerMode = ApplicationRequiresPointerMode.WhenRequested;
             Suspending += OnSuspending;
             Resuming += OnResuming;
             EnteredBackground += OnEnteredBackground;
