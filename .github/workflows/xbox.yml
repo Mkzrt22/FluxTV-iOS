@@ -4,7 +4,7 @@
 name: FluxTV Xbox
 on:
   push:
-    branches: [xbox]
+    branches: [xbox, xbox-pause-manette]
   workflow_dispatch:
 permissions:
   contents: write
