@@ -12,7 +12,7 @@ parallèle : respecte toujours la liste de fichiers qu'on te confie et ne touche
   français, en anglais et, depuis la 1.6, en portugais du Brésil (1er pays). **Il ne fournit aucun contenu.** Même produit sur Android, iPhone/Apple TV
   (branche `main` du même dépôt : n'y touche pas) et site (branche `pages`).
 - App UWP, C# 9 / XAML, .NET Native, Windows 10 1809 (17763) minimum, x64. Identité Store
-  `Kevin22.FluxTVPlayer`, éditeur `CN=05FD659D-6D1F-4B5B-ADB5-C9C3AED73597`. Version **1.7.0.0**
+  `Kevin22.FluxTVPlayer`, éditeur `CN=05FD659D-6D1F-4B5B-ADB5-C9C3AED73597`. Version **1.7.1.0**
   (`Package.appxmanifest` + `Core/Version.cs`).
 - Design : nuit profonde, indigo/violet, polices Sora (titres) et Manrope (texte), anneau de focus blanc,
   thème Or optionnel (Pack Soutien, achat intégré).
@@ -115,6 +115,11 @@ download.blender.org ne le propose plus qu'en zip.
 programme d'une chaîne jour par jour, rappels, « Mes pays et catégories », sauvegarde (téléphone, ou fichier sur PC), taille et fond
 des sous-titres, vitesse, infos techniques, chaînes lues par FFmpeg en secours, écran de la radio, assistance, écran d'ambiance.
 Envoi : `Store/Guide-Soumission.md`, section 1.7, après l'essai du propriétaire sur sa console.
+
+**1.7.1 (30 décembre 2026, branche `xbox-pause-manette`, remplace la 1.7.0 jamais soumise)** : pause signalée impossible par le
+propriétaire sur sa console avec la 1.7.0. Clic sur l'image = Ⓐ ; répétition de Ⓐ reconnue par le lecteur ; premiers appuis,
+ouverture et contexte des erreurs notés au journal. Cause exacte non confirmée : avec le paquet d'essai, le journal montrait des
+appuis « Space » (clavier), pas encore `GamepadA`. À vérifier à la manette avant l'envoi.
 
 Restes possibles (non faits ; pas de « plusieurs sources », le propriétaire n'en veut pas) : User-Agent pour les flux non HLS,
 contraste élevé, son en arrière-plan, test sur une vraie console Retail du lien téléphone avant soumission au Store, captures 4K,

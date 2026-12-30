@@ -674,7 +674,7 @@ La 1.7 contient toute la 1.6.1 : si la 1.6.1 n'a pas été envoyée au Store, en
 
 Ce qui change dans la soumission :
 
-1. **Paquet** : `FluxTV-Player-Store.msixupload` en version 1.7.0.0 (ligne « Identité » de `store.txt`).
+1. **Paquet** : `FluxTV-Player-Store.msixupload` en version 1.7.1.0 (ligne « Identité » de `store.txt`).
 2. **Nouveautés** : texte 1.7 de `Fiche-Store-Bresil.md`, pour les trois fiches ; si la 1.6.1 n'a pas été envoyée, colle
    dessous son texte (moins de 1200 caractères en tout).
 3. **Description et fonctionnalités** : les textes des points 5, 5 bis et de `Fiche-Store-Bresil.md` citent maintenant les
@@ -688,6 +688,13 @@ Avant d'envoyer, essaie la 1.7 sur ta Xbox (`FluxTV-Xbox.zip` de la même compil
 favoris et tes reprises sont toujours là ; un replay d'avant-hier ; un rappel, pendant un film ; la sauvegarde avec ton
 téléphone ; les sous-titres en grand et la vitesse 1,25 sur un film ; une chaîne qui ne passait pas ; une radio ; puis 5 minutes
 sans rien toucher sur l'accueil.
+
+### 1.7.1 : elle remplace la 1.7.0 (30 décembre 2026)
+
+La 1.7.0 n'a pas été envoyée : envoie directement la 1.7.1, avec les mêmes textes. En plus : pendant un film, un clic sur
+l'image met en pause ou relance, et un appui sur Ⓐ n'est plus ignoré quand la console l'annonce « déjà enfoncé ».
+
+Avant d'envoyer, **à la manette** : un film, Ⓐ pour la pause, Ⓐ pour reprendre, plusieurs fois.
 
 ## Ta copie personnelle
 

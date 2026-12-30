@@ -251,6 +251,9 @@ namespace FluxTV.Views
 
         public bool IsPlaying => player != null;
 
+        /// <summary>Écran en cours, pour le journal (nom de la page seulement, rien de personnel).</summary>
+        public string Place => player != null ? "lecteur" : ContentFrame.CurrentSourcePageType?.Name ?? "aucune page";
+
         void OnSourceChanged()
         {
             // Rappel de la source d'avant

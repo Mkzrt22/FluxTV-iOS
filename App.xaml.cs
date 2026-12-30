@@ -21,6 +21,7 @@ namespace FluxTV
     sealed partial class App : Application
     {
         bool started;
+        DateTime openedAt = DateTime.UtcNow;
         /// <summary>Dernière place connue de la souris (PC).</summary>
         Point? pointer;
         /// <summary>App passée en arrière-plan (tableau de bord, autre app) : à son retour, les listes périmées sont mises à jour.</summary>
@@ -54,6 +55,8 @@ namespace FluxTV
             if (!started)
             {
                 started = true;
+                openedAt = DateTime.UtcNow;
+                Journal.Write("FluxTV " + Core.AppInfo.Version + " : ouverture");
                 // Tout l'écran de la télé : les marges de sécurité sont gérées par les pages
                 ApplicationView.GetForCurrentView().SetDesiredBoundsMode(ApplicationViewBoundsMode.UseCoreWindow);
                 // Focus perdu (élément retiré de l'écran) : il revient à la première touche ; pendant la lecture, la touche
@@ -254,7 +257,9 @@ namespace FluxTV
             // Le filet lui-même ne doit pas lever d'erreur (elle fermerait l'app)
             try
             {
-                Journal.Write("Erreur imprévue : " + Clean(e.Exception?.ToString() ?? e.Message ?? ""));
+                // Code, écran et temps depuis l'ouverture : « Unspecified error » seul ne dit pas d'où vient l'erreur
+                Journal.Write("Erreur imprévue (0x" + (e.Exception?.HResult ?? 0).ToString("X8") + ", " + (ShellPage.Current?.Place ?? "avant l'accueil")
+                              + ", " + (int)(DateTime.UtcNow - openedAt).TotalSeconds + " s après l'ouverture) : " + Clean(e.Exception?.ToString() ?? e.Message ?? ""));
                 AppState.Current.Toast(Tr.T("Une erreur est survenue", "Something went wrong"));
             }
             catch (Exception) { }
