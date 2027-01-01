@@ -124,6 +124,22 @@ Tout est détaillé dans `CLAUDE.md` et `Documentation/Audit-Xbox-1.4.md` de la 
   « Uncategorized » (paquets sans symboles avant la 1.5). « First time launches from Store » ne compte que les
   ouvertures par le bouton « Ouvrir » du Store : chiffre bas normal. L'app est en portugais du Brésil depuis la 1.6.
 
+## Statistiques : où les lire (relevé du 1er janvier 2027)
+- **Site** : compteurs publics Abacus, `https://abacus.jasoncameron.dev/get/fluxtv-mkzrt22/<clé>` (les clés sont
+  dans `pages:stats/index.html`). 767 visites et 153 téléchargements (76 début décembre) : Android 63 +
+  Downloader 24, iPhone 38, PC 13, Xbox 10, Apple TV 5.
+- **Réseaux** : connecteur Buffer (YouTube, Instagram, TikTok : vues, j'aime, publications prévues).
+- **Microsoft Store** : pas de connecteur trouvé. Microsoft envoie chaque mois un bilan (vues de la fiche,
+  installations, note) dans la boîte Gmail du propriétaire, objet « Microsoft Store monthly analytics digest ».
+  Le détail est dans Partner Center, ou par son API (`manage.devcenter.microsoft.com`, application Microsoft
+  Entra à créer) : Microsoft demande le rôle Manager, qui peut aussi modifier l'app ; lecture seule jamais essayée.
+- **Google Search Console** : pas de connecteur officiel. Ne pas passer par un compte de service : Search Console
+  le refuse (« email not found », bug signalé depuis avril 2026, encore en décembre). Piste proposée, pas encore en
+  place : rapport Data Studio (ex-Looker Studio) envoyé chaque semaine par e-mail, puis lu dans Gmail.
+- **Les deux sans clé** : extension Claude dans Chrome, sur l'ordinateur du propriétaire, en lecture seulement.
+- **App Store** : app acceptée par Apple le 22 décembre 2026, mais introuvable le 1er janvier 2027 (sans doute à
+  publier à la main dans App Store Connect).
+
 ## Clés et secrets (JAMAIS dans le dépôt : il est public)
 - Xbox : certificat de signature dans les secrets GitHub `XBOX_PFX_BASE64` / `XBOX_PFX_PASSWORD` (le fichier
   `.pfx` est chez le propriétaire ; l'ancien certificat publié par erreur est révoqué de fait, ne plus
