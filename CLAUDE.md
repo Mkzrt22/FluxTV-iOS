@@ -136,9 +136,9 @@ Tout est détaillé dans `CLAUDE.md` et `Documentation/Audit-Xbox-1.4.md` de la 
 - **Google Search Console** : pas de connecteur officiel. Ne pas passer par un compte de service : Search Console
   le refuse (« email not found », bug signalé depuis avril 2026, encore en décembre). Piste proposée, pas encore en
   place : rapport Data Studio (ex-Looker Studio) envoyé chaque semaine par e-mail, puis lu dans Gmail.
-- **Les deux sans clé**, sur le PC du propriétaire, en lecture seulement : il utilise **Brave**, que l'extension Claude
-  in Chrome ne prend pas en charge. Donc navigateur intégré à l'application Claude pour Windows (connexion à Google
-  pas encore vérifiée), ou Chrome installé à côté de Brave avec l'extension.
+- **Les deux sans clé**, sur le PC du propriétaire, en lecture seulement : l'extension Claude in Chrome, qu'il a
+  installée dans **Brave** avec un autre de ses comptes Claude (elle y marche, même si Anthropic n'annonce que
+  Chrome). Elle lit Search Console et Partner Center ; il colle ensuite le bilan dans la conversation.
 - **App Store** : app acceptée par Apple le 22 décembre 2026, mais introuvable le 1er janvier 2027 (sans doute à
   publier à la main dans App Store Connect).
 
