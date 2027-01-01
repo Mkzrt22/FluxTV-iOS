@@ -1,9 +1,10 @@
 {
-  "versionCode": 49,
-  "versionName": "8.5.0",
-  "apkUrl": "https://mkzrt22.github.io/FluxTV-iOS/apk/fluxtv-49.apk",
-  "sha256": "54ec17dfdacaff1080aab07b0f6640b21128a693a4c2ac9d564868feb8e4ea25",
-  "notes": "FluxTV 8.5 : image dans l’image, sous-titres réglables, ouvrir dans un autre lecteur, rappels de programmes, recherche à la voix, replay des playlists, saison entière en téléchargement, carte SD et clé USB, et l’accueil qui s’ouvre de nouveau au clic.",
-  "notes_en": "FluxTV 8.5: picture-in-picture, adjustable subtitles, open in another player, programme reminders, voice search, playlist catch-up, download a whole season, SD card and USB drive, and the home screen opens again when clicked.",
-  "force": false
+  "versionCode": 51,
+  "versionName": "8.6.0",
+  "apkUrl": "https://mkzrt22.github.io/FluxTV-iOS/apk/fluxtv-51.apk",
+  "sha256": "7c608a7d7abd9d5791d497d2250687310bca85fac443403392c67d1ca6850b25",
+  "notes": "FluxTV 8.6 : l’app en portugais du Brésil, le téléphone tenu debout, sons DTS et TrueHD, téléchargements qui ne s’arrêtent plus, mode ambiance, et un FluxTV Home plus complet : programme toujours à jour, touches de la télécommande et tous les réglages.",
+  "notes_en": "FluxTV 8.6: the app in Brazilian Portuguese, phones held upright, DTS and TrueHD sound, downloads that don’t stop, ambient mode, and a fuller FluxTV Home: schedule always up to date, remote keys and all the settings.",
+  "force": false,
+  "notes_pt": "FluxTV 8.6: app em português do Brasil, celular na vertical, som DTS e TrueHD, downloads que não param, modo ambiente e FluxTV Home mais completo: programação sempre atualizada, teclas do controle e todas as configurações."
 }
